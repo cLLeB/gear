@@ -12,6 +12,9 @@ import { tryRunSlashCommand, type SlashCommandMeta } from "./slashCommands";
 import { getOrCreateChat, useChatStore } from "../store/chatStore";
 import { useSnippetsStore } from "../store/snippetsStore";
 import { useAcpStore } from "../acp/store";
+import { ambientNote } from "./ambientContext";
+import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
+import { app } from "@/app/appBridge";
 import { currentWorkspaceEnv } from "@/modules/workspace";
 
 export type FileAttachment = {
@@ -56,6 +59,9 @@ type ComposerCtx = {
   stop: () => void;
   voice: Voice;
   canSend: boolean;
+  /** The open file sent along as context, or null (none open, or dismissed for it). */
+  ambient: string | null;
+  dismissAmbient: () => void;
 };
 
 const Ctx = createContext<ComposerCtx | null>(null);
@@ -84,6 +90,17 @@ export function AiComposerProvider({ children }: ProviderProps) {
   const [pickedSnippets, setPickedSnippets] = useState<Snippet[]>([]);
   const [pickedCommands, setPickedCommands] = useState<SlashCommandMeta[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // The file in front of the user goes along as context until they dismiss it for that file.
+  const [activePath, setActivePath] = useState<string | null>(() => getActiveEditor()?.path ?? null);
+  const [dismissedPath, setDismissedPath] = useState<string | null>(null);
+  useEffect(() => {
+    const onActive = (e: Event) => setActivePath((e as CustomEvent<{ path?: string }>).detail?.path ?? null);
+    window.addEventListener("gear:active-editor", onActive);
+    return () => window.removeEventListener("gear:active-editor", onActive);
+  }, []);
+  const ambient = activePath && activePath !== dismissedPath ? activePath : null;
+  const dismissAmbient = () => setDismissedPath(activePath);
 
   const focusSignal = useChatStore((s) => s.focusSignal);
   const pendingPrefill = useChatStore((s) => s.pendingPrefill);
@@ -332,7 +349,26 @@ export function AiComposerProvider({ children }: ProviderProps) {
       if (m) seenHandles.add(m[1]);
       allSnippetBlocks.push(block);
     }
+    const ed = getActiveEditor();
+    const range = ed && ed.path === ambient ? ed.view.state.selection.main : null;
+    const note = ambient
+      ? ambientNote(
+          {
+            path: ambient,
+            selection:
+              range && !range.empty && ed
+                ? {
+                    startLine: ed.view.state.doc.lineAt(range.from).number,
+                    endLine: ed.view.state.doc.lineAt(range.to).number,
+                    text: ed.view.state.sliceDoc(range.from, range.to),
+                  }
+                : null,
+          },
+          app().workspaceRoot(),
+        )
+      : "";
     const composed = [
+      note,
       commandMarker ?? "",
       allSnippetBlocks.join("\n\n"),
       selectionBlocks.join("\n\n"),
@@ -417,6 +453,8 @@ export function AiComposerProvider({ children }: ProviderProps) {
     stop,
     voice,
     canSend,
+    ambient,
+    dismissAmbient,
   };
 
   return <Ctx.Provider value={ctx}>{children}</Ctx.Provider>;

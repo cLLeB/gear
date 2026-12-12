@@ -84,6 +84,17 @@ export function diffStat(d: DiffContent): { added: number; removed: number } {
 
 const fileName = (p: string) => p.replace(/\\/g, "/").split("/").pop() ?? p;
 
+/**
+ * The composer's context note (see ambientContext.ts) shown as a chip: "a.py"
+ * or "a.py:3-5", with the message itself as the bubble.
+ */
+export function splitContextNote(text: string): { context: string | null; rest: string } {
+  const m = /^\(I have (.+?) open(?: in the editor\.\)|, with lines? (\d+)(?:-(\d+))? selected:\))\n(?:(```|~~~~)\n[\s\S]*?\n\4\n)?\n?/.exec(text);
+  if (!m) return { context: null, rest: text };
+  const range = m[2] ? `:${m[2]}${m[3] ? `-${m[3]}` : ""}` : "";
+  return { context: `${fileName(m[1])}${range}`, rest: text.slice(m[0].length) || text };
+}
+
 function DiffStat({ d }: { d: DiffContent }) {
   const { added, removed } = diffStat(d);
   return (
@@ -210,12 +221,20 @@ function PlanView({ entries }: { entries: Extract<Item, { kind: "plan" }>["entri
 
 function ItemView({ item }: { item: Item }) {
   switch (item.kind) {
-    case "user":
+    case "user": {
+      const { context, rest } = splitContextNote(item.text);
       return (
-        <div className="ml-10 self-end whitespace-pre-wrap rounded-2xl rounded-br-md bg-primary/12 px-3.5 py-2 text-[12.5px] leading-relaxed" data-acp-user>
-          {item.text}
+        <div className="ml-10 flex flex-col items-end gap-1 self-end" data-acp-user>
+          {context && (
+            <span className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-[10.5px] text-muted-foreground" title="Sent along as context">
+              <HugeiconsIcon icon={File01Icon} size={11} />
+              {context}
+            </span>
+          )}
+          <div className="whitespace-pre-wrap rounded-2xl rounded-br-md bg-primary/12 px-3.5 py-2 text-[12.5px] leading-relaxed">{rest}</div>
         </div>
       );
+    }
     case "agent":
       return (
         <div className="text-[13px] leading-relaxed [&_pre]:text-[11.5px]" data-acp-agent>

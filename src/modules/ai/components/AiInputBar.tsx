@@ -3,10 +3,13 @@ import { Popover, PopoverAnchor } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import {
+  ArrowUp02Icon,
   Cancel01Icon,
   CodeIcon,
+  File01Icon,
   HashtagIcon,
   Key01Icon,
+  StopIcon,
   TerminalIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -260,6 +263,21 @@ export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
           "transition-colors focus-within:border-border",
         )}
       >
+        {inPanel && c.ambient && (
+          <div className="flex">
+            <span
+              className="inline-flex max-w-full items-center gap-1 rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-[10.5px] text-muted-foreground"
+              title={`${c.ambient} (and any selection in it) goes along as context`}
+              data-ai-ambient
+            >
+              <HugeiconsIcon icon={File01Icon} size={11} />
+              <span className="truncate">{c.ambient.replace(/\\/g, "/").split("/").pop()}</span>
+              <button type="button" aria-label="Don't send this file as context" onClick={c.dismissAmbient} className="ml-0.5 rounded hover:text-foreground">
+                <HugeiconsIcon icon={Cancel01Icon} size={10} />
+              </button>
+            </span>
+          </div>
+        )}
         <ChipsRow
           files={c.files}
           onRemoveFile={c.removeFile}
@@ -371,6 +389,16 @@ export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
               />
               {/* In the docked panel the header has the switcher already. */}
               {!inPanel && (engine === "gear" ? <AgentSwitcher /> : <EngineSwitcher />)}
+              {inPanel &&
+                (c.isBusy ? (
+                  <Button type="button" size="icon" variant="secondary" onClick={c.stop} className="size-7 shrink-0 rounded-lg" aria-label="Stop" title="Stop">
+                    <HugeiconsIcon icon={StopIcon} size={13} />
+                  </Button>
+                ) : (
+                  <Button type="button" size="icon" onClick={c.submit} disabled={!c.canSend} className="size-7 shrink-0 rounded-lg" aria-label="Send" title="Send (Enter)">
+                    <HugeiconsIcon icon={ArrowUp02Icon} size={14} strokeWidth={2} />
+                  </Button>
+                ))}
             </div>
           </PopoverAnchor>
           {fileTrigger ? (
