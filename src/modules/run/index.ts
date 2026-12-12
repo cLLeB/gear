@@ -44,9 +44,12 @@ export {
   type RunFile,
   type RunFileOptions,
   type TrustPrompt,
+  type ResolveRun,
   useRunFile,
+  useRunResolver,
 } from "./lib/useRunFile";
 export { RunDock } from "./RunDock";
 export { useRunDock } from "./lib/runDock";
 export { RunTrustDialog } from "./RunTrustDialog";
 export { useRunConfigs } from "./lib/useRunConfigs";
+export { useFirstLine } from "./lib/useFirstLine";

@@ -25,7 +25,7 @@ import {
 import { quoteShellPath } from "@/modules/terminal/lib/quoteShellPath";
 import { type InterpreterProbe, pythonInterpreter, relativePath } from "./interpreter";
 import { clearScreenLine, planRunSubmission, shellDialect } from "./plan";
-import { resolveRunSpec } from "./resolve";
+import { canRun, resolveRunSpec } from "./resolve";
 import { getRunArgs, withArgs } from "./runArgs";
 import { useRunDock } from "./runDock";
 import { planRunLayers, withTrustedProject } from "./trust";
@@ -92,6 +92,17 @@ async function preparePreset(spec: RunSpec, filePath: string, workspaceRoot: str
   return { ...spec, command };
 }
 
+/** A file's first line, or null when it can't be read as text. */
+export async function readFirstLine(path: string): Promise<string | null> {
+  try {
+    const r = await native.readFile(path);
+    if (r.kind !== "text") return null;
+    return r.content.split(/\r?\n/, 1)[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export type RunFileOptions = {
   /** Program arguments; omitted means the ones remembered for this file. */
   args?: string;
@@ -99,13 +110,15 @@ export type RunFileOptions = {
 
 export type RunFile = (filePath: string, options?: RunFileOptions) => Promise<void>;
 
-export function useRunFile(opts: {
-  openRunTerminal: OpenRunTerminal;
+/** The fully prepared run for a file (trust, config layers, interpreter, args), or null. */
+export type ResolveRun = (filePath: string, options?: RunFileOptions) => Promise<(RunSpec & { args: string }) | null>;
+
+export function useRunResolver(opts: {
   workspaceRoot: string | null;
   onUnsupported?: (message: string) => void;
   requestTrust?: TrustPrompt;
-}): RunFile {
-  const { openRunTerminal, workspaceRoot, onUnsupported, requestTrust } = opts;
+}): ResolveRun {
+  const { workspaceRoot, onUnsupported, requestTrust } = opts;
 
   return useCallback(
     async (filePath: string, options: RunFileOptions = {}) => {
@@ -147,14 +160,32 @@ export function useRunFile(opts: {
         selectedId: workspaceRoot
           ? prefs.runSelectedConfigs[workspaceRoot]
           : undefined,
+        firstLine: canRun(filePath, plan.layers) ? undefined : ((await readFirstLine(filePath)) ?? undefined),
       });
       if (!resolved) {
         onUnsupported?.(`No run command for ${basename(filePath)}`);
-        return;
+        return null;
       }
       const prepared = await preparePreset(resolved, filePath, workspaceRoot);
       const args = options.args ?? getRunArgs(filePath);
-      const spec = { ...prepared, command: withArgs(prepared.command, args) };
+      return { ...prepared, command: withArgs(prepared.command, args), args };
+    },
+    [workspaceRoot, onUnsupported, requestTrust],
+  );
+}
+
+export function useRunFile(opts: {
+  openRunTerminal: OpenRunTerminal;
+  resolveRun: ResolveRun;
+}): RunFile {
+  const { openRunTerminal, resolveRun } = opts;
+
+  return useCallback(
+    async (filePath: string, options: RunFileOptions = {}) => {
+      const spec = await resolveRun(filePath, options);
+      if (!spec) return;
+      const { args } = spec;
+      const prefs = usePreferencesStore.getState();
 
       const dock = useRunDock.getState();
       dock.show();
@@ -188,6 +219,6 @@ export function useRunFile(opts: {
       });
       for (const line of lines) submitToLeaf(leafId, line);
     },
-    [openRunTerminal, workspaceRoot, onUnsupported, requestTrust],
+    [openRunTerminal, resolveRun],
   );
 }

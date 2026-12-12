@@ -135,7 +135,9 @@ import {
 	type RunFileOptions,
 	RunTrustDialog,
 	useRunConfigs,
+	useFirstLine,
 	useRunFile,
+	useRunResolver,
 } from "@/modules/run";
 import { useRunTrustStore } from "@/modules/run/lib/trustPrompt";
 import { toast } from "sonner";
@@ -1643,15 +1645,19 @@ export default function App() {
 	const runConfigs = useRunConfigs(runWorkspaceRoot);
 	const requestRunTrust = useRunTrustStore((s) => s.request);
 
-	const runFile = useRunFile({
-		openRunTerminal,
-		workspaceRoot: runWorkspaceRoot,
-		onUnsupported: (message) =>
+	const onRunUnsupported = useCallback(
+		(message: string) =>
 			toast.error(message, {
 				description: "Add a run command for this file type in Settings.",
 			}),
+		[],
+	);
+	const resolveRun = useRunResolver({
+		workspaceRoot: runWorkspaceRoot,
+		onUnsupported: onRunUnsupported,
 		requestTrust: requestRunTrust,
 	});
+	const runFile = useRunFile({ openRunTerminal, resolveRun });
 
 	/** Run the focused editor tab's file, saving it first so it isn't stale. */
 	const runActiveFile = useCallback(
@@ -1672,17 +1678,23 @@ export default function App() {
 	);
 
 	/** Name of the config that would run the focused file, or null. */
-	const activeRunLabel = useMemo(() => {
+	const activeEditorPath = useMemo(() => {
 		const t = tabs.find((x) => x.id === activeId);
-		if (t?.kind !== "editor" || !t.path) return null;
+		return t?.kind === "editor" && t.path ? t.path : null;
+	}, [tabs, activeId]);
+	// Scripts with a #! and no known extension still get a Run button.
+	const activeFirstLine = useFirstLine(activeEditorPath, runConfigs.layers);
+	const activeRunLabel = useMemo(() => {
+		if (!activeEditorPath) return null;
 		return (
-			resolveRunSpec(t.path, {
+			resolveRunSpec(activeEditorPath, {
 				...runConfigs.layers,
 				workspaceRoot: runWorkspaceRoot ?? undefined,
 				selectedId: runConfigs.selectedId ?? undefined,
+				firstLine: activeFirstLine ?? undefined,
 			})?.label ?? null
 		);
-	}, [tabs, activeId, runConfigs.layers, runConfigs.selectedId, runWorkspaceRoot]);
+	}, [activeEditorPath, activeFirstLine, runConfigs.layers, runConfigs.selectedId, runWorkspaceRoot]);
 
 	const selectRunConfig = useCallback(
 		(qualified: string | null) => {
@@ -2117,6 +2129,7 @@ export default function App() {
 		joinTabInto,
 		splitActivePane,
 		runActiveFile,
+		resolveRun,
 		explorerRoot,
 		launchCwd,
 		home,
@@ -2136,6 +2149,7 @@ export default function App() {
 		joinTabInto,
 		splitActivePane,
 		runActiveFile,
+		resolveRun,
 		explorerRoot,
 		launchCwd,
 		home,
@@ -2211,6 +2225,10 @@ export default function App() {
 			breakPaneToTab: (leafId) => d().breakPaneToTab(leafId),
 			joinTabInto: (srcId, dstId, dir) => d().joinTabInto(srcId, dstId, dir),
 			runActiveFile: (options) => d().runActiveFile(options),
+			resolveRun: (path) => d().resolveRun(path),
+			saveActiveEditor: async () => {
+				await editorRefs.current.get(activeIdRef.current)?.save();
+			},
 			splitAndRun: (dir, command) => {
 				const tab = tabsRef.current.find((x) => x.id === activeIdRef.current);
 				if (tab?.kind !== "terminal") return false;

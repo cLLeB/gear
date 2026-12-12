@@ -12,6 +12,7 @@ import { IS_WINDOWS } from "@/lib/platform";
 import { basename, dirname, extname } from "@/lib/toolkit/pathUtils";
 import { quoteShellPath } from "@/modules/terminal/lib/quoteShellPath";
 import { RUN_PRESETS } from "./presets";
+import { shebangConfig } from "./shebang";
 import {
   type LayeredRunConfig,
   qualifiedId,
@@ -33,6 +34,8 @@ export type ResolveOptions = RunLayers & {
   workspaceRoot?: string;
   /** Qualified id ("project:dev") pinned via the run picker. */
   selectedId?: string;
+  /** The file's first line, for a `#!` when nothing claims the extension. */
+  firstLine?: string;
 };
 
 const PLACEHOLDER = /\{(\w+)\}/g;
@@ -141,7 +144,9 @@ export function resolveRunSpec(
   }
 
   const match = matchingRunConfigs(filePath, opts)[0];
-  return match ? toSpec(match, vars) : null;
+  if (match) return toSpec(match, vars);
+  const shebang = opts.firstLine ? shebangConfig(opts.firstLine, IS_WINDOWS) : null;
+  return shebang ? toSpec({ ...shebang, source: "preset" }, vars) : null;
 }
 
 /** Whether anything can run this file — cheap enough for render-time checks. */

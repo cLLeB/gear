@@ -52,6 +52,10 @@ export interface AppBridge {
   splitAndRun: (dir: SplitDir, command?: string) => boolean;
   /** Save and run the focused editor's file; false when no file is focused. */
   runActiveFile: (options?: { args?: string }) => Promise<boolean>;
+  /** How the Run button would run `path` (command, cwd, env), or null. */
+  resolveRun: (path: string) => Promise<{ command: string; cwd: string; env: Record<string, string> } | null>;
+  /** Save the focused editor tab, if it is one. */
+  saveActiveEditor: () => Promise<void>;
 }
 
 const noop: AppBridge = {
@@ -73,6 +77,8 @@ const noop: AppBridge = {
   joinTabInto: () => false,
   splitAndRun: () => false,
   runActiveFile: async () => false,
+  resolveRun: async () => null,
+  saveActiveEditor: async () => {},
 };
 
 let bridge: AppBridge = noop;
