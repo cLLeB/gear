@@ -4,6 +4,34 @@
  * dollar signs and no temp file lands in the project.
  */
 
+const CELL_MARKER = /^\s*(#|\/\/)\s*%%/;
+
+/**
+ * The `# %%` cell (VS Code / Jupytext / Spyder style; `// %%` in JS) around
+ * 1-based `line`, as the 1-based lines between its marker and the next one.
+ * Null when the file has no cell markers.
+ */
+export function cellAt(lines: string[], line: number): { startLine: number; endLine: number } | null {
+  if (!lines.some((l) => CELL_MARKER.test(l))) return null;
+  // The marker at or above the cursor opens the cell; above the first marker it starts at line 1.
+  let marker = 0;
+  for (let i = Math.min(line, lines.length); i >= 1; i--) {
+    if (CELL_MARKER.test(lines[i - 1])) {
+      marker = i;
+      break;
+    }
+  }
+  const from = marker + 1;
+  let next = lines.length + 1;
+  for (let i = from; i <= lines.length; i++) {
+    if (CELL_MARKER.test(lines[i - 1])) {
+      next = i;
+      break;
+    }
+  }
+  return from <= next - 1 ? { startLine: from, endLine: next - 1 } : null;
+}
+
 /** Remove the indentation every non-blank line shares (a block from inside a function). */
 export function dedent(text: string): string {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");

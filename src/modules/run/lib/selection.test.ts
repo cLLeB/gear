@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dedent, programOf, selectionCommand, selectionLanguage, toBase64 } from "./selection";
+import { cellAt, dedent, programOf, selectionCommand, selectionLanguage, toBase64 } from "./selection";
 
 const decode = (b64: string) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
 
@@ -40,6 +40,28 @@ describe("programOf", () => {
   });
   it("refuses commands that don't run the file directly", () => {
     expect(programOf("cargo run", "main.rs")).toBeNull();
+  });
+});
+
+describe("cellAt", () => {
+  const file = ["import x", "# %% load", "a = 1", "b = 2", "# %% plot", "plot(a)", "", "// %% not js here"];
+
+  it("is null without markers", () => {
+    expect(cellAt(["a", "b"], 1)).toBeNull();
+  });
+
+  it("finds the cell around the cursor, markers excluded", () => {
+    expect(cellAt(file, 3)).toEqual({ startLine: 3, endLine: 4 });
+    expect(cellAt(file, 2)).toEqual({ startLine: 3, endLine: 4 });
+    expect(cellAt(file, 6)).toEqual({ startLine: 6, endLine: 7 });
+  });
+
+  it("treats the lines above the first marker as a cell", () => {
+    expect(cellAt(file, 1)).toEqual({ startLine: 1, endLine: 1 });
+  });
+
+  it("is null for an empty cell", () => {
+    expect(cellAt(["# %%", "# %%"], 1)).toBeNull();
   });
 });
 

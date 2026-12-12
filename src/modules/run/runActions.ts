@@ -11,6 +11,7 @@ import { inputBox, quickPickWithCustom } from "@/modules/quick-pick";
 import type { TerminalActionDescriptor } from "@/modules/terminal";
 import { activeFilePath } from "./lib/activeFile";
 import { inputCandidates } from "./lib/inputFile";
+import { cellAt } from "./lib/selection";
 import { isStoreStub } from "./lib/interpreter";
 import { getRunArgs, setRunArgs } from "./lib/runArgs";
 import { SAMPLE_DIRS } from "./lib/samples";
@@ -50,9 +51,15 @@ export async function runSelection(): Promise<void> {
   if (!ed?.path) return void toast.error("Select some code in a Python or JavaScript file first");
   const { state } = ed.view;
   const range = state.selection.main;
-  const startLine = state.doc.lineAt(range.from).number;
-  const endLine = state.doc.lineAt(range.empty ? range.from : Math.max(range.from, range.to - 1)).number;
-  const code = range.empty ? state.doc.line(startLine).text : state.sliceDoc(range.from, range.to);
+  let startLine = state.doc.lineAt(range.from).number;
+  let endLine = state.doc.lineAt(range.empty ? range.from : Math.max(range.from, range.to - 1)).number;
+  let code = range.empty ? state.doc.line(startLine).text : state.sliceDoc(range.from, range.to);
+  // Nothing selected in a file with # %% cells: run the cell the cursor is in.
+  const cell = range.empty ? cellAt(state.doc.toString().split(/\r?\n/), startLine) : null;
+  if (cell) {
+    ({ startLine, endLine } = cell);
+    code = state.sliceDoc(state.doc.line(startLine).from, state.doc.line(endLine).to);
+  }
   if (!code.trim()) return void toast.info("Nothing to run on this line");
   await app().runActiveFile({ selection: { code, startLine, endLine } });
 }
@@ -127,7 +134,7 @@ export const RUN_FILE_ACTIONS: TerminalActionDescriptor[] = [
   },
   {
     id: "run.selection",
-    label: "Run: Run selected code (or the current line)",
+    label: "Run: Run selected code (or the current line or # %% cell)",
     keywords: ["selection", "line", "repl", "snippet", "execute", "python", "javascript", "shift enter"],
     run: () => void runSelection(),
   },
