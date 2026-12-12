@@ -32,10 +32,10 @@ export function AgentRunBridge(props: AgentRunBridgeProps) {
   );
 }
 
-export function AiMiniWindow() {
+export function AiMiniWindow({ docked }: { docked?: "right" | "bottom" } = {}) {
   return (
     <Suspense fallback={null}>
-      <AiMiniWindowInner />
+      <AiMiniWindowInner docked={docked} />
     </Suspense>
   );
 }

@@ -842,6 +842,8 @@ export default function App() {
 	}, [commandPaletteOpen]);
 	const miniOpen = useChatStore((s) => s.mini.open);
 	const openMini = useChatStore((s) => s.openMini);
+	const closeMini = useChatStore((s) => s.closeMini);
+	const aiDock = useChatStore((s) => s.dock);
 	const toggleMini = useChatStore((s) => s.toggleMini);
 	const focusInput = useChatStore((s) => s.focusInput);
 	const openPanel = useChatStore((s) => s.openPanel);
@@ -1159,6 +1161,7 @@ export default function App() {
 			// sending anyone to Settings.
 			void ensureUsableEngine(false).then((engine) => {
 				if (engine && engine !== "gear") {
+					openMini();
 					openPanel();
 					focusInput(null);
 				} else {
@@ -1167,13 +1170,14 @@ export default function App() {
 			});
 			return;
 		}
-		if (panelOpen) {
-			useChatStore.getState().closePanel();
+		if (miniOpen) {
+			closeMini();
 		} else {
+			openMini();
 			openPanel();
 			focusInput(null);
 		}
-	}, [panelOpen, openPanel, focusInput, hasComposer, openSettingsTab]);
+	}, [miniOpen, openMini, closeMini, openPanel, focusInput, hasComposer, openSettingsTab]);
 
 	const attachSelection = useChatStore((s) => s.attachSelection);
 
@@ -2727,12 +2731,12 @@ export default function App() {
 											data-ai-input-bar
 											initial={false}
 											animate={{
-												height: panelOpen ? "auto" : 0,
-												opacity: panelOpen ? 1 : 0,
+												height: panelOpen && !miniOpen ? "auto" : 0,
+												opacity: panelOpen && !miniOpen ? 1 : 0,
 											}}
 											transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
 											className="overflow-hidden"
-											aria-hidden={!panelOpen}
+											aria-hidden={!panelOpen || miniOpen}
 										>
 											{hasComposer ? (
 												<AiInputBar />
@@ -2743,8 +2747,23 @@ export default function App() {
 											)}
 										</motion.div>
 									) : null}
+									{miniOpen && aiDock === "bottom" && (
+										<div className="h-[42%] min-h-56 shrink-0 pt-2">
+											<AiMiniWindow docked="bottom" />
+										</div>
+									)}
 								</div>
 							</ResizablePanel>
+							{miniOpen && aiDock === "right" && (
+								<>
+									<ResizableHandle withHandle className="bg-transparent w-2" />
+									<ResizablePanel id="ai" defaultSize="380px" minSize="300px" maxSize="60%">
+										<div className="h-full py-2 pr-1">
+											<AiMiniWindow docked="right" />
+										</div>
+									</ResizablePanel>
+								</>
+							)}
 							{!zenMode && sidebarPosition === "right" && (
 								<>
 									<ResizableHandle withHandle className="bg-transparent w-2" />
@@ -2928,7 +2947,7 @@ export default function App() {
 					) : null}
 
 					<AnimatePresence>
-						{miniOpen ? <AiMiniWindow key="ai-mini" /> : null}
+
 						{askPopup ? (
 							<SelectionAskAi
 								key="ask-ai-popup"

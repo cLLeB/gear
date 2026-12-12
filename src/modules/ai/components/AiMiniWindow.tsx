@@ -25,6 +25,8 @@ import {
   Delete02Icon,
   Download01Icon,
   FilterIcon,
+  LayoutBottomIcon,
+  LayoutRightIcon,
   TerminalIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -37,7 +39,8 @@ import type { ResizeDir } from "../lib/miniWindowGeometry";
 import type { SessionMeta } from "../lib/sessions";
 import { useMiniWindowGeometry } from "../lib/useMiniWindowGeometry";
 import { useAgentsStore } from "../store/agentsStore";
-import { getOrCreateChat, useChatStore } from "../store/chatStore";
+import { type AiDock, getOrCreateChat, useChatStore } from "../store/chatStore";
+import { AiInputBar } from "./AiInputBar";
 import { exportConversationAsMarkdown } from "../lib/exportConversation";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { usePlanStore } from "../store/planStore";
@@ -99,7 +102,11 @@ function ResizeHandle({
   );
 }
 
-export function AiMiniWindow() {
+/**
+ * The AI conversation. Docked (the default) it fills its slot beside or under
+ * the workspace and carries its own composer; undocked it floats.
+ */
+export function AiMiniWindow({ docked }: { docked?: AiDock } = {}) {
   const closeMini = useChatStore((s) => s.closeMini);
   const sessionId = useChatStore((s) => s.activeSessionId);
   const apiKeys = useChatStore((s) => s.apiKeys);
@@ -128,6 +135,7 @@ export function AiMiniWindow() {
   const hasComposer = hasAnyKey(apiKeys) || hasLocalModel;
 
   const { ref, onHeaderPointerDown, startResize } = useMiniWindowGeometry();
+  const noDrag = () => {};
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -141,6 +149,25 @@ export function AiMiniWindow() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [closeMini]);
+
+  if (docked) {
+    return (
+      <div
+        data-ai-panel={docked}
+        className="no-scrollbar-deep relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border/40 bg-card text-[12px] shadow-sm"
+      >
+        {sessionId ? (
+          <Body sessionId={sessionId} hasComposer={hasComposer} onClose={closeMini} onExpand={expandToPanel} onHeaderPointerDown={noDrag} docked={docked} />
+        ) : (
+          <EmptyShell onClose={closeMini} onExpand={expandToPanel} onHeaderPointerDown={noDrag} />
+        )}
+        <div className="shrink-0 border-t border-border/40 p-2 pt-1.5">
+          <AiInputBar />
+        </div>
+        <PlanDiffReview />
+      </div>
+    );
+  }
 
   return (
     <motion.div
@@ -190,12 +217,14 @@ function Body({
   onClose,
   onExpand,
   onHeaderPointerDown,
+  docked,
 }: {
   sessionId: string;
   hasComposer: boolean;
   onClose: () => void;
   onExpand: () => void;
   onHeaderPointerDown: (e: React.PointerEvent) => void;
+  docked?: AiDock;
 }) {
   const focusInput = useChatStore((s) => s.focusInput);
   const step = useChatStore((s) => s.agentMeta.step);
@@ -212,7 +241,7 @@ function Body({
   if (engine !== "gear") {
     return (
       <>
-        <Header step={acpStatus === "starting" ? "Starting…" : null} isBusy={isBusy} onClose={onClose} onExpand={onExpand} onHeaderPointerDown={onHeaderPointerDown} />
+        <Header step={acpStatus === "starting" ? "Starting…" : null} isBusy={isBusy} onClose={onClose} onExpand={onExpand} onHeaderPointerDown={onHeaderPointerDown} docked={docked} />
         <AcpConversation agent={engine} />
       </>
     );
@@ -227,6 +256,7 @@ function Body({
         onExpand={onExpand}
         onHeaderPointerDown={onHeaderPointerDown}
         messages={helpers.messages}
+        docked={docked}
       />
 
       <PlanModeStrip />
@@ -308,6 +338,7 @@ function Header({
   onClose,
   onHeaderPointerDown,
   messages,
+  docked,
 }: {
   step: string | null;
   isBusy: boolean;
@@ -315,7 +346,9 @@ function Header({
   onExpand: () => void;
   onHeaderPointerDown: (e: React.PointerEvent) => void;
   messages?: UIMessage[];
+  docked?: AiDock;
 }) {
+  const setDock = useChatStore((s) => s.setDock);
   const customAgents = useAgentsStore((s) => s.customAgents);
   void customAgents;
   const engine = useAcpStore((s) => s.engine);
@@ -323,7 +356,10 @@ function Header({
   return (
     <div
       onPointerDown={onHeaderPointerDown}
-      className="relative flex h-11 shrink-0 cursor-grab items-center justify-between gap-2 border-b border-border/60 px-3 active:cursor-grabbing"
+      className={cn(
+        "relative flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border/60 px-3",
+        !docked && "cursor-grab active:cursor-grabbing",
+      )}
     >
       <div className="flex min-w-0 items-center gap-1.5">
         <EngineSwitcher />
@@ -340,6 +376,19 @@ function Header({
           </span>
         ) : null}
         <SessionPicker messages={messages} />
+        {docked && (
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            onClick={() => setDock(docked === "right" ? "bottom" : "right")}
+            className="size-5"
+            aria-label={docked === "right" ? "Dock at the bottom" : "Dock on the right"}
+            title={docked === "right" ? "Dock at the bottom" : "Dock on the right"}
+          >
+            <HugeiconsIcon icon={docked === "right" ? LayoutBottomIcon : LayoutRightIcon} size={12} strokeWidth={1.75} />
+          </Button>
+        )}
         <Button
           type="button"
           size="icon"

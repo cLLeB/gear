@@ -34,6 +34,16 @@ import { pushRecentModel } from "../lib/modelPrefs";
 import { createContextAwareTransport } from "../lib/transport";
 import type { ToolContext } from "../tools/tools";
 
+export type AiDock = "right" | "bottom";
+const DOCK_KEY = "gear.ai.dock";
+function readDock(): AiDock {
+  try {
+    return localStorage.getItem(DOCK_KEY) === "bottom" ? "bottom" : "right";
+  } catch {
+    return "right";
+  }
+}
+
 type Live = {
   getCwd: () => string | null;
   getTerminalContext: () => string | null;
@@ -124,6 +134,9 @@ type StoreState = {
   mini: MiniState;
   openMini: () => void;
   closeMini: () => void;
+  /** Where the AI panel docks: beside the workspace, or under it. */
+  dock: AiDock;
+  setDock: (dock: AiDock) => void;
   toggleMini: () => void;
 
   panelOpen: boolean;
@@ -339,6 +352,15 @@ export const useChatStore = create<StoreState>((set, get) => ({
   },
 
   mini: { open: false },
+  dock: readDock(),
+  setDock: (dock) => {
+    try {
+      localStorage.setItem(DOCK_KEY, dock);
+    } catch {
+      /* per-viewer nicety only */
+    }
+    set({ dock });
+  },
   openMini: () => set({ mini: { open: true } }),
   closeMini: () => set({ mini: { open: false } }),
   toggleMini: () => set((s) => ({ mini: { open: !s.mini.open } })),
