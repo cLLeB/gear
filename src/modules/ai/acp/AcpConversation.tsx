@@ -9,20 +9,17 @@ import {
   ArrowDown01Icon,
   ArrowRight01Icon,
   BrainIcon,
-  Bug01Icon,
   CancelCircleIcon,
   CheckmarkCircle02Icon,
   CheckListIcon,
   Delete02Icon,
   File01Icon,
-  GitCompareIcon,
   Globe02Icon,
   Loading03Icon,
   PencilEdit02Icon,
   Search01Icon,
   ShieldKeyIcon,
   TerminalIcon,
-  TestTube01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type ComponentProps, useEffect, useState } from "react";
@@ -31,6 +28,7 @@ import { MessageResponse } from "@/components/ai-elements/message";
 import { app } from "@/app/appBridge";
 import { cn } from "@/lib/utils";
 import { useChatStore } from "../store/chatStore";
+import { ErrorCard, PanelEmptyState, UserBubble, WorkingDots } from "../components/panelParts";
 import { agentDef, type AgentId, type Availability, detectAgents } from "./agents";
 import type { DiffContent, Item, ToolItem } from "./protocol";
 import { useAcpStore } from "./store";
@@ -224,14 +222,19 @@ function ItemView({ item }: { item: Item }) {
     case "user": {
       const { context, rest } = splitContextNote(item.text);
       return (
-        <div className="ml-10 flex flex-col items-end gap-1 self-end" data-acp-user>
-          {context && (
-            <span className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-[10.5px] text-muted-foreground" title="Sent along as context">
-              <HugeiconsIcon icon={File01Icon} size={11} />
-              {context}
-            </span>
-          )}
-          <div className="whitespace-pre-wrap rounded-2xl rounded-br-md bg-primary/12 px-3.5 py-2 text-[12.5px] leading-relaxed">{rest}</div>
+        <div className="flex flex-col self-end" data-acp-user>
+          <UserBubble
+            chips={
+              context && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-[10.5px] text-muted-foreground" title="Sent along as context">
+                  <HugeiconsIcon icon={File01Icon} size={11} />
+                  {context}
+                </span>
+              )
+            }
+          >
+            {rest}
+          </UserBubble>
         </div>
       );
     }
@@ -340,56 +343,10 @@ function Setup({ agent, avail }: { agent: AgentId; avail: Availability | null })
   return null;
 }
 
-const SUGGESTIONS: { label: string; icon: Icon; text: string }[] = [
-  { label: "Explain this file", icon: File01Icon, text: "Explain what the file I have open does, and how it fits into the project." },
-  { label: "Fix the last error", icon: Bug01Icon, text: "Look at the last error in my terminal or Run panel and fix it." },
-  { label: "Write tests", icon: TestTube01Icon, text: "Write tests for the file I have open, matching the project's test setup." },
-  { label: "Review my changes", icon: GitCompareIcon, text: "Review my uncommitted changes for bugs and anything I missed." },
-];
-
 function EmptyState({ agent }: { agent: AgentId }) {
   const def = agentDef(agent);
   const focusInput = useChatStore((s) => s.focusInput);
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-6 text-center">
-      <div className="flex size-11 items-center justify-center rounded-2xl bg-primary/12 text-primary">
-        <HugeiconsIcon icon={AiMagicIcon} size={20} />
-      </div>
-      <div className="space-y-1">
-        <div className="text-[14px] font-semibold">Ask {def.name}</div>
-        <div className="max-w-64 text-[11.5px] leading-relaxed text-muted-foreground">Works in this folder on your {def.plan} account, and asks before it edits files or runs commands.</div>
-      </div>
-      <div className="grid w-full max-w-sm grid-cols-2 gap-1.5">
-        {SUGGESTIONS.map((s) => (
-          <button key={s.label} type="button" onClick={() => focusInput(s.text)} className="flex items-center gap-2 rounded-xl border border-border/60 bg-card/60 px-2.5 py-2 text-left text-[11.5px] hover:border-primary/40 hover:bg-muted/50">
-            <HugeiconsIcon icon={s.icon} size={13} className="shrink-0 text-muted-foreground" />
-            <span className="truncate">{s.label}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Working({ label }: { label: string }) {
-  const [start] = useState(() => Date.now());
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
-  const s = Math.floor((Date.now() - start) / 1000);
-  return (
-    <div className="flex items-center gap-2 text-[11.5px] text-muted-foreground" data-acp-status="working">
-      <span className="flex gap-0.5">
-        {[0, 1, 2].map((i) => (
-          <span key={i} className="size-1.5 animate-bounce rounded-full bg-primary/70" style={{ animationDelay: `${i * 120}ms` }} />
-        ))}
-      </span>
-      <span>{label}</span>
-      {s >= 3 && <span className="font-mono text-[10.5px]">{s}s</span>}
-    </div>
-  );
+  return <PanelEmptyState title={`Ask ${def.name}`} subtitle={`Works in this folder on your ${def.plan} account, and asks before it edits files or runs commands.`} onPick={(t) => focusInput(t)} />;
 }
 
 /** The AI panel's body while an ACP agent is the engine. */
@@ -414,15 +371,8 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
             {items.map((it, i) => (
               <ItemView key={i} item={it} />
             ))}
-            {(status === "starting" || status === "working") && <Working label={status === "starting" ? `Starting ${def.name}…` : `${def.name} is working…`} />}
-            {error && (
-              <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive" data-acp-error>
-                <pre className="whitespace-pre-wrap font-sans">{error}</pre>
-                <button type="button" className="mt-1 font-medium underline" onClick={() => void reset()}>
-                  Start over
-                </button>
-              </div>
-            )}
+            {(status === "starting" || status === "working") && <WorkingDots label={status === "starting" ? `Starting ${def.name}…` : `${def.name} is working…`} />}
+            {error && <ErrorCard message={error} actionLabel="Start over" onAction={() => void reset()} />}
           </ConversationContent>
           <ConversationScrollButton />
         </Conversation>

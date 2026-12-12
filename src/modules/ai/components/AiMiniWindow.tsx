@@ -19,15 +19,12 @@ import { cn } from "@/lib/utils";
 import { useChat, type UIMessage } from "@ai-sdk/react";
 import {
   Add01Icon,
-  AlertCircleIcon,
   ArrowDown01Icon,
   Cancel01Icon,
   Delete02Icon,
   Download01Icon,
-  FilterIcon,
   LayoutBottomIcon,
   LayoutRightIcon,
-  TerminalIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { motion } from "motion/react";
@@ -41,6 +38,7 @@ import { useMiniWindowGeometry } from "../lib/useMiniWindowGeometry";
 import { useAgentsStore } from "../store/agentsStore";
 import { type AiDock, getOrCreateChat, useChatStore } from "../store/chatStore";
 import { AiInputBar } from "./AiInputBar";
+import { PanelEmptyState } from "./panelParts";
 import { exportConversationAsMarkdown } from "../lib/exportConversation";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { usePlanStore } from "../store/planStore";
@@ -52,26 +50,6 @@ import { useAcpStore } from "../acp/store";
 import { PlanDiffReview } from "./PlanDiffReview";
 import { TodoStrip } from "./TodoStrip";
 
-const SUGGESTIONS = [
-  {
-    label: "Explain the last error",
-    hint: "Read the terminal buffer",
-    icon: AlertCircleIcon,
-    text: "Explain the last error in the terminal.",
-  },
-  {
-    label: "Generate a command",
-    hint: "Tell me what you want to do",
-    icon: TerminalIcon,
-    text: "Give me a command to ",
-  },
-  {
-    label: "Summarize buffer",
-    hint: "Recap recent activity",
-    icon: FilterIcon,
-    text: "Summarize what just happened in the terminal.",
-  },
-];
 
 const RESIZE_HANDLE_CLASS: Record<ResizeDir, string> = {
   n: "top-0 left-3 right-3 h-1.5 cursor-ns-resize",
@@ -367,7 +345,7 @@ function Header({
         !docked && "cursor-grab active:cursor-grabbing",
       )}
     >
-      <div className="flex min-w-0 items-center gap-1.5">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
         <EngineSwitcher />
         {engine === "gear" && <AgentSwitcher isMiniWindow />}
         {messages !== undefined ? (
@@ -648,59 +626,18 @@ function SessionRow({
 
 function EmptyState({ onPick, hasComposer }: { onPick: (text: string) => void; hasComposer: boolean }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8 py-10 text-center">
-      {!hasComposer && (
-        <button
-          type="button"
-          onClick={() => void openSettingsWindow("models")}
-          className={cn(
-            "w-full rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-left",
-            "transition-colors hover:bg-muted/60",
-          )}
-        >
-          <p className="text-[11px] text-muted-foreground">
-            No model connected —{" "}
-            <span className="font-medium text-foreground">
-              open Settings → Models
-            </span>{" "}
-            to get started.
-          </p>
-        </button>
-      )}
-      <img src="/logo.png" alt="Gear" className="size-14 opacity-90" />
-      <div className="space-y-1.5">
-        <p className="text-[14px] font-semibold tracking-tight">
-          Ask Gear anything
-        </p>
-        <p className="max-w-[18rem] text-[11.5px] leading-relaxed text-muted-foreground">
-          Gear sees the active terminal — cwd, recent commands, and output.
-        </p>
-      </div>
-      <div className="flex w-full flex-col gap-2.5">
-        {SUGGESTIONS.map((s) => (
-          <button
-            key={s.label}
-            type="button"
-            onClick={() => onPick(s.text)}
-            className={cn(
-              "group flex items-center gap-2.5 bg-card/70 rounded-lg px-2.5 py-2 border border-border text-left",
-              "transition-colors hover:bg-muted/50 hover:text-foreground",
-            )}
-          >
-            <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/70 text-muted-foreground transition-colors group-hover:bg-foreground/5 group-hover:text-foreground">
-              <HugeiconsIcon icon={s.icon} size={13} strokeWidth={1.75} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-[12px] font-medium text-foreground">
-                {s.label}
-              </div>
-              <div className="text-[10.5px] text-muted-foreground">
-                {s.hint}
-              </div>
-            </div>
+    <PanelEmptyState
+      title="Ask Gear"
+      subtitle="Sees your open file, the active terminal and its output, and asks before it edits or runs anything."
+      onPick={onPick}
+      notice={
+        hasComposer ? undefined : (
+          <button type="button" onClick={() => void openSettingsWindow("models")} className="w-full max-w-sm rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-left text-[11px] text-muted-foreground hover:bg-muted/60">
+            No model connected — <span className="font-medium text-foreground">open Settings → Models</span> to get started.
           </button>
-        ))}
-      </div>
-    </div>
+        )
+      }
+    />
   );
 }
+
