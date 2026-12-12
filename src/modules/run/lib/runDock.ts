@@ -89,6 +89,29 @@ export function crashNote(exitCode: number | null): string | null {
   return /program-specific/.test(text) ? null : text;
 }
 
+/**
+ * Just the program's output from the run terminal's text: what follows the
+ * line where `command` was typed, minus the shell prompt that came back after
+ * it. `buffer` comes with wrapped lines already joined, so a long prompt or
+ * command is one line here.
+ */
+export function runOutputText(buffer: string, command: string): string {
+  const lines = buffer.replace(/\r\n?/g, "\n").split("\n");
+  const cmd = command.trim();
+  let start = -1;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (cmd && lines[i].includes(cmd)) {
+      start = i;
+      break;
+    }
+  }
+  if (start < 0) return buffer.trim();
+  const prompt = lines[start].slice(0, lines[start].indexOf(cmd)).trimEnd();
+  const body = lines.slice(start + 1);
+  while (body.length && (body[body.length - 1].trim() === "" || (prompt && body[body.length - 1].trimEnd() === prompt))) body.pop();
+  return body.join("\n");
+}
+
 /** Windows crash codes read better in hex (0xC0000005) than as -1073741819. */
 export function formatExitCode(code: number): string {
   const u = code >>> 0;

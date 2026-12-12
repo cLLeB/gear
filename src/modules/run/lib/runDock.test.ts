@@ -1,5 +1,22 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { crashNote, formatExitCode, missingProgramHint, useRunDock } from "./runDock";
+import { crashNote, formatExitCode, missingProgramHint, runOutputText, useRunDock } from "./runDock";
+
+describe("runOutputText", () => {
+  const prompt = "PS C:\\w\\src>";
+  it("keeps only what the program printed", () => {
+    const buffer = [`${prompt} ..\\.venv\\Scripts\\python.exe sum.py`, "5", "", "done", prompt, ""].join("\r\n");
+    expect(runOutputText(buffer, "..\\.venv\\Scripts\\python.exe sum.py")).toBe("5\n\ndone");
+  });
+
+  it("uses the last time the command was typed", () => {
+    const buffer = ["$ node a.js", "old", "$ node a.js", "new", "$ "].join("\n");
+    expect(runOutputText(buffer, "node a.js")).toBe("new");
+  });
+
+  it("falls back to everything when the command isn't in the buffer", () => {
+    expect(runOutputText("  hello\n", "python x.py")).toBe("hello");
+  });
+});
 
 const start = (pending: number) =>
   useRunDock.getState().start("s1", { leafId: 5, file: "/w/a.py", label: "Python", command: "python /w/a.py", startedAt: Date.now(), pending });

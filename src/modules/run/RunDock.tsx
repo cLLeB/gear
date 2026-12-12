@@ -3,6 +3,7 @@ import {
   ArrowDown01Icon,
   Cancel01Icon,
   CheckmarkCircle02Icon,
+  Copy01Icon,
   Delete02Icon,
   Loading03Icon,
   ArrowExpand01Icon,
@@ -28,7 +29,10 @@ import {
   type TerminalPaneHandle,
 } from "@/modules/terminal";
 import { explainExitCode } from "@/modules/tools/references";
-import { crashNote, formatExitCode, MIN_DOCK_HEIGHT, type RunRecord, useRunDock } from "./lib/runDock";
+import { toast } from "sonner";
+import { writeTerminalClipboard } from "@/modules/terminal/lib/terminalClipboard";
+import { serializeLeaf } from "@/modules/terminal/lib/useTerminalSession";
+import { crashNote, formatExitCode, MIN_DOCK_HEIGHT, type RunRecord, runOutputText, useRunDock } from "./lib/runDock";
 
 type Props = {
   tabs: Tab[];
@@ -88,6 +92,15 @@ function StatusChip({ run }: { run: RunRecord | undefined }) {
       {run.durationMs !== null && ` · ${formatDuration(run.durationMs)}`}
     </span>
   );
+}
+
+async function copyOutput(run: RunRecord | undefined): Promise<void> {
+  if (!run) return;
+  const text = runOutputText(serializeLeaf(run.leafId, "text") ?? "", run.command);
+  if (!text.trim()) return void toast.info("The run printed nothing");
+  await writeTerminalClipboard(text);
+  const count = text.split("\n").length;
+  toast.success(`Copied ${count} line${count === 1 ? "" : "s"} of output`);
 }
 
 function IconButton({ label, icon, ...rest }: { label: string; icon: ComponentProps<typeof HugeiconsIcon>["icon"] } & ComponentProps<typeof Button>) {
@@ -198,6 +211,7 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
           ) : (
             <IconButton label="Run again (F5 in the editor)" icon={Refresh01Icon} disabled={!run} onClick={() => run && onRerun(run.file)} />
           )}
+          <IconButton label="Copy output" icon={Copy01Icon} disabled={!run} onClick={() => void copyOutput(run)} />
           <IconButton label="Clear output" icon={Delete02Icon} disabled={!current} onClick={() => current && leafTerminal(current.activeLeafId)?.clear()} />
           <IconButton
             label={maximized ? "Restore panel size" : "Maximize panel"}
