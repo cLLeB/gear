@@ -5,7 +5,7 @@
 import { create } from "zustand";
 import { app } from "@/app/appBridge";
 import { native } from "@/modules/ai/lib/native";
-import { type AgentId, agentDef, type EngineId } from "./agents";
+import { type AgentId, agentDef, type EngineId, firstInstalled } from "./agents";
 import { AcpClient, sliceLines } from "./client";
 import { applyUpdate, type AuthMethod, autoAnswer, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest } from "./protocol";
 
@@ -18,6 +18,20 @@ function savedEngine(): EngineId {
   } catch {
     return "gear";
   }
+}
+
+/**
+ * Subscription first: when Gear's own agent has nothing to run on (no API
+ * key, no local model), use the first installed subscription agent — Claude
+ * Code, then Codex, then Gemini CLI. Returns the engine now in use, or null
+ * when there's nothing installed either.
+ */
+export async function ensureUsableEngine(hasKeyOrLocal: boolean): Promise<EngineId | null> {
+  const current = useAcpStore.getState().engine;
+  if (current !== "gear" || hasKeyOrLocal) return current;
+  const id = await firstInstalled();
+  if (id) useAcpStore.getState().setEngine(id);
+  return id;
 }
 
 export type Status = "idle" | "starting" | "working" | "signin" | "error";

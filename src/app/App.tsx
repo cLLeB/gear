@@ -39,7 +39,7 @@ import {
 } from "@/modules/agents/lib/launcher";
 import { firePendingReviewForSession } from "@/modules/agents/lib/review";
 import { useManagedAgentsStore } from "@/modules/agents/store/managedAgentsStore";
-import { useAcpStore } from "@/modules/ai/acp/store";
+import { ensureUsableEngine, useAcpStore } from "@/modules/ai/acp/store";
 import {
 	AgentRunBridge,
 	AiInputBar,
@@ -876,6 +876,11 @@ export default function App() {
 	const hasComposer = hasAnyKey(apiKeys) || hasLocalModel || agentEngine;
 
 	const [keysLoaded, setKeysLoaded] = useState(false);
+	// Once keys are known: with none (and no local model), an installed Claude
+	// Code / Codex / Gemini CLI becomes the engine, so the AI panel just works.
+	useEffect(() => {
+		if (keysLoaded) void ensureUsableEngine(hasAnyKey(apiKeys) || hasLocalModel);
+	}, [keysLoaded, apiKeys, hasLocalModel]);
 	useEffect(() => {
 		let alive = true;
 		const reload = () => {
@@ -1150,7 +1155,16 @@ export default function App() {
 
 	const togglePanelAndFocus = useCallback(() => {
 		if (!hasComposer) {
-			openSettingsTab("models");
+			// Nothing configured yet: use an installed subscription agent before
+			// sending anyone to Settings.
+			void ensureUsableEngine(false).then((engine) => {
+				if (engine && engine !== "gear") {
+					openPanel();
+					focusInput(null);
+				} else {
+					openSettingsTab("models");
+				}
+			});
 			return;
 		}
 		if (panelOpen) {
