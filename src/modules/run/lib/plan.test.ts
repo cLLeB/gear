@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/platform", () => ({ IS_WINDOWS: false }));
 
 import type { Tab, TerminalTab } from "@/modules/tabs";
-import { clearScreenLine, commandForShell, planRunSubmission, planRunTarget, shellDialect, splitChain } from "./plan";
+import { clearScreenLine, commandForShell, oneShotCommand, planRunSubmission, planRunTarget, shellDialect, splitChain } from "./plan";
 import type { RunSpec } from "./types";
 
 const SPEC: RunSpec = {
@@ -234,5 +234,13 @@ describe("clearScreenLine", () => {
     expect(clearScreenLine("powershell")).toBe("Clear-Host");
     expect(clearScreenLine("cmd")).toBe("cls");
     expect(clearScreenLine("posix")).toBe("clear");
+  });
+});
+
+describe("oneShotCommand", () => {
+  it("puts environment before the command on one line", () => {
+    expect(oneShotCommand({ command: "python a.py", env: { B: "2", A: "x y" } }, "posix")).toBe("export A='x y'; export B='2'; python a.py");
+    expect(oneShotCommand({ command: "gcc a.c -o a && a", env: { A: "1" } }, "powershell")).toBe("$env:A = '1'; gcc a.c -o a; if ($?) { a }");
+    expect(oneShotCommand({ command: "x", env: {} }, "cmd")).toBe("x");
   });
 });

@@ -71,9 +71,48 @@ pub async fn shell_run_command(
     // runtime stays unblocked.
     let (tx, rx) = mpsc::channel::<Result<CommandOutput, String>>();
     thread::spawn(move || {
-        let _ = tx.send(run_blocking(trimmed, cwd_path, workspace, dur));
+        let _ = tx.send(run_blocking(trimmed, cwd_path, workspace, dur, None));
     });
 
+    rx.recv().map_err(|e| e.to_string())?
+}
+
+/// Like `shell_run_command`, with the program's stdin read from a file —
+/// byte for byte, which piping through PowerShell would not keep. For
+/// checking a program against sample input.
+#[tauri::command]
+pub async fn shell_run_with_input(
+    command: String,
+    cwd: Option<String>,
+    input_path: String,
+    timeout_secs: Option<u64>,
+    workspace: Option<WorkspaceEnv>,
+    registry: tauri::State<'_, WorkspaceRegistry>,
+) -> Result<CommandOutput, String> {
+    let trimmed = command.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("empty command".into());
+    }
+    let workspace = WorkspaceEnv::from_option(workspace);
+    authorize_spawn_cwd(&registry, cwd.as_deref(), &workspace)?;
+    if !matches!(workspace, WorkspaceEnv::Local) {
+        return Err("input files are supported in local workspaces only".into());
+    }
+    let cwd_path = cwd
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let input = PathBuf::from(input_path);
+    let dur = Duration::from_secs(
+        timeout_secs
+            .unwrap_or(DEFAULT_TIMEOUT_SECS)
+            .clamp(1, MAX_TIMEOUT_SECS),
+    );
+    let (tx, rx) = mpsc::channel::<Result<CommandOutput, String>>();
+    thread::spawn(move || {
+        let _ = tx.send(run_blocking(trimmed, cwd_path, workspace, dur, Some(input)));
+    });
     rx.recv().map_err(|e| e.to_string())?
 }
 
@@ -83,7 +122,7 @@ pub(crate) fn run_blocking_inner(
     workspace: WorkspaceEnv,
     dur: Duration,
 ) -> Result<CommandOutput, String> {
-    run_blocking(command, cwd, workspace, dur)
+    run_blocking(command, cwd, workspace, dur, None)
 }
 
 fn run_blocking(
@@ -91,12 +130,20 @@ fn run_blocking(
     cwd: Option<String>,
     workspace: WorkspaceEnv,
     dur: Duration,
+    stdin_file: Option<PathBuf>,
 ) -> Result<CommandOutput, String> {
     let mut cmd = build_oneshot_command(&command, &workspace, cwd.as_deref())?;
     if let (WorkspaceEnv::Local, Some(dir)) = (&workspace, cwd) {
         cmd.current_dir(dir);
     }
-    cmd.stdin(Stdio::null())
+    let stdin = match stdin_file {
+        Some(path) => Stdio::from(
+            std::fs::File::open(&path)
+                .map_err(|e| format!("cannot read {}: {e}", path.display()))?,
+        ),
+        None => Stdio::null(),
+    };
+    cmd.stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     crate::modules::proc::hide_console(&mut cmd);

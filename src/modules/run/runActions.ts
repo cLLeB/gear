@@ -3,13 +3,14 @@
 import { toast } from "sonner";
 import { app } from "@/app/appBridge";
 import { basename } from "@/lib/toolkit/pathUtils";
-import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
 import { inputBox } from "@/modules/quick-pick";
 import type { TerminalActionDescriptor } from "@/modules/terminal";
+import { activeFilePath } from "./lib/activeFile";
 import { getRunArgs, setRunArgs } from "./lib/runArgs";
+import { testAgainstSamples } from "./sampleTests";
 
 function activeFile(): string | null {
-  const path = getActiveEditor()?.path ?? null;
+  const path = activeFilePath();
   if (!path) toast.error("Open the file you want to run first");
   return path;
 }
@@ -37,6 +38,12 @@ function clearArguments(): void {
 }
 
 export const RUN_FILE_ACTIONS: TerminalActionDescriptor[] = [
+  {
+    id: "run.testSamples",
+    label: "Run: Test this file against its sample input/output",
+    keywords: ["judge", "stdin", "expected", "competitive", "contest", "exercise", "check", "cases", ".in", ".out"],
+    run: () => void testAgainstSamples(),
+  },
   {
     id: "run.withArgs",
     label: "Run: Run this file with arguments…",
