@@ -4,6 +4,7 @@
  * working-directory and environment rules are testable on their own.
  */
 
+import { IS_WINDOWS } from "@/lib/platform";
 import { quoteShellPath } from "@/modules/terminal/lib/quoteShellPath";
 import type { Tab, TerminalTab } from "@/modules/tabs";
 import type { RunSpec, ShellDialect } from "./types";
@@ -70,7 +71,8 @@ export function planRunTarget(
  * a directory that merely contains "cmd" cannot flip the dialect.
  */
 export function shellDialect(shellPath: string | null): ShellDialect {
-  if (!shellPath) return "posix";
+  // No explicit shell means the platform default: PowerShell on Windows.
+  if (!shellPath) return IS_WINDOWS ? "powershell" : "posix";
   const exe = shellPath
     .replace(/\\/g, "/")
     .split("/")
