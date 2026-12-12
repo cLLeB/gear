@@ -30,6 +30,7 @@ import { clearScreenLine, planRunSubmission, shellDialect } from "./plan";
 import { canRun, resolveRunSpec } from "./resolve";
 import { goCommand, goSiblings } from "./golang";
 import { withInputFile } from "./inputFile";
+import { watchServedPage } from "./liveReload";
 import { pickPort, webServe } from "./webPage";
 import { ancestors, rustRun } from "./rust";
 import { typescriptRunner } from "./typescript";
@@ -312,6 +313,8 @@ export function useRunFile(opts: {
       if (spec.openUrl) {
         const url = spec.openUrl;
         setTimeout(() => app().openPreview(url), 1500);
+        // Live reload: saves under the served folder refresh the page.
+        watchServedPage(new URL(url).origin, spec.cwd, leafId);
       }
     },
     [openRunTerminal, resolveRun],

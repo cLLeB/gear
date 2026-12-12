@@ -56,6 +56,8 @@ export interface AppBridge {
   resolveRun: (path: string) => Promise<{ command: string; cwd: string; env: Record<string, string> } | null>;
   /** Save the focused editor tab, if it is one. */
   saveActiveEditor: () => Promise<void>;
+  /** Reload every browser-pane tab whose address starts with `prefix`; returns how many. */
+  reloadPreviews: (prefix: string) => number;
 }
 
 const noop: AppBridge = {
@@ -79,6 +81,7 @@ const noop: AppBridge = {
   runActiveFile: async () => false,
   resolveRun: async () => null,
   saveActiveEditor: async () => {},
+  reloadPreviews: () => 0,
 };
 
 let bridge: AppBridge = noop;

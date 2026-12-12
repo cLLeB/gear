@@ -2237,6 +2237,15 @@ export default function App() {
 			saveActiveEditor: async () => {
 				await editorRefs.current.get(activeIdRef.current)?.save();
 			},
+			reloadPreviews: (prefix) => {
+				let n = 0;
+				for (const t of tabsRef.current) {
+					if (t.kind !== "preview" || !t.url?.startsWith(prefix)) continue;
+					previewRefs.current.get(t.id)?.reload();
+					n++;
+				}
+				return n;
+			},
 			splitAndRun: (dir, command) => {
 				const tab = tabsRef.current.find((x) => x.id === activeIdRef.current);
 				if (tab?.kind !== "terminal") return false;
