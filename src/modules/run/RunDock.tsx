@@ -80,14 +80,14 @@ function StatusChip({ run }: { run: RunRecord | undefined }) {
   if (!run) return null;
   if (run.status === "running") {
     return (
-      <span className="flex items-center gap-1 text-[11px] text-muted-foreground" aria-live="polite">
+      <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground" aria-live="polite">
         <HugeiconsIcon icon={Loading03Icon} size={12} className="animate-spin" />
         Running · {formatDuration(Date.now() - run.startedAt)}
       </span>
     );
   }
   if (run.status === "stopped") {
-    return <span className="text-[11px] text-amber-500" aria-live="polite">Stopped · {formatDuration(run.durationMs)}</span>;
+    return <span className="shrink-0 whitespace-nowrap text-[11px] text-amber-500" aria-live="polite">Stopped · {formatDuration(run.durationMs)}</span>;
   }
   const ok = run.exitCode === 0;
   const unknown = run.exitCode === null;
@@ -95,7 +95,7 @@ function StatusChip({ run }: { run: RunRecord | undefined }) {
   const meaning = !ok && !unknown ? explainExitCode(run.exitCode as number) : undefined;
   return (
     <span
-      className={cn("flex min-w-0 items-center gap-1 text-[11px]", unknown ? "text-muted-foreground" : ok ? "text-emerald-500" : "text-red-500")}
+      className={cn("flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px]", unknown ? "text-muted-foreground" : ok ? "text-emerald-500" : "text-red-500")}
       title={meaning}
       aria-live="polite"
     >
@@ -265,8 +265,10 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
         <div onPointerDown={startResize} className="absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize hover:bg-primary/30" />
       )}
       <div className="flex h-8 shrink-0 items-center gap-2 px-3">
-        <HugeiconsIcon icon={PlayIcon} size={12} className="text-emerald-500" />
-        <span className="truncate text-[12px] font-medium">
+        {/* Everything but the buttons: the file name gives way first when narrow. */}
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+        <HugeiconsIcon icon={PlayIcon} size={12} className="shrink-0 text-emerald-500" />
+        <span className="min-w-0 truncate text-[12px] font-medium">
           {run ? `${run.label} · ${basename(run.file)}` : "Run"}
         </span>
         {run?.args && (
@@ -279,7 +281,7 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
           <Button
             variant="outline"
             size="sm"
-            className="h-6 rounded-md px-2 text-[11px]"
+            className="h-6 shrink-0 rounded-md px-2 text-[11px]"
             title={run.install.command}
             onClick={() => {
               submitToLeaf(run.leafId, run.install!.command);
@@ -290,16 +292,17 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
           </Button>
         )}
         {run && run.status === "done" && run.exitCode !== null && run.exitCode !== 0 && !run.install && (
-          <Button variant="ghost" size="sm" className="h-6 rounded-md px-1.5 text-[11px] text-muted-foreground" title="Ask AI what went wrong (sends this run's output)" onClick={() => void explainRun(run)}>
+          <Button variant="ghost" size="sm" className="h-6 shrink-0 rounded-md px-1.5 text-[11px] text-muted-foreground" title="Ask AI what went wrong (sends this run's output)" onClick={() => void explainRun(run)}>
             Explain
           </Button>
         )}
         {run?.missing && (
-          <span className="truncate text-[11px] text-amber-500" title={run.missing}>
+          <span className="min-w-0 truncate text-[11px] text-amber-500" title={run.missing}>
             {run.missing}
           </span>
         )}
-        <div className="ml-auto flex items-center gap-0.5">
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
           {running ? (
             <IconButton
               label="Stop (Ctrl+C)"
