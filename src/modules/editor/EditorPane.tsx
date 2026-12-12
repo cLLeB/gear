@@ -73,6 +73,7 @@ import { testGutter } from "@/modules/testing/testGutter";
 import { editorGuides } from "./lib/editorGuides";
 import { conflictLens } from "./lib/conflictLens";
 import { gitGutter } from "./lib/gitGutter";
+import { runProblems } from "@/modules/run/lib/runProblems";
 import { bookmarks, bookmarksKeymap, restoredBookmarks, setBookmarksEffect } from "./lib/bookmarks";
 import { FORCE_READ_LIMIT, useDocument } from "./lib/useDocument";
 import { MediaPreview } from "./MediaPreview";
@@ -460,6 +461,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
         testGutter(() => pathRef.current),
         httpGutter(() => pathRef.current),
         gitGutter(() => pathRef.current),
+        runProblems(() => pathRef.current),
         bookmarks(() => pathRef.current),
         keymap.of(bookmarksKeymap()),
         keymap.of([

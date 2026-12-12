@@ -32,6 +32,7 @@ import { explainExitCode } from "@/modules/tools/references";
 import { toast } from "sonner";
 import { writeTerminalClipboard } from "@/modules/terminal/lib/terminalClipboard";
 import { serializeLeaf } from "@/modules/terminal/lib/useTerminalSession";
+import { problemsFromOutput, setRunProblems } from "./lib/runProblems";
 import { crashNote, formatExitCode, MIN_DOCK_HEIGHT, type RunRecord, runOutputText, useRunDock } from "./lib/runDock";
 
 type Props = {
@@ -129,7 +130,11 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
   useEffect(
     () =>
       onTerminalCommandFinished((cmd) => {
+        const before = Object.values(useRunDock.getState().runs).find((r) => r.leafId === cmd.leafId && r.status === "running");
         useRunDock.getState().commandFinished(cmd.leafId, cmd.exitCode, cmd.durationMs, cmd.output);
+        const after = before && Object.values(useRunDock.getState().runs).find((r) => r.leafId === cmd.leafId);
+        // The run itself just ended (not its cd or env line): show its errors in the editor.
+        if (before && after && after.status !== "running" && cmd.output) setRunProblems(problemsFromOutput(cmd.output, cmd.cwd));
       }),
     [],
   );

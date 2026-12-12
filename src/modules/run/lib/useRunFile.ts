@@ -30,6 +30,7 @@ import { ancestors, rustRun } from "./rust";
 import { typescriptRunner } from "./typescript";
 import { getRunArgs, withArgs } from "./runArgs";
 import { useRunDock } from "./runDock";
+import { clearRunProblems } from "./runProblems";
 import { planRunLayers, withTrustedProject } from "./trust";
 import type { RunConfig, RunSpec } from "./types";
 
@@ -236,6 +237,7 @@ export function useRunFile(opts: {
         lines.unshift(clearScreenLine(dialect));
         leafTerminal(leafId)?.clear();
       }
+      clearRunProblems();
       dock.start(spaceId, {
         leafId,
         file: filePath,
