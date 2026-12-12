@@ -26,6 +26,7 @@ import { AGENTS, type AgentDef, detectAgents } from "../acp/agents";
 import { useAcpStore } from "../acp/store";
 import { EngineSwitcher, engineLabel } from "../acp/EngineSwitcher";
 import { AgentSwitcher } from "./AgentSwitcher";
+import { AttachMenu } from "./AttachMenu";
 import { FilePickerContent } from "./FilePicker";
 import { SnippetPickerContent, type PickerItem } from "./SnippetPicker";
 
@@ -387,6 +388,7 @@ export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
                   "placeholder:text-muted-foreground/60",
                 )}
               />
+              {inPanel && <AttachMenu />}
               {/* In the docked panel the header has the switcher already. */}
               {!inPanel && (engine === "gear" ? <AgentSwitcher /> : <EngineSwitcher />)}
               {inPanel &&

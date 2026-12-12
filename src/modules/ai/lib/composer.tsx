@@ -48,6 +48,8 @@ type ComposerCtx = {
   /** Attach a file by absolute path — used by the file explorer's "Attach to Agent". */
   attachFileByPath: (path: string) => Promise<void>;
   removeFile: (id: string) => void;
+  /** Attach a piece of text (terminal output, a diff…) as a chip; replaces one with the same name. */
+  attachText: (name: string, text: string) => void;
   pickedSnippets: Snippet[];
   addSnippet: (s: Snippet) => void;
   removeSnippet: (id: string) => void;
@@ -185,6 +187,12 @@ export function AiComposerProvider({ children }: ProviderProps) {
 
   const removeFile = (id: string) =>
     setFiles((prev) => prev.filter((f) => f.id !== id));
+
+  const attachText = (name: string, text: string) =>
+    setFiles((prev) => [
+      ...prev.filter((f) => f.id !== `text-${name}`),
+      { id: `text-${name}`, name, kind: "text", mediaType: "text/plain", text, size: text.length },
+    ]);
 
   const addSnippet = (s: Snippet) =>
     setPickedSnippets((prev) =>
@@ -442,6 +450,7 @@ export function AiComposerProvider({ children }: ProviderProps) {
     addFiles,
     attachFileByPath,
     removeFile,
+    attachText,
     pickedSnippets,
     addSnippet,
     removeSnippet,
