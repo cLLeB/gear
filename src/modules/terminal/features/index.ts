@@ -6,7 +6,7 @@ import { app } from "@/app/appBridge";
 import { osNotify } from "@/modules/agents/lib/notify";
 import { getFeature } from "@/modules/settings/useFeature";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { onTerminalCommandFinished } from "../lib/useTerminalSession";
+import { isLeafOnScreen, onTerminalCommandFinished } from "../lib/useTerminalSession";
 import { formatCommandNotification, shouldNotifyCommand } from "./commandNotify";
 import { handleProblemsForCommand } from "./terminalProblems";
 import { onTerminalOutputLines } from "../lib/outputTap";
@@ -121,7 +121,8 @@ export function installTerminalFeatures(): () => void {
         durationMs: cmd.durationMs,
         thresholdMs: getFeature("terminal.notifyLongCommandsSeconds") * 1000,
         windowFocused,
-        paneVisible: app().activeTerminalLeaf() === cmd.leafId,
+        // The Run panel shows its terminal without making it the active tab.
+        paneVisible: app().activeTerminalLeaf() === cmd.leafId || isLeafOnScreen(cmd.leafId),
         ignore,
       });
       if (!notify || cmd.durationMs === null) return;
