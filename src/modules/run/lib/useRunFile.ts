@@ -28,6 +28,7 @@ import { type InterpreterProbe, projectManagerPython, pythonInterpreter, relativ
 import { clearScreenLine, planRunSubmission, shellDialect } from "./plan";
 import { canRun, resolveRunSpec } from "./resolve";
 import { goCommand, goSiblings } from "./golang";
+import { withInputFile } from "./inputFile";
 import { ancestors, rustRun } from "./rust";
 import { typescriptRunner } from "./typescript";
 import { getRunArgs, withArgs } from "./runArgs";
@@ -155,6 +156,8 @@ export type RunFileOptions = {
   args?: string;
   /** Run only this code from the file (Python and Node), starting at `startLine`. */
   selection?: { code: string; startLine: number; endLine: number };
+  /** Feed this file to the program's stdin. */
+  inputFile?: string;
 };
 
 export type RunFile = (filePath: string, options?: RunFileOptions) => Promise<void>;
@@ -267,6 +270,17 @@ export function useRunFile(opts: {
       // A freshly spawned shell already starts in spec.cwd, so it needs no cd.
       const currentCwd = created ? spec.cwd : leafCwd(leafId);
       const dialect = shellDialect(shellPath ?? (prefs.terminalShell || null));
+      let shownArgs = args;
+      if (options.inputFile) {
+        const input = relativePath(spec.cwd, options.inputFile, IS_WINDOWS) ?? options.inputFile.replace(/\\/g, "/");
+        const redirected = withInputFile(spec.command, input, dialect);
+        if (!redirected) {
+          toast.error("Can't feed an input file to this run from PowerShell", { description: "A path in it has spaces. Rename it, or run the program in a terminal with cmd." });
+          return;
+        }
+        spec = { ...spec, command: redirected };
+        shownArgs = `${args ? `${args} ` : ""}< ${basename(options.inputFile)}`;
+      }
       const lines = planRunSubmission(spec, currentCwd, dialect);
       // Each rerun starts on a clean screen, so what's shown is this run's output.
       if (!created) {
@@ -278,7 +292,7 @@ export function useRunFile(opts: {
         leafId,
         file: filePath,
         label: spec.label,
-        args,
+        args: shownArgs,
         command: lines[lines.length - 1],
         startedAt: Date.now(),
         pending: lines.length,

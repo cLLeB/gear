@@ -4,10 +4,13 @@ import { toast } from "sonner";
 import { app } from "@/app/appBridge";
 import { basename } from "@/lib/toolkit/pathUtils";
 import { getVisibleEditor } from "@/modules/editor/lib/activeEditor";
-import { inputBox } from "@/modules/quick-pick";
+import { native } from "@/modules/ai/lib/native";
+import { inputBox, quickPickWithCustom } from "@/modules/quick-pick";
 import type { TerminalActionDescriptor } from "@/modules/terminal";
 import { activeFilePath } from "./lib/activeFile";
+import { inputCandidates } from "./lib/inputFile";
 import { getRunArgs, setRunArgs } from "./lib/runArgs";
+import { SAMPLE_DIRS } from "./lib/samples";
 import { testAgainstSamples } from "./sampleTests";
 
 function activeFile(): string | null {
@@ -51,7 +54,41 @@ export async function runSelection(): Promise<void> {
   await app().runActiveFile({ selection: { code, startLine, endLine } });
 }
 
+const lastInput = new Map<string, string>();
+
+/** Run the file in the Run panel with stdin read from a file next to it. */
+async function runWithInputFile(): Promise<void> {
+  const path = activeFile();
+  if (!path) return;
+  const dir = path.replace(/[\\/][^\\/]*$/, "");
+  const top = await native.readDirAll(dir).catch(() => []);
+  const names = top.filter((e) => e.kind !== "dir").map((e) => e.name);
+  for (const sub of top.filter((e) => e.kind === "dir" && SAMPLE_DIRS.includes(e.name.toLowerCase()))) {
+    const inner = await native.readDirAll(`${dir}/${sub.name}`).catch(() => []);
+    for (const e of inner) if (e.kind !== "dir") names.push(`${sub.name}/${e.name}`);
+  }
+  const candidates = inputCandidates(names);
+  const previous = lastInput.get(path);
+  const ordered = previous && candidates.includes(previous) ? [previous, ...candidates.filter((c) => c !== previous)] : candidates;
+  const pick = await quickPickWithCustom(
+    ordered.map((c) => ({ label: c, description: c === previous ? "used last time" : "", value: c })),
+    { title: `Feed which file to ${basename(path)}'s input?`, emptyText: "No .in or .txt files here — type a path", allowCustom: true },
+  );
+  if (!pick) return;
+  const rel = "value" in pick ? pick.value : pick.custom.trim();
+  if (!rel) return;
+  lastInput.set(path, rel);
+  const abs = /^([A-Za-z]:[\\/]|\/)/.test(rel) ? rel : `${dir}/${rel}`;
+  await app().runActiveFile({ inputFile: abs });
+}
+
 export const RUN_FILE_ACTIONS: TerminalActionDescriptor[] = [
+  {
+    id: "run.withInput",
+    label: "Run: Run this file with an input file…",
+    keywords: ["stdin", "redirect", "<", "input", ".in", "test data", "competitive"],
+    run: () => void runWithInputFile(),
+  },
   {
     id: "run.selection",
     label: "Run: Run selected code (or the current line)",
