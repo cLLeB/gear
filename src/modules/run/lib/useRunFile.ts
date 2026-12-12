@@ -27,6 +27,7 @@ import { quoteShellPath } from "@/modules/terminal/lib/quoteShellPath";
 import { type InterpreterProbe, projectManagerPython, pythonInterpreter, relativePath } from "./interpreter";
 import { clearScreenLine, planRunSubmission, shellDialect } from "./plan";
 import { canRun, resolveRunSpec } from "./resolve";
+import { goCommand, goSiblings } from "./golang";
 import { ancestors, rustRun } from "./rust";
 import { typescriptRunner } from "./typescript";
 import { getRunArgs, withArgs } from "./runArgs";
@@ -101,6 +102,16 @@ async function preparePreset(spec: RunSpec, filePath: string, workspaceRoot: str
     }
     return { ...spec, ...rustRun(filePath, crate, quoteShellPath, IS_WINDOWS) };
   }
+  if (spec.configId === "go") {
+    const dir = dirname(filePath);
+    const siblings = goSiblings(basename(filePath), ((await probe.list(dir)) ?? []).filter((e) => !e.isDir).map((e) => e.name));
+    if (siblings.length) {
+      const own = await readText(filePath);
+      const others = await Promise.all(siblings.map((n) => readText(`${dir}/${n}`)));
+      const command = goCommand(own ?? "", others.map((t) => t ?? ""), spec.command);
+      if (command !== spec.command) return { ...spec, command, cwd: dir };
+    }
+  }
   let command = spec.command;
   if (spec.configId === "tsx") {
     const ts = await typescriptRunner(spec.cwd, workspaceRoot, probe, nodeVersion);
@@ -123,15 +134,20 @@ async function preparePreset(spec: RunSpec, filePath: string, workspaceRoot: str
   return { ...spec, command };
 }
 
-/** A file's first line, or null when it can't be read as text. */
-export async function readFirstLine(path: string): Promise<string | null> {
+/** A text file's contents, or null when it can't be read as text. */
+async function readText(path: string): Promise<string | null> {
   try {
     const r = await native.readFile(path);
-    if (r.kind !== "text") return null;
-    return r.content.split(/\r?\n/, 1)[0] ?? null;
+    return r.kind === "text" ? r.content : null;
   } catch {
     return null;
   }
+}
+
+/** A file's first line, or null when it can't be read as text. */
+export async function readFirstLine(path: string): Promise<string | null> {
+  const text = await readText(path);
+  return text === null ? null : (text.split(/\r?\n/, 1)[0] ?? null);
 }
 
 export type RunFileOptions = {
