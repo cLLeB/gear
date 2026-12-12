@@ -26,7 +26,8 @@ export const RUN_PRESETS: RunConfig[] = [
     id: "tsx",
     name: "TypeScript",
     extensions: ["ts", "mts", "cts"],
-    command: "npx tsx {file}",
+    // --yes: without it npx stops at "Ok to proceed?" the first time.
+    command: "npx --yes tsx {file}",
   },
   {
     id: "rust",
@@ -77,5 +78,67 @@ export const RUN_PRESETS: RunConfig[] = [
     name: "Java",
     extensions: ["java"],
     command: "java {file}",
+  },
+  {
+    // Compile next to the source, then run only if the compile succeeded.
+    id: "c",
+    name: "C",
+    extensions: ["c"],
+    command: "gcc {file} -o {exe} && {exe}",
+  },
+  {
+    id: "cpp",
+    name: "C++",
+    extensions: ["cpp", "cc", "cxx", "c++"],
+    command: "g++ {file} -o {exe} && {exe}",
+  },
+  {
+    // File-based apps, .NET 10+.
+    id: "csharp",
+    name: "C#",
+    extensions: ["cs"],
+    command: "dotnet run {file}",
+  },
+  {
+    id: "dart",
+    name: "Dart",
+    extensions: ["dart"],
+    command: "dart run {file}",
+  },
+  {
+    id: "kotlin",
+    name: "Kotlin script",
+    extensions: ["kts"],
+    command: "kotlin {file}",
+  },
+  {
+    id: "swift",
+    name: "Swift",
+    extensions: ["swift"],
+    command: "swift {file}",
+  },
+  {
+    id: "r",
+    name: "R",
+    extensions: ["r"],
+    command: "Rscript {file}",
+  },
+  {
+    id: "julia",
+    name: "Julia",
+    extensions: ["jl"],
+    command: "julia {file}",
+  },
+  {
+    id: "perl",
+    name: "Perl",
+    extensions: ["pl"],
+    command: "perl {file}",
+  },
+  {
+    id: "elixir",
+    name: "Elixir",
+    extensions: ["exs"],
+    command: "elixir {file}",
   },
 ];

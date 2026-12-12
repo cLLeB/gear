@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/platform", () => ({ IS_WINDOWS: false }));
 
 import type { Tab, TerminalTab } from "@/modules/tabs";
-import { planRunSubmission, planRunTarget, shellDialect } from "./plan";
+import { clearScreenLine, commandForShell, planRunSubmission, planRunTarget, shellDialect, splitChain } from "./plan";
 import type { RunSpec } from "./types";
 
 const SPEC: RunSpec = {
@@ -199,5 +199,40 @@ describe("planRunSubmission", () => {
     it("skips env entirely when there is none", () => {
       expect(planRunSubmission(SPEC, "/w", "posix")).toHaveLength(1);
     });
+  });
+});
+
+describe("commandForShell", () => {
+  it("splits chains only outside quotes", () => {
+    expect(splitChain("gcc a.c -o ./a && ./a")).toEqual(["gcc a.c -o ./a", "./a"]);
+    expect(splitChain("echo 'x && y' && ls")).toEqual(["echo 'x && y'", "ls"]);
+  });
+
+  it("keeps && for POSIX shells and cmd", () => {
+    expect(commandForShell("gcc a.c -o ./a && ./a", "posix")).toBe("gcc a.c -o ./a && ./a");
+    expect(commandForShell("gcc a.c -o .\\a.exe && .\\a.exe", "cmd")).toBe("gcc a.c -o .\\a.exe && .\\a.exe");
+  });
+
+  it("chains with $? for Windows PowerShell, which has no &&", () => {
+    expect(commandForShell("gcc a.c -o .\\a.exe && .\\a.exe", "powershell")).toBe("gcc a.c -o .\\a.exe; if ($?) { .\\a.exe }");
+    expect(commandForShell("a && b && c", "powershell")).toBe("a; if ($?) { b; if ($?) { c } }");
+  });
+
+  it("calls a quoted program with & in PowerShell", () => {
+    expect(commandForShell('"C:/my env/python.exe" a.py', "powershell")).toBe('& "C:/my env/python.exe" a.py');
+    expect(commandForShell('"C:/my env/python.exe" a.py', "posix")).toBe('"C:/my env/python.exe" a.py');
+  });
+
+  it("is what planRunSubmission types", () => {
+    const spec = { ...SPEC, command: '"C:/a b/py.exe" x.py' };
+    expect(planRunSubmission(spec, "/w", "powershell")).toEqual(['& "C:/a b/py.exe" x.py']);
+  });
+});
+
+describe("clearScreenLine", () => {
+  it("uses each shell's own clear, which ConPTY honours", () => {
+    expect(clearScreenLine("powershell")).toBe("Clear-Host");
+    expect(clearScreenLine("cmd")).toBe("cls");
+    expect(clearScreenLine("posix")).toBe("clear");
   });
 });

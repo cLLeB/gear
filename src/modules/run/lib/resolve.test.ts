@@ -235,3 +235,15 @@ describe("resolveRunSpec", () => {
     });
   });
 });
+
+describe("built-in compiled languages", () => {
+  it("compiles C next to the file and runs the result only on success", () => {
+    const spec = resolveRunSpec("/w/my prog.c", { workspaceRoot: "/w" });
+    expect(spec?.command).toBe("gcc '/w/my prog.c' -o './my prog' && './my prog'");
+    expect(spec?.cwd).toBe("/w");
+  });
+
+  it("covers C++ extensions", () => {
+    expect(resolveRunSpec("/w/a.cc")?.command).toBe("g++ /w/a.cc -o ./a && ./a");
+  });
+});

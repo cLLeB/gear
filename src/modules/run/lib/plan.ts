@@ -101,6 +101,54 @@ function sameDir(a: string, b: string): boolean {
 }
 
 /**
+ * The shell's own clear-screen. Clearing only the terminal view is not enough
+ * on Windows: ConPTY keeps its own screen and paints the old output back.
+ */
+export function clearScreenLine(dialect: ShellDialect): string {
+  return dialect === "powershell" ? "Clear-Host" : dialect === "cmd" ? "cls" : "clear";
+}
+
+/** Split `a && b` at top-level `&&`, leaving quoted text alone. */
+export function splitChain(command: string): string[] {
+  const parts: string[] = [];
+  let quote: string | null = null;
+  let start = 0;
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    if (quote) {
+      if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === "&" && command[i + 1] === "&") {
+      parts.push(command.slice(start, i).trim());
+      start = i + 2;
+      i++;
+    }
+  }
+  parts.push(command.slice(start).trim());
+  return parts.filter((p) => p.length > 0);
+}
+
+/**
+ * PowerShell reads a line that opens with a quoted string as a string, not a
+ * program, so a quoted interpreter path needs the call operator.
+ */
+function invocable(step: string, dialect: ShellDialect): string {
+  return dialect === "powershell" && /^["']/.test(step) ? `& ${step}` : step;
+}
+
+/**
+ * The run command as this shell needs it. `&&` chains (compile, then run)
+ * become `; if ($?) { … }` for PowerShell, since Windows PowerShell 5.1 has
+ * no `&&`; the rewrite reads the same in PowerShell 7.
+ */
+export function commandForShell(command: string, dialect: ShellDialect): string {
+  const steps = splitChain(command).map((s) => invocable(s, dialect));
+  if (dialect !== "powershell" || steps.length < 2) return steps.join(" && ");
+  return steps.reduceRight((rest, step) => `${step}; if ($?) { ${rest} }`);
+}
+
+/**
  * The lines to submit, in order: cd, then environment, then the command. Each
  * is its own submission rather than a `&&` chain, because that separator
  * differs across bash, PowerShell 5 and cmd.
@@ -118,6 +166,6 @@ export function planRunSubmission(
   for (const name of Object.keys(spec.env).sort()) {
     lines.push(envLine(name, spec.env[name], dialect));
   }
-  lines.push(spec.command);
+  lines.push(commandForShell(spec.command, dialect));
   return lines;
 }
