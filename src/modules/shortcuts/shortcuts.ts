@@ -47,6 +47,7 @@ export type ShortcutId =
   | "settings.open"
   | "sidebar.toggle"
   | "run.file"
+  | "run.togglePanel"
   | "debug.startOrPause"
   | "debug.toggleBreakpoint"
   | "debug.stepOver"
@@ -428,6 +429,12 @@ export const SHORTCUTS: Shortcut[] = [
     label: "Run current file",
     group: "General",
     defaultBindings: [{ key: "F5" }],
+  },
+  {
+    id: "run.togglePanel",
+    label: "Show or hide the Run panel",
+    group: "General",
+    defaultBindings: [{ [MOD_PROP]: true, shift: true, key: "y" }],
   },
   // --- Debug ---
   {

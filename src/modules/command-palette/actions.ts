@@ -218,6 +218,7 @@ export function createCommandPaletteActions(
       id: "run.togglePanel",
       label: "Show or hide the Run panel",
       group: "Code",
+      shortcutId: "run.togglePanel",
       keywords: ["run", "output", "panel", "console", "program"],
       icon: PlayIcon,
       run: () => {

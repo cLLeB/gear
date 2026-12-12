@@ -137,6 +137,7 @@ import {
 	useRunConfigs,
 	useFirstLine,
 	useRunFile,
+	useRunDock,
 	useRunResolver,
 } from "@/modules/run";
 import { useRunTrustStore } from "@/modules/run/lib/trustPrompt";
@@ -1761,6 +1762,11 @@ export default function App() {
 			"sidebar.toggle": toggleSidebar,
 			// While debugging, F5 continues instead of running the file.
 			"run.file": () => (isDebugging() ? void startOrContinue() : void runActiveFile()),
+			"run.togglePanel": () => {
+				const dock = useRunDock.getState();
+				if (dock.open) dock.hide();
+				else dock.show();
+			},
 			"debug.startOrPause": () => (isDebugging() && !isPaused() ? void debugCommand.pause() : void startOrContinue()),
 			"debug.toggleBreakpoint": toggleBreakpointAtCursor,
 			"debug.stepOver": () => void debugCommand.next(),
