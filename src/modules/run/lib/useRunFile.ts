@@ -8,6 +8,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback } from "react";
+import { toast } from "sonner";
 import { IS_WINDOWS } from "@/lib/platform";
 import { basename, dirname } from "@/lib/toolkit/pathUtils";
 import { native } from "@/modules/ai/lib/native";
@@ -31,6 +32,7 @@ import { typescriptRunner } from "./typescript";
 import { getRunArgs, withArgs } from "./runArgs";
 import { useRunDock } from "./runDock";
 import { clearRunProblems } from "./runProblems";
+import { programOf, selectionCommand, selectionLanguage } from "./selection";
 import { planRunLayers, withTrustedProject } from "./trust";
 import type { RunConfig, RunSpec } from "./types";
 
@@ -135,6 +137,8 @@ export async function readFirstLine(path: string): Promise<string | null> {
 export type RunFileOptions = {
   /** Program arguments; omitted means the ones remembered for this file. */
   args?: string;
+  /** Run only this code from the file (Python and Node), starting at `startLine`. */
+  selection?: { code: string; startLine: number; endLine: number };
 };
 
 export type RunFile = (filePath: string, options?: RunFileOptions) => Promise<void>;
@@ -211,8 +215,24 @@ export function useRunFile(opts: {
 
   return useCallback(
     async (filePath: string, options: RunFileOptions = {}) => {
-      const spec = await resolveRun(filePath, options);
-      if (!spec) return;
+      const resolved = await resolveRun(filePath, options);
+      if (!resolved) return;
+      let spec = resolved;
+      if (options.selection) {
+        const lang = selectionLanguage(resolved.configId);
+        const program = lang && programOf(resolved.command, quoteShellPath(basename(filePath)));
+        if (!lang || !program) {
+          toast.error("Running a selection works for Python and JavaScript files", { description: `This file runs with ${resolved.label}.` });
+          return;
+        }
+        const { code, startLine, endLine } = options.selection;
+        spec = {
+          ...resolved,
+          args: "",
+          label: `${resolved.label} · lines ${startLine}–${endLine}`,
+          command: selectionCommand(lang, program, code, filePath.replace(/\\/g, "/"), startLine),
+        };
+      }
       const { args } = spec;
       const prefs = usePreferencesStore.getState();
 

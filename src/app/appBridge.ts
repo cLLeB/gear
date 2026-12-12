@@ -51,7 +51,7 @@ export interface AppBridge {
   /** Split the active terminal pane and (optionally) run a command in the new pane. */
   splitAndRun: (dir: SplitDir, command?: string) => boolean;
   /** Save and run the focused editor's file; false when no file is focused. */
-  runActiveFile: (options?: { args?: string }) => Promise<boolean>;
+  runActiveFile: (options?: { args?: string; selection?: { code: string; startLine: number; endLine: number } }) => Promise<boolean>;
   /** How the Run button would run `path` (command, cwd, env), or null. */
   resolveRun: (path: string) => Promise<{ command: string; cwd: string; env: Record<string, string> } | null>;
   /** Save the focused editor tab, if it is one. */

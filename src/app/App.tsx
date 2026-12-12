@@ -140,6 +140,7 @@ import {
 	useRunDock,
 	useRunResolver,
 } from "@/modules/run";
+import { runSelection } from "@/modules/run/runActions";
 import { useRunTrustStore } from "@/modules/run/lib/trustPrompt";
 import { toast } from "sonner";
 import type { SettingsViewTab } from "@/modules/tabs";
@@ -1762,6 +1763,7 @@ export default function App() {
 			"sidebar.toggle": toggleSidebar,
 			// While debugging, F5 continues instead of running the file.
 			"run.file": () => (isDebugging() ? void startOrContinue() : void runActiveFile()),
+			"run.selection": () => void runSelection(),
 			"run.togglePanel": () => {
 				const dock = useRunDock.getState();
 				if (dock.open) dock.hide();
