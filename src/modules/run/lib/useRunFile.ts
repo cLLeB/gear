@@ -27,6 +27,7 @@ import { type InterpreterProbe, projectManagerPython, pythonInterpreter, relativ
 import { clearScreenLine, planRunSubmission, shellDialect } from "./plan";
 import { canRun, resolveRunSpec } from "./resolve";
 import { ancestors, rustRun } from "./rust";
+import { typescriptRunner } from "./typescript";
 import { getRunArgs, withArgs } from "./runArgs";
 import { useRunDock } from "./runDock";
 import { planRunLayers, withTrustedProject } from "./trust";
@@ -66,6 +67,14 @@ const probe: InterpreterProbe = {
     invoke<string | null>("lsp_detect", { command: program }).catch(() => null),
 };
 
+let nodeVersionCache: Promise<string | null> | null = null;
+/** `node --version`, asked once per session. */
+const nodeVersion = () =>
+  (nodeVersionCache ??= native
+    .runCommand("node --version", null, 10)
+    .then((o) => (o.exit_code === 0 ? o.stdout.trim() : null))
+    .catch(() => null));
+
 const sameDir = (a: string, b: string) => {
   const n = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
   return IS_WINDOWS ? n(a).toLowerCase() === n(b).toLowerCase() : n(a) === n(b);
@@ -90,6 +99,10 @@ async function preparePreset(spec: RunSpec, filePath: string, workspaceRoot: str
     return { ...spec, ...rustRun(filePath, crate, quoteShellPath, IS_WINDOWS) };
   }
   let command = spec.command;
+  if (spec.configId === "tsx") {
+    const ts = await typescriptRunner(spec.cwd, workspaceRoot, probe, nodeVersion);
+    command = command.replace(/^npx --yes tsx(?=\s)/, ts.runner);
+  }
   const manager = spec.configId === "python" ? await projectManagerPython(spec.cwd, workspaceRoot, probe) : null;
   if (manager) {
     command = command.replace(/^python(?=\s)/, manager.prefix);
