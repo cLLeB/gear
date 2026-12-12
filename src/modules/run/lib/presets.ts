@@ -220,4 +220,11 @@ export const RUN_PRESETS: RunConfig[] = [
     extensions: ["d"],
     command: "rdmd {file}",
   },
+  {
+    // Served over HTTP and shown in the browser pane; see webPage.ts.
+    id: "html",
+    name: "Web page",
+    extensions: ["html", "htm"],
+    command: "{file}",
+  },
 ];

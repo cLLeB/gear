@@ -9,6 +9,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback } from "react";
 import { toast } from "sonner";
+import { app } from "@/app/appBridge";
 import { IS_WINDOWS } from "@/lib/platform";
 import { basename, dirname } from "@/lib/toolkit/pathUtils";
 import { native } from "@/modules/ai/lib/native";
@@ -29,6 +30,7 @@ import { clearScreenLine, planRunSubmission, shellDialect } from "./plan";
 import { canRun, resolveRunSpec } from "./resolve";
 import { goCommand, goSiblings } from "./golang";
 import { withInputFile } from "./inputFile";
+import { pickPort, webServe } from "./webPage";
 import { ancestors, rustRun } from "./rust";
 import { typescriptRunner } from "./typescript";
 import { getRunArgs, withArgs } from "./runArgs";
@@ -102,6 +104,13 @@ async function preparePreset(spec: RunSpec, filePath: string, workspaceRoot: str
       }
     }
     return { ...spec, ...rustRun(filePath, crate, quoteShellPath, IS_WINDOWS) };
+  }
+  if (spec.configId === "html") {
+    const py = await pythonInterpreter(spec.cwd, workspaceRoot, probe, IS_WINDOWS);
+    const hasPython = py !== "python" || !!(await probe.which("python"));
+    const served = webServe(filePath, workspaceRoot, hasPython ? quoteShellPath(py) : null, !!(await probe.which("node")), pickPort());
+    if (!served) return { ...spec, command: 'echo "Serving a web page needs Python or Node.js on PATH."' };
+    return { ...spec, command: served.command, cwd: served.cwd, openUrl: served.url };
   }
   if (spec.configId === "go") {
     const dir = dirname(filePath);
@@ -298,6 +307,11 @@ export function useRunFile(opts: {
         pending: lines.length,
       });
       for (const line of lines) submitToLeaf(leafId, line);
+      // A served page: give the server a moment to bind, then show the page.
+      if (spec.openUrl) {
+        const url = spec.openUrl;
+        setTimeout(() => app().openPreview(url), 1500);
+      }
     },
     [openRunTerminal, resolveRun],
   );
