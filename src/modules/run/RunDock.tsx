@@ -26,6 +26,7 @@ import {
   isLeafCommandRunning,
   leafHasForegroundProcess,
   leafTerminal,
+  submitToLeaf,
   onTerminalCommandFinished,
   TerminalStack,
   type TerminalPaneHandle,
@@ -37,6 +38,11 @@ import { serializeLeaf } from "@/modules/terminal/lib/useTerminalSession";
 import { problemsFromOutput, setRunProblems } from "./lib/runProblems";
 import { crashNote, formatExitCode, MIN_DOCK_HEIGHT, type RepeatOptions, type RunRecord, runOutputText, useRunDock } from "./lib/runDock";
 import { quickPick } from "@/modules/quick-pick";
+import { app } from "@/app/appBridge";
+import { native } from "@/modules/ai/lib/native";
+import { quoteShellPath } from "@/modules/terminal/lib/quoteShellPath";
+import { missingNodeModule, missingPythonModule, nodeInstall, pythonInstall } from "./lib/missingPackage";
+import { programOf } from "./lib/selection";
 
 type Props = {
   tabs: Tab[];
@@ -125,6 +131,21 @@ async function pickFromHistory(onRerun: (file: string, repeat?: RepeatOptions) =
   if (pick) onRerun(pick.file, pick.repeat);
 }
 
+/** A failed run that couldn't import a package: work out the install command for its environment. */
+async function suggestInstall(run: RunRecord, output: string): Promise<void> {
+  const py = missingPythonModule(output);
+  if (py) {
+    const program = programOf(run.command, quoteShellPath(basename(run.file)));
+    if (program) useRunDock.getState().setInstall(run.leafId, pythonInstall(py, program.replace(/^& /, "")));
+    return;
+  }
+  const pkg = missingNodeModule(output);
+  if (!pkg) return;
+  const root = app().workspaceRoot() ?? run.file.replace(/[\\/][^\\/]*$/, "");
+  const names = (await native.readDirAll(root).catch(() => [])).map((e) => e.name);
+  useRunDock.getState().setInstall(run.leafId, nodeInstall(pkg, names));
+}
+
 function IconButton({ label, icon, ...rest }: { label: string; icon: ComponentProps<typeof HugeiconsIcon>["icon"] } & ComponentProps<typeof Button>) {
   return (
     <Button variant="ghost" size="icon" aria-label={label} title={label} className="size-6 rounded-md" {...rest}>
@@ -156,6 +177,7 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
         const after = before && Object.values(useRunDock.getState().runs).find((r) => r.leafId === cmd.leafId);
         // The run itself just ended (not its cd or env line): show its errors in the editor.
         if (before && after && after.status !== "running" && cmd.output) setRunProblems(problemsFromOutput(cmd.output, cmd.cwd));
+        if (before && after && after.status === "done" && after.exitCode !== 0 && cmd.output) void suggestInstall(after, cmd.output);
       }),
     [],
   );
@@ -242,6 +264,20 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
           </span>
         )}
         <StatusChip run={run} />
+        {run?.install && run.status !== "running" && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-6 rounded-md px-2 text-[11px]"
+            title={run.install.command}
+            onClick={() => {
+              submitToLeaf(run.leafId, run.install!.command);
+              useRunDock.getState().setInstall(run.leafId, undefined);
+            }}
+          >
+            Install {run.install.package}
+          </Button>
+        )}
         {run?.missing && (
           <span className="truncate text-[11px] text-amber-500" title={run.missing}>
             {run.missing}

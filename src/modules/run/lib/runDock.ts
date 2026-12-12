@@ -64,6 +64,8 @@ export type RunRecord = {
   pending: number;
   /** Install hint when the shell could not find the program. */
   missing: string | null;
+  /** A package the program failed to import, and how to install it. */
+  install?: { package: string; command: string };
 };
 
 type RunDockState = {
@@ -88,6 +90,7 @@ type RunDockState = {
   settle: (leafId: number) => void;
   markStopping: (leafId: number) => void;
   forget: (spaceId: string) => void;
+  setInstall: (leafId: number, install: { package: string; command: string } | undefined) => void;
 };
 
 const HEIGHT_KEY = "gear.run.dockHeight";
@@ -238,6 +241,13 @@ export const useRunDock = create<RunDockState>((set) => ({
       const [spaceId, run] = entry;
       const ended: RunRecord = { ...run, pending: 0, status: "stopped", durationMs: Date.now() - run.startedAt };
       return { runs: { ...s.runs, [spaceId]: ended }, history: addHistory(s.history, ended) };
+    }),
+  setInstall: (leafId, install) =>
+    set((s) => {
+      const entry = Object.entries(s.runs).find(([, r]) => r.leafId === leafId);
+      if (!entry) return s;
+      const [spaceId, run] = entry;
+      return { runs: { ...s.runs, [spaceId]: { ...run, install } } };
     }),
   forget: (spaceId) =>
     set((s) => {
