@@ -75,7 +75,7 @@ function detectFileTrigger(
   return null;
 }
 
-export function AiInputBar() {
+export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
   const c = useComposer();
   const snippets = useSnippetsStore((s) => s.snippets);
   const workspaceRoot = useChatStore((s) => s.live.getWorkspaceRoot());
@@ -234,7 +234,9 @@ export function AiInputBar() {
   return (
     <div
       className={cn(
-        "shrink-0 border border-border/40 bg-background/60 backdrop-blur-xl px-4 py-3 mx-4 my-3 rounded-2xl shadow-2xl transition-all",
+        "shrink-0 border border-border/40 bg-background/60 backdrop-blur-xl transition-all",
+        // Docked: flush in its panel; the free-standing bar floats with a shadow.
+        inPanel ? "rounded-xl px-2.5 py-1.5 focus-within:border-primary/40" : "px-4 py-3 mx-4 my-3 rounded-2xl shadow-2xl",
         isDragOver && "bg-primary/10 border-primary/50",
       )}
       onDragOver={(e) => {
@@ -354,14 +356,21 @@ export function AiInputBar() {
                     c.submit();
                   }
                 }}
-                placeholder={engine === "gear" ? "Ask Gear anything   -   # for snippets and commands, @ for files" : `Ask ${engineLabel(engine)}   -   @ for files, / for its commands`}
+                placeholder={
+                  inPanel
+                    ? `Ask ${engine === "gear" ? "Gear" : engineLabel(engine)}… (@ files, ${engine === "gear" ? "#" : "/"} commands)`
+                    : engine === "gear"
+                      ? "Ask Gear anything   -   # for snippets and commands, @ for files"
+                      : `Ask ${engineLabel(engine)}   -   @ for files, / for its commands`
+                }
                 rows={1}
                 className={cn(
                   "max-h-40 flex-1 resize-none bg-transparent text-[13px] leading-relaxed outline-none",
                   "placeholder:text-muted-foreground/60",
                 )}
               />
-              {engine === "gear" ? <AgentSwitcher /> : <EngineSwitcher />}
+              {/* In the docked panel the header has the switcher already. */}
+              {!inPanel && (engine === "gear" ? <AgentSwitcher /> : <EngineSwitcher />)}
             </div>
           </PopoverAnchor>
           {fileTrigger ? (

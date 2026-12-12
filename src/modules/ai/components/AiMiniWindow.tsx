@@ -162,7 +162,7 @@ export function AiMiniWindow({ docked }: { docked?: AiDock } = {}) {
           <EmptyShell onClose={closeMini} onExpand={expandToPanel} onHeaderPointerDown={noDrag} />
         )}
         <div className="shrink-0 border-t border-border/40 p-2 pt-1.5">
-          <AiInputBar />
+          <AiInputBar inPanel />
         </div>
         <PlanDiffReview />
       </div>

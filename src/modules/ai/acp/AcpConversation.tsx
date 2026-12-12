@@ -2,17 +2,52 @@
 // replies, thoughts, tool calls with their diffs, the plan, and the
 // permission questions the agent asks before it edits or runs anything.
 
-import { useEffect, useState } from "react";
-import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from "@/components/ai-elements/conversation";
+import {
+  AiMagicIcon,
+  Alert02Icon,
+  ArrowDataTransferHorizontalIcon,
+  ArrowDown01Icon,
+  ArrowRight01Icon,
+  BrainIcon,
+  Bug01Icon,
+  CancelCircleIcon,
+  CheckmarkCircle02Icon,
+  CheckListIcon,
+  Delete02Icon,
+  File01Icon,
+  GitCompareIcon,
+  Globe02Icon,
+  Loading03Icon,
+  PencilEdit02Icon,
+  Search01Icon,
+  ShieldKeyIcon,
+  TerminalIcon,
+  TestTube01Icon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { type ComponentProps, useEffect, useState } from "react";
+import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { app } from "@/app/appBridge";
 import { cn } from "@/lib/utils";
+import { useChatStore } from "../store/chatStore";
 import { agentDef, type AgentId, type Availability, detectAgents } from "./agents";
 import type { DiffContent, Item, ToolItem } from "./protocol";
 import { useAcpStore } from "./store";
 
-const TOOL_ICON: Record<string, string> = { read: "📄", edit: "✏️", delete: "🗑", move: "↔", search: "🔍", execute: "▶", think: "💭", fetch: "🌐", other: "•", switch_mode: "⇄" };
-const STATUS_STYLE: Record<string, string> = { pending: "text-muted-foreground", in_progress: "text-sky-600", completed: "text-emerald-600", failed: "text-red-600" };
+type Icon = ComponentProps<typeof HugeiconsIcon>["icon"];
+
+const TOOL_ICON: Record<string, Icon> = {
+  read: File01Icon,
+  edit: PencilEdit02Icon,
+  delete: Delete02Icon,
+  move: ArrowDataTransferHorizontalIcon,
+  search: Search01Icon,
+  execute: TerminalIcon,
+  think: BrainIcon,
+  fetch: Globe02Icon,
+  switch_mode: ArrowDataTransferHorizontalIcon,
+};
 
 function openPath(path: string, line?: number | null) {
   const root = app().workspaceRoot() ?? "";
@@ -36,50 +71,139 @@ export function diffLines(oldText: string | null | undefined, newText: string): 
   return [...ctx(a.slice(Math.max(0, start - 2), start)), ...a.slice(start, endA + 1).map((text) => ({ sign: "-" as const, text })), ...b.slice(start, endB + 1).map((text) => ({ sign: "+" as const, text })), ...ctx(b.slice(endB + 1, endB + 3))];
 }
 
+/** +added / −removed counts for a diff. */
+export function diffStat(d: DiffContent): { added: number; removed: number } {
+  let added = 0;
+  let removed = 0;
+  for (const l of diffLines(d.oldText, d.newText)) {
+    if (l.sign === "+") added++;
+    else if (l.sign === "-") removed++;
+  }
+  return { added, removed };
+}
+
+const fileName = (p: string) => p.replace(/\\/g, "/").split("/").pop() ?? p;
+
+function DiffStat({ d }: { d: DiffContent }) {
+  const { added, removed } = diffStat(d);
+  return (
+    <span className="shrink-0 font-mono text-[10.5px]">
+      <span className="text-emerald-500">+{added}</span> <span className="text-red-500">−{removed}</span>
+    </span>
+  );
+}
+
 function DiffView({ d }: { d: DiffContent }) {
   const lines = diffLines(d.oldText, d.newText);
-  const shown = lines.slice(0, 80);
+  const shown = lines.slice(0, 120);
   return (
-    <div className="mt-1 overflow-hidden rounded border border-border/50">
-      <button type="button" className="block w-full truncate bg-muted/50 px-2 py-0.5 text-left font-mono text-[11px] hover:underline" onClick={() => openPath(d.path)}>
-        {d.oldText == null ? "new file " : ""}
-        {d.path}
+    <div className="overflow-hidden rounded-lg border border-border/60 bg-background/60">
+      <button type="button" className="flex w-full items-center gap-2 border-b border-border/50 bg-muted/40 px-2.5 py-1 text-left hover:bg-muted/70" onClick={() => openPath(d.path)} title={`Open ${d.path}`}>
+        <HugeiconsIcon icon={File01Icon} size={12} className="shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
+          {d.oldText == null && <span className="mr-1 rounded bg-emerald-500/15 px-1 text-[10px] text-emerald-500">new</span>}
+          {d.path}
+        </span>
+        <DiffStat d={d} />
       </button>
-      <pre className="max-h-64 overflow-auto font-mono text-[11px] leading-snug">
+      <pre className="max-h-72 overflow-auto py-1 font-mono text-[11px] leading-[1.55]">
         {shown.map((l, i) => (
-          <div key={i} className={cn("px-2", l.sign === "+" && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300", l.sign === "-" && "bg-red-500/10 text-red-700 dark:text-red-300")}>
-            {l.sign} {l.text}
+          <div key={i} className={cn("flex px-2.5", l.sign === "+" && "bg-emerald-500/10", l.sign === "-" && "bg-red-500/10")}>
+            <span className={cn("w-4 shrink-0 select-none", l.sign === "+" ? "text-emerald-500" : l.sign === "-" ? "text-red-500" : "text-muted-foreground/50")}>{l.sign === " " ? "" : l.sign}</span>
+            <span className={cn("whitespace-pre", l.sign === " " && "text-muted-foreground")}>{l.text}</span>
           </div>
         ))}
-        {lines.length > shown.length && <div className="px-2 text-muted-foreground">… {lines.length - shown.length} more lines</div>}
+        {lines.length > shown.length && <div className="px-2.5 pt-1 text-muted-foreground">… {lines.length - shown.length} more lines</div>}
       </pre>
     </div>
   );
 }
 
+function StatusPill({ status }: { status: ToolItem["status"] }) {
+  if (status === "in_progress" || status === "pending")
+    return (
+      <span className="flex shrink-0 items-center gap-1 text-[10.5px] text-sky-500">
+        <HugeiconsIcon icon={Loading03Icon} size={11} className="animate-spin" />
+        {status === "pending" ? "waiting" : "running"}
+      </span>
+    );
+  if (status === "failed") return <HugeiconsIcon icon={CancelCircleIcon} size={13} className="shrink-0 text-red-500" aria-label="failed" />;
+  return <HugeiconsIcon icon={CheckmarkCircle02Icon} size={13} className="shrink-0 text-emerald-500" aria-label="done" />;
+}
+
 function ToolView({ t }: { t: ToolItem }) {
+  const hasBody = t.diffs.length > 0 || !!t.text || t.locations.length > 0;
   const [open, setOpen] = useState(t.diffs.length > 0);
+  const first = t.diffs[0];
   return (
-    <div className="rounded-md border border-border/50 px-2 py-1" data-acp-tool={t.toolKind}>
-      <button type="button" className="flex w-full items-baseline gap-1.5 text-left" onClick={() => setOpen(!open)}>
-        <span className="w-4 shrink-0 text-center">{TOOL_ICON[t.toolKind] ?? "•"}</span>
-        <span className="min-w-0 flex-1 truncate text-[12px]">{t.title}</span>
-        <span className={cn("shrink-0 text-[10.5px]", STATUS_STYLE[t.status])}>{t.status.replace("_", " ")}</span>
+    <div className={cn("overflow-hidden rounded-xl border bg-card/60", t.status === "failed" ? "border-red-500/40" : "border-border/60")} data-acp-tool={t.toolKind}>
+      <button type="button" className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-muted/40" onClick={() => hasBody && setOpen(!open)} aria-expanded={hasBody ? open : undefined}>
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+          <HugeiconsIcon icon={TOOL_ICON[t.toolKind] ?? AiMagicIcon} size={12} />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[12px] font-medium">{t.title}</span>
+        {first && <DiffStat d={first} />}
+        <StatusPill status={t.status} />
+        {hasBody && <HugeiconsIcon icon={open ? ArrowDown01Icon : ArrowRight01Icon} size={12} className="shrink-0 text-muted-foreground" />}
       </button>
-      {open && (
-        <div className="pl-5">
-          {t.locations.slice(0, 5).map((l, i) => (
-            <button key={i} type="button" className="mr-2 font-mono text-[11px] text-primary hover:underline" onClick={() => openPath(l.path, l.line)}>
-              {l.path}
-              {l.line ? `:${l.line}` : ""}
-            </button>
-          ))}
+      {open && hasBody && (
+        <div className="space-y-1.5 border-t border-border/40 px-2.5 py-2">
+          {t.locations.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {t.locations.slice(0, 6).map((l, i) => (
+                <button key={i} type="button" className="rounded-md bg-muted/60 px-1.5 py-0.5 font-mono text-[10.5px] text-primary hover:bg-muted" onClick={() => openPath(l.path, l.line)} title={l.path}>
+                  {fileName(l.path)}
+                  {l.line ? `:${l.line}` : ""}
+                </button>
+              ))}
+            </div>
+          )}
           {t.diffs.map((d, i) => (
             <DiffView key={i} d={d} />
           ))}
-          {t.text && <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-muted/40 p-1.5 font-mono text-[11px]">{t.text.slice(0, 8000)}</pre>}
+          {t.text && <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/50 px-2.5 py-2 font-mono text-[11px] leading-[1.5]">{t.text.slice(0, 8000)}</pre>}
         </div>
       )}
+    </div>
+  );
+}
+
+function ThoughtView({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="text-[11.5px]">
+      <button type="button" onClick={() => setOpen(!open)} className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground" aria-expanded={open}>
+        <HugeiconsIcon icon={BrainIcon} size={12} />
+        <span>Thinking</span>
+        <HugeiconsIcon icon={open ? ArrowDown01Icon : ArrowRight01Icon} size={11} />
+      </button>
+      {open && <div className="mt-1 whitespace-pre-wrap border-l-2 border-border pl-2.5 leading-relaxed text-muted-foreground">{text}</div>}
+    </div>
+  );
+}
+
+function PlanView({ entries }: { entries: Extract<Item, { kind: "plan" }>["entries"] }) {
+  const done = entries.filter((e) => e.status === "completed").length;
+  return (
+    <div className="rounded-xl border border-border/60 bg-card/60 px-3 py-2" data-acp-plan>
+      <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-medium">
+        <HugeiconsIcon icon={CheckListIcon} size={13} className="text-muted-foreground" />
+        <span>Plan</span>
+        <span className="ml-auto font-normal text-muted-foreground">
+          {done}/{entries.length}
+        </span>
+      </div>
+      <div className="mb-2 h-1 overflow-hidden rounded-full bg-muted">
+        <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${entries.length ? (done / entries.length) * 100 : 0}%` }} />
+      </div>
+      <div className="space-y-1">
+        {entries.map((e, i) => (
+          <div key={i} className={cn("flex items-start gap-2 text-[12px]", e.status === "completed" && "text-muted-foreground line-through")}>
+            <span className={cn("mt-1 size-2 shrink-0 rounded-full border", e.status === "completed" ? "border-emerald-500 bg-emerald-500" : e.status === "in_progress" ? "border-sky-500 bg-sky-500/40" : "border-muted-foreground/50")} />
+            <span>{e.content}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -87,31 +211,30 @@ function ToolView({ t }: { t: ToolItem }) {
 function ItemView({ item }: { item: Item }) {
   switch (item.kind) {
     case "user":
-      return <div className="ml-8 self-end whitespace-pre-wrap rounded-lg bg-primary/10 px-3 py-2 text-[12.5px]" data-acp-user>{item.text}</div>;
+      return (
+        <div className="ml-10 self-end whitespace-pre-wrap rounded-2xl rounded-br-md bg-primary/12 px-3.5 py-2 text-[12.5px] leading-relaxed" data-acp-user>
+          {item.text}
+        </div>
+      );
     case "agent":
       return (
-        <div className="text-[12.5px]" data-acp-agent>
+        <div className="text-[13px] leading-relaxed [&_pre]:text-[11.5px]" data-acp-agent>
           <MessageResponse>{item.text}</MessageResponse>
         </div>
       );
     case "thought":
-      return <div className="border-l-2 border-border pl-2 text-[11.5px] italic text-muted-foreground">{item.text}</div>;
+      return <ThoughtView text={item.text} />;
     case "tool":
       return <ToolView t={item} />;
     case "plan":
+      return <PlanView entries={item.entries} />;
+    case "notice":
       return (
-        <div className="rounded-md border border-border/50 px-2 py-1.5" data-acp-plan>
-          <div className="mb-0.5 text-[11px] font-medium text-muted-foreground">Plan</div>
-          {item.entries.map((e, i) => (
-            <div key={i} className={cn("flex gap-1.5 text-[12px]", e.status === "completed" && "text-muted-foreground line-through")}>
-              <span>{e.status === "completed" ? "✓" : e.status === "in_progress" ? "›" : "○"}</span>
-              <span>{e.content}</span>
-            </div>
-          ))}
+        <div className={cn("flex items-start gap-1.5 text-[11.5px]", item.tone === "error" ? "text-red-500" : "text-muted-foreground")}>
+          {item.tone === "error" && <HugeiconsIcon icon={Alert02Icon} size={12} className="mt-0.5 shrink-0" />}
+          <span>{item.text}</span>
         </div>
       );
-    case "notice":
-      return <div className={cn("text-[11.5px]", item.tone === "error" ? "text-red-600" : "text-muted-foreground")}>{item.text}</div>;
   }
 }
 
@@ -123,26 +246,39 @@ function Permissions() {
   const t = p.request.toolCall;
   const diffs = (t.content ?? []).filter((c): c is DiffContent => c.type === "diff");
   return (
-    <div className="border-t border-amber-500/40 bg-amber-500/10 p-2" data-acp-permission>
-      <div className="mb-1 text-[12px] font-medium">Allow this?</div>
-      <div className="text-[12px]">{t.title ?? "The agent wants to use a tool."}</div>
-      {diffs.map((d, i) => (
-        <DiffView key={i} d={d} />
-      ))}
-      <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {p.request.options.map((o) => (
-          <button
-            key={o.optionId}
-            type="button"
-            data-acp-option={o.kind}
-            onClick={() => answer(p.id, { outcome: "selected", optionId: o.optionId })}
-            className={cn("rounded border px-2 py-0.5 text-[11.5px]", o.kind.startsWith("allow") ? "border-emerald-600/40 bg-emerald-600/10 hover:bg-emerald-600/20" : "border-border/60 hover:bg-muted")}
-          >
-            {o.name}
-          </button>
-        ))}
+    <div className="mx-2 mb-2 overflow-hidden rounded-xl border border-amber-500/40 bg-amber-500/[0.07] shadow-sm" data-acp-permission>
+      <div className="flex items-center gap-2 px-3 pt-2.5">
+        <HugeiconsIcon icon={ShieldKeyIcon} size={14} className="shrink-0 text-amber-500" />
+        <span className="text-[12px] font-semibold">Allow this?</span>
+        {permissions.length > 1 && <span className="ml-auto text-[10.5px] text-muted-foreground">+{permissions.length - 1} waiting</span>}
       </div>
-      {permissions.length > 1 && <div className="mt-1 text-[11px] text-muted-foreground">{permissions.length - 1} more waiting</div>}
+      <div className="px-3 pb-2 pt-1 text-[12px] text-foreground/90">{t.title ?? "The agent wants to use a tool."}</div>
+      {diffs.length > 0 && (
+        <div className="space-y-1.5 px-2.5 pb-2">
+          {diffs.map((d, i) => (
+            <DiffView key={i} d={d} />
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-1.5 border-t border-amber-500/20 bg-background/40 px-2.5 py-2">
+        {p.request.options.map((o) => {
+          const allow = o.kind.startsWith("allow");
+          return (
+            <button
+              key={o.optionId}
+              type="button"
+              data-acp-option={o.kind}
+              onClick={() => answer(p.id, { outcome: "selected", optionId: o.optionId })}
+              className={cn(
+                "rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+                allow && o.kind === "allow_once" ? "bg-primary text-primary-foreground hover:bg-primary/90" : allow ? "border border-emerald-600/40 bg-emerald-600/10 hover:bg-emerald-600/20" : "border border-border/70 hover:bg-muted",
+              )}
+            >
+              {o.name}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -154,17 +290,18 @@ function Setup({ agent, avail }: { agent: AgentId; avail: Availability | null })
   const authMethods = useAcpStore((s) => s.authMethods);
   const signIn = useAcpStore((s) => s.signIn);
   const runInTerminal = (cmd: string) => app().openTerminal({ command: cmd });
+  const card = "m-3 space-y-2 rounded-xl border border-border/60 bg-card/60 p-3 text-[12px]";
   if (status === "signin")
     return (
-      <div className="space-y-2 p-3 text-[12px]" data-acp-signin>
-        <div className="font-medium">Sign in to {def.name}</div>
-        <div className="text-muted-foreground">{def.name} uses your {def.plan} account. Sign in once in a terminal, then send your message again.</div>
+      <div className={card} data-acp-signin>
+        <div className="text-[12.5px] font-semibold">Sign in to {def.name}</div>
+        <div className="text-muted-foreground">{def.name} runs on your {def.plan} account. Sign in once, then send your message again.</div>
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" className="rounded border border-border/60 px-2 py-0.5 hover:bg-muted" onClick={() => runInTerminal(def.signIn)}>
-            Open a terminal and run <span className="font-mono">{def.signIn}</span>
+          <button type="button" className="rounded-lg bg-primary px-2.5 py-1 font-medium text-primary-foreground hover:bg-primary/90" onClick={() => runInTerminal(def.signIn)}>
+            Sign in (runs <span className="font-mono">{def.signIn}</span>)
           </button>
           {authMethods.map((m) => (
-            <button key={m.id} type="button" className="rounded border border-border/60 px-2 py-0.5 hover:bg-muted" title={m.description ?? undefined} onClick={() => void signIn(m.id)}>
+            <button key={m.id} type="button" className="rounded-lg border border-border/70 px-2.5 py-1 hover:bg-muted" title={m.description ?? undefined} onClick={() => void signIn(m.id)}>
               {m.name}
             </button>
           ))}
@@ -173,15 +310,67 @@ function Setup({ agent, avail }: { agent: AgentId; avail: Availability | null })
     );
   if (a && (!a.installed || !a.launcher))
     return (
-      <div className="space-y-2 p-3 text-[12px]" data-acp-install>
-        <div className="font-medium">{def.name} is not installed</div>
-        <div className="text-muted-foreground">{!a.launcher ? "Node.js (npx) is needed to start it. " : ""}Install it, sign in with your {def.plan} account, and come back:</div>
-        <button type="button" className="rounded border border-border/60 px-2 py-0.5 font-mono hover:bg-muted" onClick={() => runInTerminal(`${def.install}; ${def.signIn}`)}>
+      <div className={card} data-acp-install>
+        <div className="text-[12.5px] font-semibold">{def.name} is not installed</div>
+        <div className="text-muted-foreground">{!a.launcher ? "Node.js (npx) is needed to start it. " : ""}Install it and sign in with your {def.plan} account:</div>
+        <button type="button" className="rounded-lg bg-primary px-2.5 py-1 font-mono font-medium text-primary-foreground hover:bg-primary/90" onClick={() => runInTerminal(`${def.install}; ${def.signIn}`)}>
           {def.install}
         </button>
       </div>
     );
   return null;
+}
+
+const SUGGESTIONS: { label: string; icon: Icon; text: string }[] = [
+  { label: "Explain this file", icon: File01Icon, text: "Explain what the file I have open does, and how it fits into the project." },
+  { label: "Fix the last error", icon: Bug01Icon, text: "Look at the last error in my terminal or Run panel and fix it." },
+  { label: "Write tests", icon: TestTube01Icon, text: "Write tests for the file I have open, matching the project's test setup." },
+  { label: "Review my changes", icon: GitCompareIcon, text: "Review my uncommitted changes for bugs and anything I missed." },
+];
+
+function EmptyState({ agent }: { agent: AgentId }) {
+  const def = agentDef(agent);
+  const focusInput = useChatStore((s) => s.focusInput);
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-6 text-center">
+      <div className="flex size-11 items-center justify-center rounded-2xl bg-primary/12 text-primary">
+        <HugeiconsIcon icon={AiMagicIcon} size={20} />
+      </div>
+      <div className="space-y-1">
+        <div className="text-[14px] font-semibold">Ask {def.name}</div>
+        <div className="max-w-64 text-[11.5px] leading-relaxed text-muted-foreground">Works in this folder on your {def.plan} account, and asks before it edits files or runs commands.</div>
+      </div>
+      <div className="grid w-full max-w-sm grid-cols-2 gap-1.5">
+        {SUGGESTIONS.map((s) => (
+          <button key={s.label} type="button" onClick={() => focusInput(s.text)} className="flex items-center gap-2 rounded-xl border border-border/60 bg-card/60 px-2.5 py-2 text-left text-[11.5px] hover:border-primary/40 hover:bg-muted/50">
+            <HugeiconsIcon icon={s.icon} size={13} className="shrink-0 text-muted-foreground" />
+            <span className="truncate">{s.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Working({ label }: { label: string }) {
+  const [start] = useState(() => Date.now());
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const s = Math.floor((Date.now() - start) / 1000);
+  return (
+    <div className="flex items-center gap-2 text-[11.5px] text-muted-foreground" data-acp-status="working">
+      <span className="flex gap-0.5">
+        {[0, 1, 2].map((i) => (
+          <span key={i} className="size-1.5 animate-bounce rounded-full bg-primary/70" style={{ animationDelay: `${i * 120}ms` }} />
+        ))}
+      </span>
+      <span>{label}</span>
+      {s >= 3 && <span className="font-mono text-[10.5px]">{s}s</span>}
+    </div>
+  );
 }
 
 /** The AI panel's body while an ACP agent is the engine. */
@@ -198,29 +387,27 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-acp-conversation={agent}>
       <Setup agent={agent} avail={avail} />
-      <Conversation>
-        <ConversationContent className="gap-3 p-3">
-          {items.length === 0 && status !== "signin" ? (
-            <ConversationEmptyState title={`Ask ${def.name}`} description={`Runs on your ${def.plan} account in this folder. It asks before it edits files or runs commands.`} />
-          ) : (
-            items.map((it, i) => <ItemView key={i} item={it} />)
-          )}
-          {(status === "starting" || status === "working") && (
-            <div className="text-[11.5px] text-muted-foreground" data-acp-status={status}>
-              {status === "starting" ? `Starting ${def.name}…` : "Working…"}
-            </div>
-          )}
-          {error && (
-            <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive" data-acp-error>
-              <pre className="whitespace-pre-wrap font-sans">{error}</pre>
-              <button type="button" className="mt-1 underline" onClick={() => void reset()}>
-                Start over
-              </button>
-            </div>
-          )}
-        </ConversationContent>
-        <ConversationScrollButton />
-      </Conversation>
+      {items.length === 0 && status !== "signin" && status !== "starting" && status !== "working" ? (
+        <EmptyState agent={agent} />
+      ) : (
+        <Conversation>
+          <ConversationContent className="gap-3.5 px-3.5 py-3">
+            {items.map((it, i) => (
+              <ItemView key={i} item={it} />
+            ))}
+            {(status === "starting" || status === "working") && <Working label={status === "starting" ? `Starting ${def.name}…` : `${def.name} is working…`} />}
+            {error && (
+              <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive" data-acp-error>
+                <pre className="whitespace-pre-wrap font-sans">{error}</pre>
+                <button type="button" className="mt-1 font-medium underline" onClick={() => void reset()}>
+                  Start over
+                </button>
+              </div>
+            )}
+          </ConversationContent>
+          <ConversationScrollButton />
+        </Conversation>
+      )}
       <Permissions />
     </div>
   );
