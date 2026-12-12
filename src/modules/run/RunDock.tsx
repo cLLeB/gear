@@ -146,6 +146,17 @@ async function suggestInstall(run: RunRecord, output: string): Promise<void> {
   useRunDock.getState().setInstall(run.leafId, nodeInstall(pkg, names));
 }
 
+const NL = "\n";
+
+/** The failed run's output (its last 150 lines) to the AI error explainer. */
+async function explainRun(run: RunRecord): Promise<void> {
+  const text = runOutputText(serializeLeaf(run.leafId, "text") ?? "", run.command);
+  if (!text.trim()) return void toast.info("The run printed nothing to explain");
+  const { explainErrorText } = await import("@/modules/ai/tools/aiActions");
+  const tail = text.split(NL).slice(-150).join(NL);
+  await explainErrorText([`Ran: ${run.command}`, `Exit code: ${run.exitCode}`, "", tail].join(NL));
+}
+
 function IconButton({ label, icon, ...rest }: { label: string; icon: ComponentProps<typeof HugeiconsIcon>["icon"] } & ComponentProps<typeof Button>) {
   return (
     <Button variant="ghost" size="icon" aria-label={label} title={label} className="size-6 rounded-md" {...rest}>
@@ -276,6 +287,11 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
             }}
           >
             Install {run.install.package}
+          </Button>
+        )}
+        {run && run.status === "done" && run.exitCode !== null && run.exitCode !== 0 && !run.install && (
+          <Button variant="ghost" size="sm" className="h-6 rounded-md px-1.5 text-[11px] text-muted-foreground" title="Ask AI what went wrong (sends this run's output)" onClick={() => void explainRun(run)}>
+            Explain
           </Button>
         )}
         {run?.missing && (

@@ -230,6 +230,11 @@ export async function aiExplainStackTrace(): Promise<void> {
   const sel = ed && !ed.view.state.selection.main.empty ? ed.view.state.sliceDoc(ed.view.state.selection.main.from, ed.view.state.selection.main.to) : "";
   const trace = sel || (await readTerminalClipboard());
   if (!trace.trim()) return void toast.info("Copy or select an error / stack trace first");
+  await explainErrorText(trace);
+}
+
+/** Explain a given error / output (e.g. a failed run's) in a viewer. */
+export async function explainErrorText(trace: string): Promise<void> {
   const reply = await ask("Reading the error…", PROMPTS.stackTrace.system, PROMPTS.stackTrace.user(trace), 900);
   if (reply) openTextViewer("Error explained", reply, "error.md");
 }
