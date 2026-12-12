@@ -168,6 +168,11 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
         <span className="truncate text-[12px] font-medium">
           {run ? `${run.label} · ${basename(run.file)}` : "Run"}
         </span>
+        {run?.args && (
+          <span className="max-w-[30%] truncate font-mono text-[11px] text-muted-foreground" title={`Arguments: ${run.args}`}>
+            {run.args}
+          </span>
+        )}
         <StatusChip run={run} />
         {run?.missing && (
           <span className="truncate text-[11px] text-amber-500" title={run.missing}>

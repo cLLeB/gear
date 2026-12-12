@@ -26,6 +26,7 @@ import { quoteShellPath } from "@/modules/terminal/lib/quoteShellPath";
 import { type InterpreterProbe, pythonInterpreter, relativePath } from "./interpreter";
 import { clearScreenLine, planRunSubmission, shellDialect } from "./plan";
 import { resolveRunSpec } from "./resolve";
+import { getRunArgs, withArgs } from "./runArgs";
 import { useRunDock } from "./runDock";
 import { planRunLayers, withTrustedProject } from "./trust";
 import type { RunConfig, RunSpec } from "./types";
@@ -91,16 +92,23 @@ async function preparePreset(spec: RunSpec, filePath: string, workspaceRoot: str
   return { ...spec, command };
 }
 
+export type RunFileOptions = {
+  /** Program arguments; omitted means the ones remembered for this file. */
+  args?: string;
+};
+
+export type RunFile = (filePath: string, options?: RunFileOptions) => Promise<void>;
+
 export function useRunFile(opts: {
   openRunTerminal: OpenRunTerminal;
   workspaceRoot: string | null;
   onUnsupported?: (message: string) => void;
   requestTrust?: TrustPrompt;
-}): (filePath: string) => Promise<void> {
+}): RunFile {
   const { openRunTerminal, workspaceRoot, onUnsupported, requestTrust } = opts;
 
   return useCallback(
-    async (filePath: string) => {
+    async (filePath: string, options: RunFileOptions = {}) => {
       const prefs = usePreferencesStore.getState();
       const projectConfigs =
         useWorkspaceConfigStore.getState().config?.run?.configs ?? [];
@@ -144,7 +152,9 @@ export function useRunFile(opts: {
         onUnsupported?.(`No run command for ${basename(filePath)}`);
         return;
       }
-      const spec = await preparePreset(resolved, filePath, workspaceRoot);
+      const prepared = await preparePreset(resolved, filePath, workspaceRoot);
+      const args = options.args ?? getRunArgs(filePath);
+      const spec = { ...prepared, command: withArgs(prepared.command, args) };
 
       const dock = useRunDock.getState();
       dock.show();
@@ -171,6 +181,7 @@ export function useRunFile(opts: {
         leafId,
         file: filePath,
         label: spec.label,
+        args,
         command: lines[lines.length - 1],
         startedAt: Date.now(),
         pending: lines.length,

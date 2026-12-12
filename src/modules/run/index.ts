@@ -41,6 +41,8 @@ export {
 } from "./lib/types";
 export {
   type OpenRunTerminal,
+  type RunFile,
+  type RunFileOptions,
   type TrustPrompt,
   useRunFile,
 } from "./lib/useRunFile";

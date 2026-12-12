@@ -50,6 +50,8 @@ export interface AppBridge {
   joinTabInto: (srcTabId: number, dstTabId: number, dir?: SplitDir) => boolean;
   /** Split the active terminal pane and (optionally) run a command in the new pane. */
   splitAndRun: (dir: SplitDir, command?: string) => boolean;
+  /** Save and run the focused editor's file; false when no file is focused. */
+  runActiveFile: (options?: { args?: string }) => Promise<boolean>;
 }
 
 const noop: AppBridge = {
@@ -70,6 +72,7 @@ const noop: AppBridge = {
   breakPaneToTab: () => null,
   joinTabInto: () => false,
   splitAndRun: () => false,
+  runActiveFile: async () => false,
 };
 
 let bridge: AppBridge = noop;

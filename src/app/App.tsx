@@ -132,6 +132,7 @@ import {
 	canRun,
 	resolveRunSpec,
 	RunDock,
+	type RunFileOptions,
 	RunTrustDialog,
 	useRunConfigs,
 	useRunFile,
@@ -1653,12 +1654,16 @@ export default function App() {
 	});
 
 	/** Run the focused editor tab's file, saving it first so it isn't stale. */
-	const runActiveFile = useCallback(async () => {
-		const t = tabsRef.current.find((x) => x.id === activeId);
-		if (t?.kind !== "editor" || !t.path) return;
-		await editorRefs.current.get(activeId)?.save();
-		await runFile(t.path);
-	}, [activeId, runFile]);
+	const runActiveFile = useCallback(
+		async (options?: RunFileOptions) => {
+			const t = tabsRef.current.find((x) => x.id === activeId);
+			if (t?.kind !== "editor" || !t.path) return false;
+			await editorRefs.current.get(activeId)?.save();
+			await runFile(t.path, options);
+			return true;
+		},
+		[activeId, runFile],
+	);
 
 	/** Whether any layer claims a path — drives the explorer's Run item. */
 	const canRunPath = useCallback(
@@ -2111,6 +2116,7 @@ export default function App() {
 		breakPaneToTab,
 		joinTabInto,
 		splitActivePane,
+		runActiveFile,
 		explorerRoot,
 		launchCwd,
 		home,
@@ -2129,6 +2135,7 @@ export default function App() {
 		breakPaneToTab,
 		joinTabInto,
 		splitActivePane,
+		runActiveFile,
 		explorerRoot,
 		launchCwd,
 		home,
@@ -2203,6 +2210,7 @@ export default function App() {
 			setPaneTree: (id, tree) => d().updateTab(id, { paneTree: tree }),
 			breakPaneToTab: (leafId) => d().breakPaneToTab(leafId),
 			joinTabInto: (srcId, dstId, dir) => d().joinTabInto(srcId, dstId, dir),
+			runActiveFile: (options) => d().runActiveFile(options),
 			splitAndRun: (dir, command) => {
 				const tab = tabsRef.current.find((x) => x.id === activeIdRef.current);
 				if (tab?.kind !== "terminal") return false;

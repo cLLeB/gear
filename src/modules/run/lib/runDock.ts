@@ -14,6 +14,8 @@ export type RunRecord = {
   file: string;
   /** Config name, e.g. "Python". */
   label: string;
+  /** Program arguments the run was given, shown in the header. */
+  args?: string;
   command: string;
   startedAt: number;
   status: RunStatus;
