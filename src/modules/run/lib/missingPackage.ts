@@ -70,6 +70,9 @@ export function pythonInstall(module: string, program: string): InstallSuggestio
 /** npm/pnpm/yarn/bun by the project's lock file. */
 export function nodeInstall(pkg: string, lockFiles: string[]): InstallSuggestion {
   const has = (n: string) => lockFiles.includes(n);
-  const command = has("pnpm-lock.yaml") ? `pnpm add ${pkg}` : has("yarn.lock") ? `yarn add ${pkg}` : has("bun.lock") || has("bun.lockb") ? `bun add ${pkg}` : `npm install ${pkg}`;
-  return { package: pkg, command };
+  const manager = has("pnpm-lock.yaml") ? "pnpm" : has("yarn.lock") ? "yarn" : has("bun.lock") || has("bun.lockb") ? "bun" : "npm";
+  // A project that declares its dependencies but was never installed needs
+  // all of them, not just the first one that failed.
+  if (has("package.json") && !has("node_modules")) return { package: "dependencies", command: `${manager} install` };
+  return { package: pkg, command: manager === "npm" ? `npm install ${pkg}` : `${manager} add ${pkg}` };
 }

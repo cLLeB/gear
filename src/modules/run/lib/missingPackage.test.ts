@@ -37,4 +37,9 @@ describe("missing Node packages", () => {
     expect(nodeInstall("express", ["pnpm-lock.yaml"]).command).toBe("pnpm add express");
     expect(nodeInstall("express", []).command).toBe("npm install express");
   });
+
+  it("installs everything when the project was never installed", () => {
+    expect(nodeInstall("express", ["package.json", "pnpm-lock.yaml"])).toEqual({ package: "dependencies", command: "pnpm install" });
+    expect(nodeInstall("express", ["package.json", "node_modules"]).command).toBe("npm install express");
+  });
 });
