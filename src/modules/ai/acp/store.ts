@@ -7,6 +7,7 @@ import { app } from "@/app/appBridge";
 import { native } from "@/modules/ai/lib/native";
 import { type AgentId, agentDef, type EngineId, firstInstalled } from "./agents";
 import { AcpClient, sliceLines } from "./client";
+import { loadHistory, type SavedConversation, saveHistory, titleFor, upsert } from "./history";
 import { applyUpdate, type AuthMethod, autoAnswer, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest } from "./protocol";
 
 const ENGINE_KEY = "gear.ai.engine";
@@ -59,6 +60,15 @@ interface AcpState {
   signIn: (methodId: string) => Promise<void>;
   setMode: (modeId: string) => void;
   reset: () => Promise<void>;
+  /** Saved conversations with the agents, newest first. */
+  history: SavedConversation[];
+  /** The saved conversation shown read-only, or null for the live one. */
+  viewing: string | null;
+  /** Save the current conversation and start an empty one. */
+  newChat: () => Promise<void>;
+  /** Show a saved conversation (read-only; sending starts a new chat). */
+  openSaved: (id: string) => Promise<void>;
+  deleteSaved: (id: string) => void;
 }
 
 // The live connection is kept outside React state: it is not serialisable.
@@ -66,6 +76,9 @@ let client: AcpClient | null = null;
 let sessionId: string | null = null;
 let sessionCwd: string | null = null;
 let permissionSeq = 0;
+// The live conversation's identity in the history.
+let conversationId: string | null = null;
+let conversationStarted = 0;
 
 const cwdNow = () => app().workspaceRoot() ?? null;
 
@@ -76,6 +89,22 @@ function abs(path: string): string {
 }
 
 export const useAcpStore = create<AcpState>((set, get) => {
+  /** Write the live conversation into the history (nothing to save until the user said something). */
+  const persist = () => {
+    const { items, engine, viewing } = get();
+    if (viewing || !items.some((i) => i.kind === "user")) return;
+    conversationId ??= `c-${Date.now().toString(36)}`;
+    if (!conversationStarted) conversationStarted = Date.now();
+    const history = upsert(get().history, { id: conversationId, agent: engine, title: titleFor(items), cwd: sessionCwd ?? cwdNow(), startedAt: conversationStarted, updatedAt: Date.now(), items });
+    saveHistory(history);
+    set({ history });
+  };
+  const persistSoon = () => setTimeout(persist, 300);
+  const startFresh = () => {
+    conversationId = null;
+    conversationStarted = 0;
+  };
+
   const handlers = {
     onUpdate: (sid: string, update: Parameters<typeof applyUpdate>[1]) => {
       if (sid !== sessionId) return;
@@ -166,17 +195,24 @@ export const useAcpStore = create<AcpState>((set, get) => {
     },
     send: async (text, images = []) => {
       if (get().status === "working" || get().status === "starting") return;
+      // Writing from a saved conversation starts a new one: the agent can't resume it.
+      if (get().viewing) {
+        startFresh();
+        set({ viewing: null, items: [] });
+      }
       set((s) => ({ items: [...s.items, { kind: "user", text }], error: null }));
       if (!(await ensureSession()) || !client || !sessionId) return;
       set({ status: "working" });
       try {
         const prompt = [{ type: "text", text }, ...(client.info?.agentCapabilities?.promptCapabilities?.image ? images.map((i) => ({ type: "image", ...i })) : [])];
         const stop = await client.prompt(sessionId, prompt);
+        persistSoon();
         set((s) => ({ status: "idle", items: stop === "refusal" ? [...s.items, { kind: "notice", tone: "error", text: "The agent declined to continue." }] : stop === "max_tokens" || stop === "max_turn_requests" ? [...s.items, { kind: "notice", tone: "info", text: "The agent stopped at its limit. Ask it to continue." }] : s.items }));
       } catch (e) {
         if (isAuthError(e)) set({ status: "signin", authMethods: client?.info?.authMethods ?? [] });
         else set({ status: "error", error: e instanceof Error ? e.message : String(e) });
       }
+      persist();
     },
     cancel: () => {
       if (client && sessionId) client.cancel(sessionId);
@@ -205,7 +241,28 @@ export const useAcpStore = create<AcpState>((set, get) => {
     },
     reset: async () => {
       await stopClient();
-      set({ status: "idle", items: [], error: null, permissions: [], authMethods: [] });
+      startFresh();
+      set({ status: "idle", items: [], error: null, permissions: [], authMethods: [], viewing: null });
+    },
+    history: loadHistory(),
+    viewing: null,
+    newChat: async () => {
+      persist();
+      await get().reset();
+    },
+    openSaved: async (id) => {
+      const saved = get().history.find((c) => c.id === id);
+      if (!saved) return;
+      if (get().status === "working") get().cancel();
+      persist();
+      await stopClient();
+      startFresh();
+      set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id });
+    },
+    deleteSaved: (id) => {
+      const history = get().history.filter((c) => c.id !== id);
+      saveHistory(history);
+      set({ history, ...(get().viewing === id ? { viewing: null, items: [] } : {}) });
     },
   };
 });

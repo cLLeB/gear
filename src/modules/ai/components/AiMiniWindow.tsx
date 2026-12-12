@@ -46,6 +46,7 @@ import { AgentSwitcher } from "./AgentSwitcher";
 import { AiChatView } from "./AiChat";
 import { AcpConversation } from "../acp/AcpConversation";
 import { EngineSwitcher } from "../acp/EngineSwitcher";
+import { AgentHistoryPicker } from "../acp/AgentHistoryPicker";
 import { useAcpStore } from "../acp/store";
 import { PlanDiffReview } from "./PlanDiffReview";
 import { TodoStrip } from "./TodoStrip";
@@ -345,21 +346,21 @@ function Header({
         !docked && "cursor-grab active:cursor-grabbing",
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-        <EngineSwitcher />
+      <div className="flex min-w-0 shrink-0 items-center gap-1.5">
+        <div className="shrink-0"><EngineSwitcher /></div>
         {engine === "gear" && <AgentSwitcher isMiniWindow />}
         {messages !== undefined ? (
           <ContextIndicator messages={messages} />
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
         {isBusy ? (
           <span className="flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground">
             <Spinner className="size-2.5" />
             <span className="max-w-32 truncate">{step ?? "Thinking…"}</span>
           </span>
         ) : null}
-        <SessionPicker messages={messages} />
+        {engine === "gear" ? <SessionPicker messages={messages} /> : <AgentHistoryPicker />}
         {docked && (
           <Button
             type="button"

@@ -31,6 +31,7 @@ import { useChatStore } from "../store/chatStore";
 import { ErrorCard, PanelEmptyState, UserBubble, WorkingDots } from "../components/panelParts";
 import { agentDef, type AgentId, type Availability, detectAgents } from "./agents";
 import type { DiffContent, Item, ToolItem } from "./protocol";
+import { ViewingBanner } from "./AgentHistoryPicker";
 import { useAcpStore } from "./store";
 
 type Icon = ComponentProps<typeof HugeiconsIcon>["icon"];
@@ -362,6 +363,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
   const def = agentDef(agent);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-acp-conversation={agent}>
+      <ViewingBanner />
       <Setup agent={agent} avail={avail} />
       {items.length === 0 && status !== "signin" && status !== "starting" && status !== "working" ? (
         <EmptyState agent={agent} />
