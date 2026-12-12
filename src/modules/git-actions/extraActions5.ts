@@ -1,15 +1,12 @@
 // Git workflows, part five: preview a merge's conflicts before doing it,
-// amend staged changes into the last commit, stash only some files, and a
-// changelog since the last tag.
+// amend staged changes into the last commit, stash only some files.
 
 import { toast } from "sonner";
 import { app } from "@/app/appBridge";
 import { parseGitStatus } from "@/lib/toolkit/parseGitStatus";
-import { openTextViewer } from "@/modules/compare/CompareDialog";
 import { confirmPick, inputBox, quickPick } from "@/modules/quick-pick";
-import { writeTerminalClipboard } from "@/modules/terminal/lib/terminalClipboard";
 import { baseFromRemoteHead, BRANCH_FORMAT, parseBranches } from "./branches";
-import { buildChangelog, parseLogRecords, parseMergeTree } from "./extras5";
+import { parseMergeTree } from "./extras5";
 import { git, gitOrToast, requireRepo } from "./gitCli";
 
 const unquote = (p: string) => (p.startsWith('"') && p.endsWith('"') ? p.slice(1, -1).replace(/\\(.)/g, "$1") : p);
@@ -112,26 +109,8 @@ export async function stashSomeFiles(): Promise<void> {
   if (out !== null) toast.success(`Stashed ${chosen.size} file${chosen.size === 1 ? "" : "s"}`, { description: "Get them back from Git: Stashes." });
 }
 
-/** A Markdown changelog of the commits since the last tag. */
-export async function changelogSinceTag(): Promise<void> {
-  const root = await requireRepo();
-  if (!root) return;
-  const tag = await git(root, ["describe", "--tags", "--abbrev=0"]);
-  const since = tag.ok ? tag.stdout.trim() : null;
-  const range = since ? [`${since}..HEAD`] : ["-n", "200"];
-  const log = await gitOrToast(root, ["log", "--no-merges", "--format=%h%x1f%s%x1f%b%x1e", ...range], "Read history");
-  if (log === null) return;
-  const entries = parseLogRecords(log);
-  if (since && entries.length === 0) return void toast.info(`No commits since ${since}`);
-  const md = buildChangelog(entries, since ? `Changes since ${since}` : "Changes");
-  await writeTerminalClipboard(md);
-  toast.success("Changelog copied", { description: `${entries.length} commit${entries.length === 1 ? "" : "s"}${since ? ` since ${since}` : ""}` });
-  openTextViewer(since ? `Changelog since ${since}` : "Changelog", md, "CHANGELOG.md");
-}
-
 export const GIT_EXTRA_ACTIONS_5 = [
   { id: "git.previewMerge", label: "Git: Preview a merge (which files would conflict)…", keywords: ["merge-tree", "conflict", "dry run", "will it merge", "rebase", "check"], run: () => void previewMerge() },
   { id: "git.amendStaged", label: "Git: Add staged changes to the last commit (keep message)", keywords: ["amend", "no-edit", "fixup", "forgot"], run: () => void amendStaged() },
   { id: "git.stashSome", label: "Git: Stash only some files…", keywords: ["stash", "partial", "pathspec", "shelve", "park"], run: () => void stashSomeFiles() },
-  { id: "git.changelog", label: "Git: Changelog since the last tag", keywords: ["release notes", "changes", "tag", "conventional", "markdown"], run: () => void changelogSinceTag() },
 ];
