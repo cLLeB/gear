@@ -9,6 +9,42 @@ import { explainExitCode } from "@/modules/tools/references";
 
 export type RunStatus = "running" | "done" | "stopped";
 
+/** The run options worth repeating (mirrors RunFileOptions). */
+export type RepeatOptions = {
+  args?: string;
+  inputFile?: string;
+  selection?: { code: string; startLine: number; endLine: number };
+};
+
+export type HistoryEntry = {
+  file: string;
+  label: string;
+  args?: string;
+  repeat?: RepeatOptions;
+  status: RunStatus;
+  exitCode: number | null;
+  durationMs: number | null;
+  finishedAt: number;
+};
+
+const HISTORY_MAX = 20;
+
+/** The run just ended: newest first, one entry per distinct file + options. */
+export function addHistory(history: HistoryEntry[], run: RunRecord): HistoryEntry[] {
+  const entry: HistoryEntry = {
+    file: run.file,
+    label: run.label,
+    args: run.args,
+    repeat: run.repeat,
+    status: run.status,
+    exitCode: run.exitCode,
+    durationMs: run.durationMs,
+    finishedAt: Date.now(),
+  };
+  const key = (e: HistoryEntry) => JSON.stringify([e.file, e.repeat ?? null]);
+  return [entry, ...history.filter((e) => key(e) !== key(entry))].slice(0, HISTORY_MAX);
+}
+
 export type RunRecord = {
   leafId: number;
   /** The file that was run, for Rerun. */
@@ -17,6 +53,8 @@ export type RunRecord = {
   label: string;
   /** Program arguments the run was given, shown in the header. */
   args?: string;
+  /** What the run was started with, so "Run again" repeats exactly it. */
+  repeat?: RepeatOptions;
   command: string;
   startedAt: number;
   status: RunStatus;
@@ -37,6 +75,8 @@ type RunDockState = {
   toggleRerunOnSave: () => void;
   /** Keyed by space id: each space has its own run terminal. */
   runs: Record<string, RunRecord>;
+  /** Finished runs, newest first, across spaces. */
+  history: HistoryEntry[];
   show: () => void;
   hide: () => void;
   toggleMaximized: () => void;
@@ -144,6 +184,7 @@ export const useRunDock = create<RunDockState>((set) => ({
   rerunOnSave: false,
   toggleRerunOnSave: () => set((s) => ({ rerunOnSave: !s.rerunOnSave })),
   runs: {},
+  history: [],
   show: () => set({ open: true }),
   hide: () => set({ open: false, maximized: false }),
   toggleMaximized: () => set((s) => ({ maximized: !s.maximized, open: true })),
@@ -172,37 +213,31 @@ export const useRunDock = create<RunDockState>((set) => ({
       // A failed cd or env line means the program never started.
       const failedEarly = pending > 0 && exitCode !== null && exitCode !== 0;
       if (pending > 0 && !failedEarly) return { runs: { ...s.runs, [spaceId]: { ...run, pending } } };
-      return {
-        runs: {
-          ...s.runs,
-          [spaceId]: {
-            ...run,
-            pending: 0,
-            status: run.status === "running" ? "done" : run.status,
-            exitCode,
-            durationMs,
-            missing: missingProgramHint(run.command, exitCode, output),
-          },
-        },
+      const ended: RunRecord = {
+        ...run,
+        pending: 0,
+        status: run.status === "running" ? "done" : run.status,
+        exitCode,
+        durationMs,
+        missing: missingProgramHint(run.command, exitCode, output),
       };
+      return { runs: { ...s.runs, [spaceId]: ended }, history: addHistory(s.history, ended) };
     }),
   settle: (leafId) =>
     set((s) => {
       const entry = Object.entries(s.runs).find(([, r]) => r.leafId === leafId && r.status === "running");
       if (!entry) return s;
       const [spaceId, run] = entry;
-      return {
-        runs: { ...s.runs, [spaceId]: { ...run, pending: 0, status: "done", durationMs: Date.now() - run.startedAt } },
-      };
+      const ended: RunRecord = { ...run, pending: 0, status: "done", durationMs: Date.now() - run.startedAt };
+      return { runs: { ...s.runs, [spaceId]: ended }, history: addHistory(s.history, ended) };
     }),
   markStopping: (leafId) =>
     set((s) => {
       const entry = Object.entries(s.runs).find(([, r]) => r.leafId === leafId && r.status === "running");
       if (!entry) return s;
       const [spaceId, run] = entry;
-      return {
-        runs: { ...s.runs, [spaceId]: { ...run, pending: 0, status: "stopped", durationMs: Date.now() - run.startedAt } },
-      };
+      const ended: RunRecord = { ...run, pending: 0, status: "stopped", durationMs: Date.now() - run.startedAt };
+      return { runs: { ...s.runs, [spaceId]: ended }, history: addHistory(s.history, ended) };
     }),
   forget: (spaceId) =>
     set((s) => {

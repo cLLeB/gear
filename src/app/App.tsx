@@ -2503,7 +2503,7 @@ export default function App() {
 				onCwd={handleTerminalCwd}
 				onExit={handleLeafExit}
 				onFocusLeaf={handleFocusLeaf}
-				onRerun={(file) => void runFile(file)}
+				onRerun={(file, options) => void runFile(file, options)}
 				onKill={(id) => void handleClose(id)}
 			/>
 		</ErrorBoundary>

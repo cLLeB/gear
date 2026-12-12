@@ -1,5 +1,32 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { crashNote, formatExitCode, missingProgramHint, runOutputText, useRunDock } from "./runDock";
+import { addHistory, crashNote, formatExitCode, missingProgramHint, type RunRecord, runOutputText, useRunDock } from "./runDock";
+
+describe("run history", () => {
+  const run = (file: string, repeat?: RunRecord["repeat"], exitCode = 0): RunRecord => ({
+    leafId: 1, file, label: "Python", command: "python x", startedAt: 0, status: "done", exitCode, durationMs: 10, pending: 0, missing: null, repeat,
+  });
+
+  it("keeps the newest first and one entry per file + options", () => {
+    let h = addHistory([], run("/w/a.py"));
+    h = addHistory(h, run("/w/b.py"));
+    h = addHistory(h, run("/w/a.py", undefined, 1));
+    expect(h.map((e) => [e.file, e.exitCode])).toEqual([["/w/a.py", 1], ["/w/b.py", 0]]);
+  });
+
+  it("treats the same file with another input as a separate entry", () => {
+    let h = addHistory([], run("/w/sum.py", { inputFile: "/w/sum.1.in" }));
+    h = addHistory(h, run("/w/sum.py", { inputFile: "/w/sum.2.in" }));
+    expect(h).toHaveLength(2);
+    expect(h[0].repeat?.inputFile).toBe("/w/sum.2.in");
+  });
+
+  it("caps the list", () => {
+    let h: ReturnType<typeof addHistory> = [];
+    for (let i = 0; i < 30; i++) h = addHistory(h, run(`/w/${i}.py`));
+    expect(h).toHaveLength(20);
+    expect(h[0].file).toBe("/w/29.py");
+  });
+});
 
 describe("runOutputText", () => {
   const prompt = "PS C:\\w\\src>";

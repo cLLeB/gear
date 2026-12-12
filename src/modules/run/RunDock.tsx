@@ -3,6 +3,7 @@ import {
   ArrowDown01Icon,
   Cancel01Icon,
   CheckmarkCircle02Icon,
+  Clock01Icon,
   Copy01Icon,
   Delete02Icon,
   Loading03Icon,
@@ -34,7 +35,8 @@ import { toast } from "sonner";
 import { writeTerminalClipboard } from "@/modules/terminal/lib/terminalClipboard";
 import { serializeLeaf } from "@/modules/terminal/lib/useTerminalSession";
 import { problemsFromOutput, setRunProblems } from "./lib/runProblems";
-import { crashNote, formatExitCode, MIN_DOCK_HEIGHT, type RunRecord, runOutputText, useRunDock } from "./lib/runDock";
+import { crashNote, formatExitCode, MIN_DOCK_HEIGHT, type RepeatOptions, type RunRecord, runOutputText, useRunDock } from "./lib/runDock";
+import { quickPick } from "@/modules/quick-pick";
 
 type Props = {
   tabs: Tab[];
@@ -44,7 +46,7 @@ type Props = {
   onCwd: (leafId: number, cwd: string) => void;
   onExit: (leafId: number, code: number) => void;
   onFocusLeaf: (tabId: number, leafId: number) => void;
-  onRerun: (file: string) => void;
+  onRerun: (file: string, repeat?: RepeatOptions) => void;
   /** Ends the run terminal's shell and closes it. */
   onKill: (tabId: number) => void;
 };
@@ -106,6 +108,21 @@ async function copyOutput(run: RunRecord | undefined): Promise<void> {
   await writeTerminalClipboard(text);
   const count = text.split("\n").length;
   toast.success(`Copied ${count} line${count === 1 ? "" : "s"} of output`);
+}
+
+/** Pick a recent run (any file, with the arguments or input it had) and run it again. */
+async function pickFromHistory(onRerun: (file: string, repeat?: RepeatOptions) => void): Promise<void> {
+  const history = useRunDock.getState().history;
+  const pick = await quickPick(
+    history.map((h) => ({
+      label: `${h.status === "stopped" ? "■" : h.exitCode === 0 || h.exitCode === null ? "✓" : "✗"} ${basename(h.file)}${h.args ? ` ${h.args}` : ""}`,
+      description: `${h.label} · ${h.status === "stopped" ? "stopped" : h.exitCode === null ? "finished" : `exit ${h.exitCode}`}${h.durationMs !== null ? ` · ${formatDuration(h.durationMs)}` : ""} · ${new Date(h.finishedAt).toLocaleTimeString()}`,
+      keywords: [h.file],
+      value: h,
+    })),
+    { title: "Run again", emptyText: "Nothing has run yet" },
+  );
+  if (pick) onRerun(pick.file, pick.repeat);
 }
 
 function IconButton({ label, icon, ...rest }: { label: string; icon: ComponentProps<typeof HugeiconsIcon>["icon"] } & ComponentProps<typeof Button>) {
@@ -189,7 +206,7 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
         const last = useRunDock.getState().runs[spaceId];
         // F5 saves before it runs: that save must not start a second run.
         if (!last || Date.now() - last.startedAt < 1000) return;
-        rerunRef.current(last.file);
+        rerunRef.current(last.file, last.repeat);
       }, 300);
     });
     return () => {
@@ -198,6 +215,7 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
     };
   }, [rerunOnSave, spaceId]);
 
+  const hasHistory = useRunDock((s) => s.history.length > 0);
   const visible = open && !!current;
   const running = run?.status === "running";
 
@@ -241,7 +259,7 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
               }}
             />
           ) : (
-            <IconButton label="Run again (F5 in the editor)" icon={Refresh01Icon} disabled={!run} onClick={() => run && onRerun(run.file)} />
+            <IconButton label="Run again (F5 in the editor)" icon={Refresh01Icon} disabled={!run} onClick={() => run && onRerun(run.file, run.repeat)} />
           )}
           <Button
             variant="ghost"
@@ -254,6 +272,7 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
           >
             On save
           </Button>
+          <IconButton label="Run history" icon={Clock01Icon} disabled={!hasHistory} onClick={() => void pickFromHistory(onRerun)} />
           <IconButton label="Copy output" icon={Copy01Icon} disabled={!run} onClick={() => void copyOutput(run)} />
           <IconButton label="Clear output" icon={Delete02Icon} disabled={!current} onClick={() => current && leafTerminal(current.activeLeafId)?.clear()} />
           <IconButton

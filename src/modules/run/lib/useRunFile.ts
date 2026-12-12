@@ -302,6 +302,7 @@ export function useRunFile(opts: {
         file: filePath,
         label: spec.label,
         args: shownArgs,
+        repeat: { args: options.args, inputFile: options.inputFile, selection: options.selection },
         command: lines[lines.length - 1],
         startedAt: Date.now(),
         pending: lines.length,
