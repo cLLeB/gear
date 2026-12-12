@@ -32,6 +32,9 @@ type RunDockState = {
   open: boolean;
   height: number;
   maximized: boolean;
+  /** Run the panel's file again whenever a file is saved. */
+  rerunOnSave: boolean;
+  toggleRerunOnSave: () => void;
   /** Keyed by space id: each space has its own run terminal. */
   runs: Record<string, RunRecord>;
   show: () => void;
@@ -138,6 +141,8 @@ export const useRunDock = create<RunDockState>((set) => ({
   open: false,
   height: readHeight(),
   maximized: false,
+  rerunOnSave: false,
+  toggleRerunOnSave: () => set((s) => ({ rerunOnSave: !s.rerunOnSave })),
   runs: {},
   show: () => set({ open: true }),
   hide: () => set({ open: false, maximized: false }),

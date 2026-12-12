@@ -13,6 +13,7 @@ import {
   StopIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { listen } from "@tauri-apps/api/event";
 import type { SearchAddon } from "@xterm/addon-search";
 import { type ComponentProps, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -47,6 +48,9 @@ type Props = {
   /** Ends the run terminal's shell and closes it. */
   onKill: (tabId: number) => void;
 };
+
+/** Saves that never trigger a rerun: build output, dependencies, git internals, logs. */
+const IGNORED_SAVES = /[\\/](node_modules|target|dist|build|\.git)[\\/]|\.log$/;
 
 const isRunTab = (t: Tab): t is TerminalTab => t.kind === "terminal" && t.run === true;
 
@@ -171,6 +175,29 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
     window.addEventListener("pointerup", up);
   };
 
+  // Rerun on save: any file saved in Gear (outside build output) runs the panel's file again.
+  const rerunOnSave = useRunDock((s) => s.rerunOnSave);
+  const rerunRef = useRef(onRerun);
+  rerunRef.current = onRerun;
+  useEffect(() => {
+    if (!rerunOnSave) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = listen<{ path: string }>("fs:file-written", (e) => {
+      if (IGNORED_SAVES.test(e.payload.path)) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        const last = useRunDock.getState().runs[spaceId];
+        // F5 saves before it runs: that save must not start a second run.
+        if (!last || Date.now() - last.startedAt < 1000) return;
+        rerunRef.current(last.file);
+      }, 300);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      void stop.then((off) => off());
+    };
+  }, [rerunOnSave, spaceId]);
+
   const visible = open && !!current;
   const running = run?.status === "running";
 
@@ -216,6 +243,17 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
           ) : (
             <IconButton label="Run again (F5 in the editor)" icon={Refresh01Icon} disabled={!run} onClick={() => run && onRerun(run.file)} />
           )}
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-pressed={rerunOnSave}
+            title={rerunOnSave ? "Rerunning whenever a file is saved — click to stop" : "Run again whenever a file is saved"}
+            className={cn("h-6 rounded-md px-1.5 text-[11px]", rerunOnSave ? "bg-primary/15 text-primary" : "text-muted-foreground")}
+            disabled={!run}
+            onClick={() => useRunDock.getState().toggleRerunOnSave()}
+          >
+            On save
+          </Button>
           <IconButton label="Copy output" icon={Copy01Icon} disabled={!run} onClick={() => void copyOutput(run)} />
           <IconButton label="Clear output" icon={Delete02Icon} disabled={!current} onClick={() => current && leafTerminal(current.activeLeafId)?.clear()} />
           <IconButton
