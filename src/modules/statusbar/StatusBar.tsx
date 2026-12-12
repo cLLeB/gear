@@ -20,6 +20,7 @@ import { LspStatusPill } from "@/modules/lsp";
 import { CwdBreadcrumb } from "./CwdBreadcrumb";
 import { LanguagePicker } from "./LanguagePicker";
 import { RunConfigPicker } from "./RunConfigPicker";
+import { RunStatusItem } from "@/modules/run/RunStatusItem";
 import type { LayeredRunConfig } from "@/modules/run";
 import { WorkspaceEnvSelector } from "./WorkspaceEnvSelector";
 import type { WorkspaceEnv } from "@/modules/workspace";
@@ -133,6 +134,7 @@ export function StatusBar({
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         <ExtensionStatusItems />
+        <RunStatusItem />
         {runConfigs && onSelectRunConfig && (
           <RunConfigPicker
             configs={runConfigs}
