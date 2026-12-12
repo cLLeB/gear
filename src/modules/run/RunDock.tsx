@@ -27,7 +27,8 @@ import {
   TerminalStack,
   type TerminalPaneHandle,
 } from "@/modules/terminal";
-import { MIN_DOCK_HEIGHT, type RunRecord, useRunDock } from "./lib/runDock";
+import { explainExitCode } from "@/modules/tools/references";
+import { crashNote, formatExitCode, MIN_DOCK_HEIGHT, type RunRecord, useRunDock } from "./lib/runDock";
 
 type Props = {
   tabs: Tab[];
@@ -73,13 +74,17 @@ function StatusChip({ run }: { run: RunRecord | undefined }) {
   }
   const ok = run.exitCode === 0;
   const unknown = run.exitCode === null;
+  const note = crashNote(run.exitCode);
+  const meaning = !ok && !unknown ? explainExitCode(run.exitCode as number) : undefined;
   return (
     <span
-      className={cn("flex items-center gap-1 text-[11px]", unknown ? "text-muted-foreground" : ok ? "text-emerald-500" : "text-red-500")}
+      className={cn("flex min-w-0 items-center gap-1 text-[11px]", unknown ? "text-muted-foreground" : ok ? "text-emerald-500" : "text-red-500")}
+      title={meaning}
       aria-live="polite"
     >
       <HugeiconsIcon icon={ok || unknown ? CheckmarkCircle02Icon : AlertCircleIcon} size={12} />
-      {unknown ? "Finished" : ok ? "Exited 0" : `Exited ${run.exitCode}`}
+      {unknown ? "Finished" : ok ? "Exited 0" : `Exited ${formatExitCode(run.exitCode as number)}`}
+      {note && <span className="truncate">· {note}</span>}
       {run.durationMs !== null && ` · ${formatDuration(run.durationMs)}`}
     </span>
   );

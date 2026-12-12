@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { missingProgramHint, useRunDock } from "./runDock";
+import { crashNote, formatExitCode, missingProgramHint, useRunDock } from "./runDock";
 
 const start = (pending: number) =>
   useRunDock.getState().start("s1", { leafId: 5, file: "/w/a.py", label: "Python", command: "python /w/a.py", startedAt: Date.now(), pending });
@@ -56,5 +56,24 @@ describe("missingProgramHint", () => {
 
   it("stays quiet for an ordinary failure", () => {
     expect(missingProgramHint("python a.py", 1, "ZeroDivisionError")).toBeNull();
+  });
+});
+
+describe("crashNote", () => {
+  it("explains crashes and signals but not ordinary failures", () => {
+    expect(crashNote(1)).toBeNull();
+    expect(crashNote(0)).toBeNull();
+    expect(crashNote(null)).toBeNull();
+    expect(crashNote(42)).toBeNull();
+    expect(crashNote(139)).toMatch(/SIGSEGV/);
+    expect(crashNote(-1073741819)).toMatch(/ACCESS_VIOLATION/);
+    expect(crashNote(126)).toMatch(/not executable/);
+  });
+
+  it("shows Windows status codes in hex", () => {
+    expect(formatExitCode(-1073741819)).toBe("0xC0000005");
+    expect(formatExitCode(3221225725)).toBe("0xC00000FD");
+    expect(formatExitCode(1)).toBe("1");
+    expect(formatExitCode(139)).toBe("139");
   });
 });

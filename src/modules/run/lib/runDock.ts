@@ -5,6 +5,7 @@
  */
 
 import { create } from "zustand";
+import { explainExitCode } from "@/modules/tools/references";
 
 export type RunStatus = "running" | "done" | "stopped";
 
@@ -75,6 +76,23 @@ export function missingProgramHint(command: string, exitCode: number | null, out
   const program = quoted ? quoted[2] : (line.split(/\s+/)[0] ?? "");
   const name = program.replace(/\\/g, "/").split("/").pop()!.toLowerCase().replace(/\.exe$/, "");
   return INSTALL_HINTS[name] ?? `“${name}” isn't installed or isn't on PATH. Install it, then restart Gear so new terminals see it.`;
+}
+
+/**
+ * What a failing exit status means, when it says more than "the program
+ * reported an error": crashes, signals, not-executable. Ordinary failure
+ * codes (1, 2, anything program-specific) return null.
+ */
+export function crashNote(exitCode: number | null): string | null {
+  if (exitCode === null || exitCode === 0 || exitCode === 1 || exitCode === 2) return null;
+  const text = explainExitCode(exitCode);
+  return /program-specific/.test(text) ? null : text;
+}
+
+/** Windows crash codes read better in hex (0xC0000005) than as -1073741819. */
+export function formatExitCode(code: number): string {
+  const u = code >>> 0;
+  return u >= 0xc0000000 || (code < 0 && u >= 0x40000000) ? `0x${u.toString(16).toUpperCase()}` : String(code);
 }
 
 const INSTALL_HINTS: Record<string, string> = {
