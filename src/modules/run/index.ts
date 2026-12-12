@@ -44,5 +44,7 @@ export {
   type TrustPrompt,
   useRunFile,
 } from "./lib/useRunFile";
+export { RunDock } from "./RunDock";
+export { useRunDock } from "./lib/runDock";
 export { RunTrustDialog } from "./RunTrustDialog";
 export { useRunConfigs } from "./lib/useRunConfigs";

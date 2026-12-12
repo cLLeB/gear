@@ -1,0 +1,224 @@
+import {
+  AlertCircleIcon,
+  ArrowDown01Icon,
+  Cancel01Icon,
+  CheckmarkCircle02Icon,
+  Delete02Icon,
+  Loading03Icon,
+  ArrowExpand01Icon,
+  ArrowShrink02Icon,
+  PlayIcon,
+  Refresh01Icon,
+  StopIcon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import type { SearchAddon } from "@xterm/addon-search";
+import { type ComponentProps, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { basename } from "@/lib/toolkit/pathUtils";
+import { DEFAULT_SPACE_ID, type Tab, type TerminalTab } from "@/modules/tabs";
+import {
+  interruptLeaf,
+  isLeafCommandRunning,
+  leafHasForegroundProcess,
+  leafTerminal,
+  onTerminalCommandFinished,
+  TerminalStack,
+  type TerminalPaneHandle,
+} from "@/modules/terminal";
+import { MIN_DOCK_HEIGHT, type RunRecord, useRunDock } from "./lib/runDock";
+
+type Props = {
+  tabs: Tab[];
+  spaceId: string;
+  registerHandle: (leafId: number, handle: TerminalPaneHandle | null) => void;
+  onSearchReady: (leafId: number, addon: SearchAddon) => void;
+  onCwd: (leafId: number, cwd: string) => void;
+  onExit: (leafId: number, code: number) => void;
+  onFocusLeaf: (tabId: number, leafId: number) => void;
+  onRerun: (file: string) => void;
+  /** Ends the run terminal's shell and closes it. */
+  onKill: (tabId: number) => void;
+};
+
+const isRunTab = (t: Tab): t is TerminalTab => t.kind === "terminal" && t.run === true;
+
+function formatDuration(ms: number | null): string {
+  if (ms === null) return "";
+  if (ms < 1000) return `${ms} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} s`;
+  const m = Math.floor(ms / 60_000);
+  return `${m}m ${Math.round((ms % 60_000) / 1000)}s`;
+}
+
+function StatusChip({ run }: { run: RunRecord | undefined }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (run?.status !== "running") return;
+    const id = setInterval(() => tick((n) => n + 1), 500);
+    return () => clearInterval(id);
+  }, [run?.status]);
+  if (!run) return null;
+  if (run.status === "running") {
+    return (
+      <span className="flex items-center gap-1 text-[11px] text-muted-foreground" aria-live="polite">
+        <HugeiconsIcon icon={Loading03Icon} size={12} className="animate-spin" />
+        Running · {formatDuration(Date.now() - run.startedAt)}
+      </span>
+    );
+  }
+  if (run.status === "stopped") {
+    return <span className="text-[11px] text-amber-500" aria-live="polite">Stopped · {formatDuration(run.durationMs)}</span>;
+  }
+  const ok = run.exitCode === 0;
+  const unknown = run.exitCode === null;
+  return (
+    <span
+      className={cn("flex items-center gap-1 text-[11px]", unknown ? "text-muted-foreground" : ok ? "text-emerald-500" : "text-red-500")}
+      aria-live="polite"
+    >
+      <HugeiconsIcon icon={ok || unknown ? CheckmarkCircle02Icon : AlertCircleIcon} size={12} />
+      {unknown ? "Finished" : ok ? "Exited 0" : `Exited ${run.exitCode}`}
+      {run.durationMs !== null && ` · ${formatDuration(run.durationMs)}`}
+    </span>
+  );
+}
+
+function IconButton({ label, icon, ...rest }: { label: string; icon: ComponentProps<typeof HugeiconsIcon>["icon"] } & ComponentProps<typeof Button>) {
+  return (
+    <Button variant="ghost" size="icon" aria-label={label} title={label} className="size-6 rounded-md" {...rest}>
+      <HugeiconsIcon icon={icon} size={13} strokeWidth={2} />
+    </Button>
+  );
+}
+
+/**
+ * Output of "Run file", docked under the editor: one real terminal per space
+ * (so input(), colours and Ctrl+C all work), with the run's state and the
+ * controls that matter while iterating.
+ */
+export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, onExit, onFocusLeaf, onRerun, onKill }: Props) {
+  const open = useRunDock((s) => s.open);
+  const height = useRunDock((s) => s.height);
+  const maximized = useRunDock((s) => s.maximized);
+  const run = useRunDock((s) => s.runs[spaceId]);
+  const runTabs = useMemo(() => tabs.filter(isRunTab), [tabs]);
+  const current = runTabs.find((t) => (t.spaceId ?? DEFAULT_SPACE_ID) === spaceId && !t.cold);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // Run state follows the shell's own report of each command finishing.
+  useEffect(
+    () =>
+      onTerminalCommandFinished((cmd) => {
+        useRunDock.getState().commandFinished(cmd.leafId, cmd.exitCode, cmd.durationMs, cmd.output);
+      }),
+    [],
+  );
+
+  // Shells without integration never report: settle once the program is gone.
+  const leafId = run?.status === "running" ? run.leafId : null;
+  useEffect(() => {
+    if (leafId === null) return;
+    let quiet = 0;
+    const id = setInterval(async () => {
+      if (isLeafCommandRunning(leafId)) return void (quiet = 0);
+      quiet = (await leafHasForegroundProcess(leafId)) ? 0 : quiet + 1;
+      if (quiet >= 3) useRunDock.getState().settle(leafId);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [leafId]);
+
+  // The panel's tab disappearing (shell exited, space closed) clears its state.
+  useEffect(() => {
+    if (!current && run) useRunDock.getState().forget(spaceId);
+  }, [current, run, spaceId]);
+
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = rootRef.current?.getBoundingClientRect().height ?? height;
+    const max = (rootRef.current?.parentElement?.getBoundingClientRect().height ?? 800) - 80;
+    const move = (ev: PointerEvent) => useRunDock.getState().setHeight(Math.min(max, startH + (startY - ev.clientY)));
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  const visible = open && !!current;
+  const running = run?.status === "running";
+
+  return (
+    <div
+      ref={rootRef}
+      role="region"
+      aria-label="Run output"
+      className={cn("relative flex shrink-0 flex-col border-t border-border/60 bg-background", !visible && "hidden")}
+      style={maximized ? { height: "100%" } : { height, minHeight: MIN_DOCK_HEIGHT }}
+    >
+      {!maximized && (
+        // biome-ignore lint/a11y/noStaticElementInteractions: drag handle; the size is also reachable via Maximize
+        <div onPointerDown={startResize} className="absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize hover:bg-primary/30" />
+      )}
+      <div className="flex h-8 shrink-0 items-center gap-2 px-3">
+        <HugeiconsIcon icon={PlayIcon} size={12} className="text-emerald-500" />
+        <span className="truncate text-[12px] font-medium">
+          {run ? `${run.label} · ${basename(run.file)}` : "Run"}
+        </span>
+        <StatusChip run={run} />
+        {run?.missing && (
+          <span className="truncate text-[11px] text-amber-500" title={run.missing}>
+            {run.missing}
+          </span>
+        )}
+        <div className="ml-auto flex items-center gap-0.5">
+          {running ? (
+            <IconButton
+              label="Stop (Ctrl+C)"
+              icon={StopIcon}
+              onClick={() => {
+                if (!run) return;
+                useRunDock.getState().markStopping(run.leafId);
+                interruptLeaf(run.leafId);
+              }}
+            />
+          ) : (
+            <IconButton label="Run again (F5 in the editor)" icon={Refresh01Icon} disabled={!run} onClick={() => run && onRerun(run.file)} />
+          )}
+          <IconButton label="Clear output" icon={Delete02Icon} disabled={!current} onClick={() => current && leafTerminal(current.activeLeafId)?.clear()} />
+          <IconButton
+            label={maximized ? "Restore panel size" : "Maximize panel"}
+            icon={maximized ? ArrowShrink02Icon : ArrowExpand01Icon}
+            onClick={() => useRunDock.getState().toggleMaximized()}
+          />
+          <IconButton label="Hide (the program keeps running)" icon={ArrowDown01Icon} onClick={() => useRunDock.getState().hide()} />
+          <IconButton
+            label="Close the run terminal"
+            icon={Cancel01Icon}
+            className="size-6 rounded-md text-muted-foreground hover:text-red-500"
+            disabled={!current}
+            onClick={() => {
+              if (!current) return;
+              useRunDock.getState().hide();
+              onKill(current.id);
+            }}
+          />
+        </div>
+      </div>
+      <div className="relative min-h-0 flex-1 px-3 pb-2">
+        <TerminalStack
+          tabs={runTabs}
+          activeId={visible && current ? current.id : -1}
+          registerHandle={registerHandle}
+          onSearchReady={onSearchReady}
+          onCwd={onCwd}
+          onExit={onExit}
+          onFocusLeaf={onFocusLeaf}
+        />
+      </div>
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 import type { SearchTarget } from "@/modules/header";
 import type { ShortcutId } from "@/modules/shortcuts";
 import { MAX_PANES_PER_TAB, type Tab } from "@/modules/tabs";
+import { useRunDock } from "@/modules/run/lib/runDock";
 import { leafIds } from "@/modules/terminal";
 import {
   ArrowLeft01Icon,
@@ -211,6 +212,18 @@ export function createCommandPaletteActions(
       shortcutId: "run.file",
       disabledReason: runDisabledReason,
       run: ctx.runActiveFile,
+    },
+    {
+      id: "run.togglePanel",
+      label: "Show or hide the Run panel",
+      group: "Code",
+      keywords: ["run", "output", "panel", "console", "program"],
+      icon: PlayIcon,
+      run: () => {
+        const dock = useRunDock.getState();
+        if (dock.open) dock.hide();
+        else dock.show();
+      },
     },
     {
       id: "tab.new",
