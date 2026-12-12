@@ -477,10 +477,9 @@ pub fn scan_tree(root: &Path) -> Result<Vec<Finding>, String> {
 /// Every added line in git history (all refs), newest first; one finding per secret.
 pub fn scan_history(root: &Path, max_commits: u32) -> Result<Vec<Finding>, String> {
     let ignore = load_ignore(root);
-    let mut child = Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args([
+    let mut args: Vec<std::ffi::OsString> = vec!["-C".into(), root.as_os_str().into()];
+    args.extend(
+        [
             "log",
             "-p",
             "--all",
@@ -488,8 +487,15 @@ pub fn scan_history(root: &Path, max_commits: u32) -> Result<Vec<Finding>, Strin
             "--no-ext-diff",
             "--unified=0",
             "--format=%x00%H%x1f%an%x1f%aI",
-        ])
-        .arg(format!("--max-count={max_commits}"))
+        ]
+        .map(Into::into),
+    );
+    args.push(format!("--max-count={max_commits}").into());
+    crate::modules::git::harden::harden_args(&mut args);
+    let mut git = Command::new("git");
+    crate::modules::git::harden::strip_redirecting_env(&mut git);
+    let mut child = git
+        .args(&args)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
