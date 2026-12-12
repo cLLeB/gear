@@ -136,6 +136,12 @@ export function AiMiniWindow({ docked }: { docked?: AiDock } = {}) {
 
   const { ref, onHeaderPointerDown, startResize } = useMiniWindowGeometry();
   const noDrag = () => {};
+  const closePanel = useChatStore((s) => s.closePanel);
+  // Docked, closing hides the whole AI panel, composer included.
+  const closeDocked = () => {
+    closeMini();
+    closePanel();
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -157,9 +163,9 @@ export function AiMiniWindow({ docked }: { docked?: AiDock } = {}) {
         className="no-scrollbar-deep relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border/40 bg-card text-[12px] shadow-sm"
       >
         {sessionId ? (
-          <Body sessionId={sessionId} hasComposer={hasComposer} onClose={closeMini} onExpand={expandToPanel} onHeaderPointerDown={noDrag} docked={docked} />
+          <Body sessionId={sessionId} hasComposer={hasComposer} onClose={closeDocked} onExpand={expandToPanel} onHeaderPointerDown={noDrag} docked={docked} />
         ) : (
-          <EmptyShell onClose={closeMini} onExpand={expandToPanel} onHeaderPointerDown={noDrag} />
+          <EmptyShell onClose={closeDocked} onExpand={expandToPanel} onHeaderPointerDown={noDrag} />
         )}
         <div className="shrink-0 border-t border-border/40 p-2 pt-1.5">
           <AiInputBar inPanel />

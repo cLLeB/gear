@@ -79,6 +79,14 @@ export function StatusBar({
 }: Props) {
   const panelOpen = useChatStore((s) => s.panelOpen);
   const openPanel = useChatStore((s) => s.openPanel);
+  const miniOpen = useChatStore((s) => s.mini.open);
+  const focusInput = useChatStore((s) => s.focusInput);
+  // Open the docked AI panel with its composer focused.
+  const openAi = () => {
+    onOpenMini();
+    openPanel();
+    focusInput(null);
+  };
   const updaterStatus = useUpdaterStore((s) => s.status);
   const hasUpdate =
     updaterStatus.kind === "available" ||
@@ -178,10 +186,11 @@ export function StatusBar({
           </Tooltip>
         )}
         <AgentStatusPill onClick={onOpenMini} />
-        {panelOpen && hasComposer ? (
+        {/* The docked panel carries its own composer controls. */}
+        {miniOpen ? null : panelOpen && hasComposer ? (
           <AiStatusBarControls />
         ) : (
-          <AiOpenButton onOpen={hasComposer ? openPanel : onConnectProvider} />
+          <AiOpenButton onOpen={hasComposer ? openAi : onConnectProvider} />
         )}
       </div>
     </footer>

@@ -1172,6 +1172,7 @@ export default function App() {
 		}
 		if (miniOpen) {
 			closeMini();
+			useChatStore.getState().closePanel();
 		} else {
 			openMini();
 			openPanel();
