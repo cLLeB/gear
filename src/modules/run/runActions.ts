@@ -1,7 +1,9 @@
 // Palette actions for running the focused file in ways F5 alone can't.
 
+import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import { app } from "@/app/appBridge";
+import { IS_WINDOWS } from "@/lib/platform";
 import { basename } from "@/lib/toolkit/pathUtils";
 import { getVisibleEditor } from "@/modules/editor/lib/activeEditor";
 import { native } from "@/modules/ai/lib/native";
@@ -9,6 +11,7 @@ import { inputBox, quickPickWithCustom } from "@/modules/quick-pick";
 import type { TerminalActionDescriptor } from "@/modules/terminal";
 import { activeFilePath } from "./lib/activeFile";
 import { inputCandidates } from "./lib/inputFile";
+import { isStoreStub } from "./lib/interpreter";
 import { getRunArgs, setRunArgs } from "./lib/runArgs";
 import { SAMPLE_DIRS } from "./lib/samples";
 import { testAgainstSamples } from "./sampleTests";
@@ -82,7 +85,40 @@ async function runWithInputFile(): Promise<void> {
   await app().runActiveFile({ inputFile: abs });
 }
 
+/** Create .venv with a real Python (never the Store alias) and install requirements.txt into it. */
+export async function setUpVenv(): Promise<void> {
+  const file = activeFilePath();
+  const root = app().workspaceRoot() ?? (file ? file.replace(/[\\/][^\\/]*$/, "") : null);
+  if (!root) return void toast.error("Open a folder first");
+  const names = (await native.readDirAll(root).catch(() => [])).map((e) => e.name);
+  const which = (c: string) => invoke<string | null>("lsp_detect", { command: c }).catch(() => null);
+  const python = await (async () => {
+    const p = await which("python");
+    if (p && !(IS_WINDOWS && isStoreStub(p))) return "python";
+    if (await which(IS_WINDOWS ? "py" : "python3")) return IS_WINDOWS ? "py" : "python3";
+    return null;
+  })();
+  if (!python) return void toast.error("No Python found", { description: "Install Python from python.org (tick “Add python.exe to PATH”), then restart Gear." });
+  const venvPython = IS_WINDOWS ? ".\\.venv\\Scripts\\python.exe" : ".venv/bin/python";
+  const steps: string[] = [];
+  if (names.includes(".venv")) {
+    if (!names.includes("requirements.txt")) return void toast.info("This project already has a .venv");
+  } else {
+    steps.push(`${python} -m venv .venv`);
+  }
+  if (names.includes("requirements.txt")) steps.push(`${venvPython} -m pip install -r requirements.txt`);
+  const command = IS_WINDOWS ? steps.reduceRight((rest, step) => `${step}; if ($?) { ${rest} }`) : steps.join(" && ");
+  app().openTerminal({ cwd: root, command });
+  toast.success(names.includes(".venv") ? "Installing requirements.txt into .venv" : "Creating .venv", { description: "Run (F5) uses it automatically from now on." });
+}
+
 export const RUN_FILE_ACTIONS: TerminalActionDescriptor[] = [
+  {
+    id: "run.setUpVenv",
+    label: "Run: Set up a Python virtualenv for this project (.venv + requirements)",
+    keywords: ["venv", "virtualenv", "pip", "requirements.txt", "python", "environment", "install"],
+    run: () => void setUpVenv(),
+  },
   {
     id: "run.withInput",
     label: "Run: Run this file with an input file…",
