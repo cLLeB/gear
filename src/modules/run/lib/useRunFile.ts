@@ -26,6 +26,7 @@ import { quoteShellPath } from "@/modules/terminal/lib/quoteShellPath";
 import { type InterpreterProbe, pythonInterpreter, relativePath } from "./interpreter";
 import { clearScreenLine, planRunSubmission, shellDialect } from "./plan";
 import { canRun, resolveRunSpec } from "./resolve";
+import { ancestors, rustRun } from "./rust";
 import { getRunArgs, withArgs } from "./runArgs";
 import { useRunDock } from "./runDock";
 import { planRunLayers, withTrustedProject } from "./trust";
@@ -77,6 +78,17 @@ const sameDir = (a: string, b: string) => {
  */
 async function preparePreset(spec: RunSpec, filePath: string, workspaceRoot: string | null): Promise<RunSpec> {
   if (spec.source !== "preset") return spec;
+  if (spec.configId === "rust") {
+    let crate: string | null = null;
+    for (const dir of ancestors(dirname(filePath), workspaceRoot)) {
+      const entries = await probe.list(dir);
+      if (entries?.some((e) => !e.isDir && e.name === "Cargo.toml")) {
+        crate = dir;
+        break;
+      }
+    }
+    return { ...spec, ...rustRun(filePath, crate, quoteShellPath, IS_WINDOWS) };
+  }
   let command = spec.command;
   if (spec.configId === "python") {
     const python = await pythonInterpreter(spec.cwd, workspaceRoot, probe, IS_WINDOWS);
