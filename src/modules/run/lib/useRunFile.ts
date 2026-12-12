@@ -23,7 +23,7 @@ import {
   whenSessionReady,
 } from "@/modules/terminal";
 import { quoteShellPath } from "@/modules/terminal/lib/quoteShellPath";
-import { type InterpreterProbe, pythonInterpreter, relativePath } from "./interpreter";
+import { type InterpreterProbe, projectManagerPython, pythonInterpreter, relativePath } from "./interpreter";
 import { clearScreenLine, planRunSubmission, shellDialect } from "./plan";
 import { canRun, resolveRunSpec } from "./resolve";
 import { ancestors, rustRun } from "./rust";
@@ -90,7 +90,10 @@ async function preparePreset(spec: RunSpec, filePath: string, workspaceRoot: str
     return { ...spec, ...rustRun(filePath, crate, quoteShellPath, IS_WINDOWS) };
   }
   let command = spec.command;
-  if (spec.configId === "python") {
+  const manager = spec.configId === "python" ? await projectManagerPython(spec.cwd, workspaceRoot, probe) : null;
+  if (manager) {
+    command = command.replace(/^python(?=\s)/, manager.prefix);
+  } else if (spec.configId === "python") {
     const python = await pythonInterpreter(spec.cwd, workspaceRoot, probe, IS_WINDOWS);
     if (python !== "python") {
       const shown = python.includes("/") ? (relativePath(spec.cwd, python, IS_WINDOWS) ?? python) : python;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findVenvPython, type InterpreterProbe, isStoreStub, pythonInterpreter, relativePath, searchDirs } from "./interpreter";
+import { findVenvPython, type InterpreterProbe, isStoreStub, projectManagerPython, pythonInterpreter, relativePath, searchDirs } from "./interpreter";
 
 type Tree = Record<string, { name: string; isDir: boolean }[]>;
 
@@ -103,5 +103,26 @@ describe("relativePath", () => {
   it("stays absolute across drives or from the root", () => {
     expect(relativePath("D:/w", "C:/w/.venv/Scripts/python.exe", true)).toBeNull();
     expect(relativePath("/home/me", "/opt/venv/bin/python", false)).toBeNull();
+  });
+});
+
+describe("projectManagerPython", () => {
+  const tree: Tree = {
+    "/w/app/src": [file("main.py")],
+    "/w/app": [file("pyproject.toml"), file("uv.lock"), dir("src")],
+    "/w": [file("poetry.lock")],
+  };
+
+  it("runs through uv when the project locks with uv and uv is installed", async () => {
+    expect(await projectManagerPython("/w/app/src", "/w", probeFor(tree, { uv: "/bin/uv" }))).toEqual({ prefix: "uv run python", root: "/w/app" });
+  });
+
+  it("falls back when the tool is missing, without climbing past the project", async () => {
+    expect(await projectManagerPython("/w/app/src", "/w", probeFor(tree, { poetry: "/bin/poetry" }))).toBeNull();
+  });
+
+  it("finds poetry, pdm and pipenv projects", async () => {
+    const t: Tree = { "/p": [file("Pipfile.lock")] };
+    expect((await projectManagerPython("/p", "/p", probeFor(t, { pipenv: "x" })))?.prefix).toBe("pipenv run python");
   });
 });

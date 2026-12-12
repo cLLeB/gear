@@ -82,6 +82,38 @@ export function relativePath(from: string, target: string, windows: boolean): st
   return parts[0] === ".." ? rel : windows ? `.\\${rel}` : `./${rel}`;
 }
 
+/** Project managers that run code inside their own environment, by lock file. */
+const MANAGERS: { lock: string; tool: string; prefix: string }[] = [
+  { lock: "uv.lock", tool: "uv", prefix: "uv run python" },
+  { lock: "poetry.lock", tool: "poetry", prefix: "poetry run python" },
+  { lock: "pdm.lock", tool: "pdm", prefix: "pdm run python" },
+  { lock: "Pipfile.lock", tool: "pipenv", prefix: "pipenv run python" },
+];
+
+/**
+ * `uv run python` (or poetry/pdm/pipenv) when the nearest project folder
+ * between the file and the workspace root has that tool's lock file and the
+ * tool is installed: it runs with the locked dependencies, syncing first.
+ * Returns the program words that replace `python`, or null.
+ */
+export async function projectManagerPython(
+  fileDir: string,
+  workspaceRoot: string | null,
+  probe: InterpreterProbe,
+): Promise<{ prefix: string; root: string } | null> {
+  for (const dir of searchDirs(fileDir, workspaceRoot)) {
+    const entries = await probe.list(dir);
+    if (!entries) continue;
+    const names = new Set(entries.filter((e) => !e.isDir).map((e) => e.name));
+    for (const m of MANAGERS) {
+      if (names.has(m.lock) && (await probe.which(m.tool))) return { prefix: m.prefix, root: dir };
+    }
+    // The nearest pyproject.toml marks the project; don't climb past it.
+    if (names.has("pyproject.toml")) return null;
+  }
+  return null;
+}
+
 /** The program to put where a preset says `python`. */
 export async function pythonInterpreter(
   fileDir: string,
