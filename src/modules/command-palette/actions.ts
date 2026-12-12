@@ -47,6 +47,7 @@ import { GIT_EXTRA_ACTIONS_3 } from "@/modules/git-actions/extraActions3";
 import { GIT_EXTRA_ACTIONS_4 } from "@/modules/git-actions/extraActions4";
 import { GIT_EXTRA_ACTIONS_5 } from "@/modules/git-actions/extraActions5";
 import { GIT_EXTRA_ACTIONS_6 } from "@/modules/git-actions/extraActions6";
+import { GIT_EXTRA_ACTIONS_7 } from "@/modules/git-actions/extraActions7";
 import { GITHUB_ACTIONS } from "@/modules/git-actions/githubActions";
 import { MERGE_ACTIONS } from "@/modules/merge/mergeActions";
 import { DEBUG_ACTIONS } from "@/modules/debug/debugActions";
@@ -475,7 +476,7 @@ export function createCommandPaletteActions(
       run: () => void action.run(),
       deferRun: true,
     })),
-    ...[...GIT_ACTIONS, ...GIT_EXTRA_ACTIONS, ...GIT_EXTRA_ACTIONS_2, ...GIT_EXTRA_ACTIONS_3, ...GIT_EXTRA_ACTIONS_4, ...GIT_EXTRA_ACTIONS_5, ...GIT_EXTRA_ACTIONS_6, ...GITHUB_ACTIONS, ...MERGE_ACTIONS].map((action): CommandPaletteAction => ({
+    ...[...GIT_ACTIONS, ...GIT_EXTRA_ACTIONS, ...GIT_EXTRA_ACTIONS_2, ...GIT_EXTRA_ACTIONS_3, ...GIT_EXTRA_ACTIONS_4, ...GIT_EXTRA_ACTIONS_5, ...GIT_EXTRA_ACTIONS_6, ...GIT_EXTRA_ACTIONS_7, ...GITHUB_ACTIONS, ...MERGE_ACTIONS].map((action): CommandPaletteAction => ({
       id: action.id,
       label: action.label,
       group: "Git",
