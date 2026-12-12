@@ -84,13 +84,14 @@ export const RUN_PRESETS: RunConfig[] = [
     id: "c",
     name: "C",
     extensions: ["c"],
-    command: "gcc {file} -o {exe} && {exe}",
+    // -Wall -Wextra: the warnings that catch most beginner bugs; -g: debuggable.
+    command: "gcc -Wall -Wextra -g {file} -o {exe} && {exe}",
   },
   {
     id: "cpp",
     name: "C++",
     extensions: ["cpp", "cc", "cxx", "c++"],
-    command: "g++ {file} -o {exe} && {exe}",
+    command: "g++ -std=c++20 -Wall -Wextra -g {file} -o {exe} && {exe}",
   },
   {
     // File-based apps, .NET 10+.
@@ -140,5 +141,83 @@ export const RUN_PRESETS: RunConfig[] = [
     name: "Elixir",
     extensions: ["exs"],
     command: "elixir {file}",
+  },
+  {
+    id: "zig",
+    name: "Zig",
+    extensions: ["zig"],
+    command: "zig run {file}",
+  },
+  {
+    id: "haskell",
+    name: "Haskell",
+    extensions: ["hs"],
+    command: "runghc {file}",
+  },
+  {
+    id: "ocaml",
+    name: "OCaml",
+    extensions: ["ml"],
+    command: "ocaml {file}",
+  },
+  {
+    id: "scala",
+    name: "Scala",
+    extensions: ["sc", "scala"],
+    command: "scala run {file}",
+  },
+  {
+    id: "nim",
+    name: "Nim",
+    extensions: ["nim"],
+    command: "nim r --hints:off {file}",
+  },
+  {
+    id: "crystal",
+    name: "Crystal",
+    extensions: ["cr"],
+    command: "crystal run {file}",
+  },
+  {
+    id: "fortran",
+    name: "Fortran",
+    extensions: ["f90", "f95", "f03", "f08"],
+    command: "gfortran -Wall -g {file} -o {exe} && {exe}",
+  },
+  {
+    id: "pascal",
+    name: "Pascal",
+    extensions: ["pas", "pp"],
+    command: "fpc -v0 {file} && {exe}",
+  },
+  {
+    id: "groovy",
+    name: "Groovy",
+    extensions: ["groovy"],
+    command: "groovy {file}",
+  },
+  {
+    id: "clojure",
+    name: "Clojure",
+    extensions: ["clj"],
+    command: "clojure -M {file}",
+  },
+  {
+    id: "erlang",
+    name: "Erlang script",
+    extensions: ["escript"],
+    command: "escript {file}",
+  },
+  {
+    id: "fsharp",
+    name: "F# script",
+    extensions: ["fsx"],
+    command: "dotnet fsi {file}",
+  },
+  {
+    id: "dlang",
+    name: "D",
+    extensions: ["d"],
+    command: "rdmd {file}",
   },
 ];
