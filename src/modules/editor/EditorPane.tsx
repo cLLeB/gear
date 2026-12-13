@@ -62,7 +62,7 @@ import { initVimGlobals, vimHandlersExtension } from "./lib/vim";
 
 initVimGlobals();
 import { resolveLanguage } from "./lib/languageResolver";
-import { clearActiveEditor, setActiveEditor } from "./lib/activeEditor";
+import { clearActiveEditor, registerEditorView, setActiveEditor, unregisterEditorView } from "./lib/activeEditor";
 import { codeActionsKeymap } from "./lib/codeActions";
 import { renameSymbolLocal, textToolsKeymap, toggleMarkdownWrap } from "./lib/textTools/commands";
 import { colorSwatches } from "./lib/colorSwatches";
@@ -610,7 +610,10 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
     useEffect(() => {
       return () => {
         const view = cmRef.current?.view;
-        if (view) clearActiveEditor(view);
+        if (view) {
+          clearActiveEditor(view);
+          unregisterEditorView(view);
+        }
       };
     }, []);
 
@@ -778,11 +781,12 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
           onChange={onChange}
           // The language effect usually runs while the file is still loading,
           // before this view exists, so attach the in-process linter here too.
-          onCreateEditor={(view) =>
+          onCreateEditor={(view) => {
+            if (pathRef.current) registerEditorView(pathRef.current, view);
             view.dispatch({
               effects: diagnosticsCompartment.reconfigure(gearLinter(analyzableLangRef.current)),
-            })
-          }
+            });
+          }}
           theme={themeExt}
           extensions={extensions}
           height="100%"

@@ -3,7 +3,7 @@
 // kept or reverted), then accepted or rejected as a whole.
 
 import { getChunks, rejectChunk, unifiedMergeView } from "@codemirror/merge";
-import type { EditorView } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
 import { create } from "zustand";
 import { aiDiffCompartment } from "@/modules/editor/lib/extensions";
 import { generateOneShot, oneShotUnavailableReason } from "@/modules/ai/lib/oneShot";
@@ -21,6 +21,8 @@ interface InlineState {
   path?: string;
   /** End of the new code while reviewing, to float the bar under it. */
   reviewEnd: number | null;
+  /** Called once a review is kept or reverted (the agent-changes review saves the file). */
+  onDone?: (view: EditorView) => void;
 }
 
 export const useInlineEdit = create<InlineState>(() => ({ view: null, target: null, phase: "prompt", instruction: "", error: null, lang: "", reviewEnd: null }));
@@ -47,12 +49,32 @@ function setMerge(view: EditorView, original: string | null) {
   view.dispatch({ effects: aiDiffCompartment.reconfigure(ext) });
 }
 
+/**
+ * Show changes made outside the editor (by the agent) as an inline diff against
+ * `original`, with the same keep/undo controls as an inline edit.
+ */
+export function reviewChangesInEditor(view: EditorView, original: string, label: string, onDone?: (view: EditorView) => void): boolean {
+  const cur = useInlineEdit.getState();
+  if (cur.phase === "review" && cur.view) acceptInlineEdit();
+  setMerge(view, original);
+  const chunks = getChunks(view.state)?.chunks ?? [];
+  if (!chunks.length) {
+    setMerge(view, null);
+    return false;
+  }
+  const first = chunks[0];
+  const last = chunks[chunks.length - 1];
+  view.dispatch({ effects: EditorView.scrollIntoView(first.fromB, { y: "center" }) });
+  useInlineEdit.setState({ view, target: { from: first.fromB, to: first.toB, insert: false }, phase: "review", instruction: label, error: null, lang: "", reviewEnd: last.toB, onDone });
+  return true;
+}
+
 export function openInlineEdit(view: EditorView, lang: string, path?: string): void {
   const cur = useInlineEdit.getState();
   if (cur.phase === "review" && cur.view) acceptInlineEdit();
   const sel = view.state.selection.main;
   const target = targetFor(view.state.doc.toString(), sel.from, sel.to);
-  useInlineEdit.setState({ view, target, phase: "prompt", error: null, lang, path, instruction: cur.view === view ? cur.instruction : "" });
+  useInlineEdit.setState({ view, target, phase: "prompt", error: null, lang, path, instruction: cur.view === view ? cur.instruction : "", onDone: undefined });
 }
 
 export async function submitInlineEdit(instruction: string): Promise<void> {
@@ -85,20 +107,22 @@ export async function submitInlineEdit(instruction: string): Promise<void> {
 
 /** Keep the edit (whatever chunks weren't reverted). */
 export function acceptInlineEdit(): void {
-  const { view } = useInlineEdit.getState();
+  const { view, onDone } = useInlineEdit.getState();
   if (view) setMerge(view, null);
+  if (view) onDone?.(view);
   close(view);
 }
 
 /** Put every changed chunk back. */
 export function rejectInlineEdit(): void {
-  const { view } = useInlineEdit.getState();
+  const { view, onDone } = useInlineEdit.getState();
   if (view) {
     for (let i = 0; i < 200; i++) {
       const chunks = getChunks(view.state)?.chunks;
       if (!chunks?.length || !rejectChunk(view, chunks[0].fromB)) break;
     }
     setMerge(view, null);
+    onDone?.(view);
   }
   close(view);
 }
@@ -112,6 +136,6 @@ export function cancelInlineEdit(): void {
 }
 
 function close(view: EditorView | null) {
-  useInlineEdit.setState({ view: null, target: null, phase: "prompt", error: null, reviewEnd: null });
+  useInlineEdit.setState({ view: null, target: null, phase: "prompt", error: null, reviewEnd: null, onDone: undefined });
   view?.focus();
 }

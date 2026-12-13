@@ -79,6 +79,8 @@ interface AcpState {
   undoAllChanges: () => Promise<void>;
   /** Accept everything: stop tracking the current changes. */
   keepChanges: () => void;
+  /** The file now holds `content` after a review (some changes may have been undone). */
+  settleChange: (path: string, content: string) => void;
 }
 
 // The live connection is kept outside React state: it is not serialisable.
@@ -321,6 +323,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     undoAllChanges: async () => {
       for (const c of get().changes) await get().undoChange(c.path);
     },
+    settleChange: (path, content) => set((s) => ({ changes: s.changes.filter((c) => c.path !== path || c.original !== content).map((c) => (c.path === path ? { ...c, current: content } : c)) })),
     keepChanges: () => {
       baselines.clear();
       set({ changes: [] });

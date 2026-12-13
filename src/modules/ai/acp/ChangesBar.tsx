@@ -2,9 +2,15 @@ import { ArrowDown01Icon, ArrowUp01Icon, GitCompareIcon, Undo02Icon } from "@hug
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useState } from "react";
 import { toast } from "sonner";
+import type { EditorView } from "@codemirror/view";
+import { app } from "@/app/appBridge";
+import { reviewChangesInEditor } from "@/modules/ai/inline/inlineEdit";
+import { native } from "@/modules/ai/lib/native";
 import { openCompare } from "@/modules/compare/CompareDialog";
+import { editorViewForPath } from "@/modules/editor/lib/activeEditor";
 import { confirmPick } from "@/modules/quick-pick/store";
 import { changeStats, effective, type FileChange, totals } from "./changes";
+import { engineLabel } from "./EngineSwitcher";
 import { useAcpStore } from "./store";
 
 const base = (p: string) => p.replace(/\\/g, "/").split("/").pop() ?? p;
@@ -29,6 +35,39 @@ function showDiff(c: FileChange) {
   });
 }
 
+/**
+ * Open the file with the agent's changes shown inline against how it was,
+ * to keep or undo them chunk by chunk. Falls back to the side-by-side diff
+ * when the editor holds something else (unsaved edits).
+ */
+async function reviewInEditor(c: FileChange, agent: string) {
+  if (c.original === null) return showDiff(c);
+  const original = c.original;
+  app().openFile(c.path);
+  let view: EditorView | null = null;
+  for (let i = 0; i < 40 && !view; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    const v = editorViewForPath(c.path);
+    if (v && v.state.doc.toString() === c.current) view = v;
+  }
+  if (!view) {
+    toast.info("The editor has other changes to this file: showing a side-by-side diff");
+    return showDiff(c);
+  }
+  const shown = reviewChangesInEditor(view, original, `Changes by ${agent}`, (v) => {
+    const now = v.state.doc.toString();
+    useAcpStore.getState().settleChange(c.path, now);
+    if (now === c.current) return;
+    // Undone chunks changed the buffer. Saving it would trip the editor's
+    // "changed on disk" check (the agent wrote the file), so put the buffer
+    // back to what's on disk and write the result like an undo does; the
+    // editor then reloads the clean buffer.
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: c.current } });
+    void native.writeFile(c.path, now, "user").catch((e) => toast.error(`Couldn't save ${base(c.path)}: ${e instanceof Error ? e.message : String(e)}`));
+  });
+  if (!shown) showDiff(c);
+}
+
 /** Above the composer: what the agent changed in this chat, to review, undo or keep. */
 export function ChangesBar() {
   const all = useAcpStore((s) => s.changes);
@@ -37,6 +76,7 @@ export function ChangesBar() {
   const undoAll = useAcpStore((s) => s.undoAllChanges);
   const keep = useAcpStore((s) => s.keepChanges);
   const [open, setOpen] = useState(false);
+  const agentName = engineLabel(useAcpStore((s) => s.engine));
   const changes = effective(all);
   if (changes.length === 0) return null;
   const t = totals(changes);
@@ -81,13 +121,13 @@ export function ChangesBar() {
             const s = changeStats(c);
             return (
               <div key={c.path} className="group flex items-center gap-2 px-2.5 py-1 text-[11.5px] hover:bg-muted/40" data-acp-change={c.path}>
-                <button type="button" onClick={() => showDiff(c)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left" title={c.path}>
+                <button type="button" onClick={() => void reviewInEditor(c, agentName)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left" title={c.original === null ? c.path : `Review in the editor: ${c.path}`}>
                   <span className="truncate">{base(c.path)}</span>
                   {c.original === null && <span className="shrink-0 rounded bg-emerald-500/15 px-1 text-[9.5px] text-emerald-600 dark:text-emerald-400">new</span>}
                   <span className="truncate font-mono text-[10px] text-muted-foreground">{dir(c.path)}</span>
                 </button>
                 <Stat added={s.added} removed={s.removed} />
-                <button type="button" title="Show the diff" onClick={() => showDiff(c)} className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground">
+                <button type="button" title="Side-by-side diff" onClick={() => showDiff(c)} className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground">
                   <HugeiconsIcon icon={GitCompareIcon} size={12} />
                 </button>
                 <button

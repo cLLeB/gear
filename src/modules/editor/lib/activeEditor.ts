@@ -78,3 +78,21 @@ export function getVisibleEditor(): ActiveEditor | null {
   const ed = getActiveEditor();
   return ed && !ed.view.dom.closest(".invisible") ? ed : null;
 }
+
+// Every mounted code editor by file, so a feature can reach the editor for a
+// path it just opened (e.g. to show the agent's changes there).
+const byPath = new Map<string, EditorView>();
+const pathKey = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+
+export function registerEditorView(path: string, view: EditorView): void {
+  byPath.set(pathKey(path), view);
+}
+
+export function unregisterEditorView(view: EditorView): void {
+  for (const [k, v] of byPath) if (v === view) byPath.delete(k);
+}
+
+export function editorViewForPath(path: string): EditorView | null {
+  const v = byPath.get(pathKey(path));
+  return v?.dom.isConnected ? v : null;
+}
