@@ -133,6 +133,8 @@ fn run_blocking(
     stdin_file: Option<PathBuf>,
 ) -> Result<CommandOutput, String> {
     let mut cmd = build_oneshot_command(&command, &workspace, cwd.as_deref())?;
+    // The command text may run git; the folder it runs in may be untrusted.
+    crate::modules::git::harden::disable_fsmonitor_env(&mut cmd);
     if let (WorkspaceEnv::Local, Some(dir)) = (&workspace, cwd) {
         cmd.current_dir(dir);
     }
