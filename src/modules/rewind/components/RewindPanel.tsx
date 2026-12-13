@@ -47,6 +47,13 @@ export function RewindPanel() {
   }, [open, load, clearSearch]);
 
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
+  // "File history" from the explorer or a tab opens straight onto that file.
+  const fileFocus = useRewindStore((s) => s.fileFocus);
+  useEffect(() => {
+    if (!fileFocus) return;
+    setSelectedFile(fileFocus);
+    useRewindStore.getState().clearFileFocus();
+  }, [fileFocus]);
   const [sandboxMsg, setSandboxMsg] = useState<string | null>(null);
   const [sandboxPath, setSandboxPath] = useState<string | null>(null);
   const [sandboxing, setSandboxing] = useState(false);

@@ -28,6 +28,10 @@ interface RewindState {
 
   setOpen: (open: boolean) => void;
   toggle: () => void;
+  /** A file whose history to show when the panel opens (from a context menu). */
+  fileFocus: string | null;
+  showFileHistory: (path: string) => void;
+  clearFileFocus: () => void;
   setScrub: (ts: number | null) => void;
   load: (workspaceRoot: string) => Promise<void>;
   search: (query: string) => Promise<void>;
@@ -49,6 +53,9 @@ export const useRewindStore = create<RewindState>((set, get) => ({
   searching: false,
 
   setOpen: (open) => set({ open }),
+  fileFocus: null,
+  showFileHistory: (path) => set({ open: true, fileFocus: path }),
+  clearFileFocus: () => set({ fileFocus: null }),
 
   toggle: () => set((s) => ({ open: !s.open })),
 

@@ -196,7 +196,8 @@ export const useAcpStore = create<AcpState>((set, get) => {
         const before = await turnBefore.get(path);
         const root = sessionCwd ?? cwdNow();
         if (root && before !== undefined && now !== null && before !== now)
-          void invoke("fs_record_external_edit", { path, before, after: now, source: "agent", workspaceRoot: root }).catch(() => {});
+          // Forward slashes, as the editor saves them: Rewind matches a file's history by path.
+          void invoke("fs_record_external_edit", { path: path.replace(/\\/g, "/"), before, after: now, source: "agent", workspaceRoot: root }).catch(() => {});
         const tracked = get().changes.some((c) => c.path === path);
         if (!tracked && original === now) return;
         set((s) => ({ changes: recordWrite(s.changes, path, original, now ?? "") }));

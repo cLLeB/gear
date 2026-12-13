@@ -1,3 +1,4 @@
+import { useRewindStore } from "@/modules/rewind";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -309,6 +310,11 @@ function EntryRowImpl(props: EntryRowProps) {
         >
           Copy Relative Path
         </ContextMenuItem>
+        {!isDir && (
+          <ContextMenuItem className={COMPACT_ITEM} onSelect={() => useRewindStore.getState().showFileHistory(path)}>
+            File History
+          </ContextMenuItem>
+        )}
         <ContextMenuSeparator />
         <ContextMenuItem
           className={COMPACT_ITEM}

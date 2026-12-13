@@ -1,3 +1,4 @@
+import { useRewindStore } from "@/modules/rewind";
 import {
   Cancel01Icon,
   Notification03Icon,
@@ -330,6 +331,11 @@ export function TabBar({
                     >
                       Close tab
                     </ContextMenuItem>
+                    {t.kind === "editor" && t.path && !t.path.includes("://") && (
+                      <ContextMenuItem onSelect={() => useRewindStore.getState().showFileHistory(t.path)}>
+                        File history
+                      </ContextMenuItem>
+                    )}
                     <ContextMenuItem
                       onSelect={() => onCloseOthers?.(t.id)}
                       disabled={tabs.length <= 1}
