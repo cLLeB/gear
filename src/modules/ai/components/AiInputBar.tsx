@@ -316,7 +316,8 @@ export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
 
         <Popover open={pickerOpen}>
           <PopoverAnchor asChild>
-            <div className="flex items-start gap-2">
+            {/* In the panel the text gets the full width; its controls sit underneath. */}
+            <div className={inPanel ? "flex flex-col gap-1.5" : "flex items-start gap-2"}>
               <textarea
                 ref={c.textareaRef}
                 value={c.value}
@@ -384,7 +385,7 @@ export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
                 }}
                 placeholder={
                   inPanel
-                    ? `Ask ${engine === "gear" ? "Gear" : engineLabel(engine)}… (@ files, ${engine === "gear" ? "#" : "/"} commands)`
+                    ? `Ask ${engine === "gear" ? "Gear" : engineLabel(engine)}…  (@ files, ${engine === "gear" ? "#" : "/"} commands)`
                     : engine === "gear"
                       ? "Ask Gear anything   -   # for snippets and commands, @ for files"
                       : `Ask ${engineLabel(engine)}   -   @ for files, / for its commands`
@@ -395,20 +396,24 @@ export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
                   "placeholder:text-muted-foreground/60",
                 )}
               />
-              {inPanel && <AttachMenu />}
-              {inPanel && <ModePicker />}
               {/* In the docked panel the header has the switcher already. */}
               {!inPanel && (engine === "gear" ? <AgentSwitcher /> : <EngineSwitcher />)}
-              {inPanel &&
-                (c.isBusy ? (
-                  <Button type="button" size="icon" variant="secondary" onClick={c.stop} className="size-7 shrink-0 rounded-lg" aria-label="Stop" title="Stop">
-                    <HugeiconsIcon icon={StopIcon} size={13} />
-                  </Button>
-                ) : (
-                  <Button type="button" size="icon" onClick={c.submit} disabled={!c.canSend} className="size-7 shrink-0 rounded-lg" aria-label="Send" title="Send (Enter)">
-                    <HugeiconsIcon icon={ArrowUp02Icon} size={14} strokeWidth={2} />
-                  </Button>
-                ))}
+              {inPanel && (
+                <div className="flex items-center gap-1">
+                  <AttachMenu />
+                  <ModePicker />
+                  <div className="flex-1" />
+                  {c.isBusy ? (
+                    <Button type="button" size="icon" variant="secondary" onClick={c.stop} className="size-7 shrink-0 rounded-lg" aria-label="Stop" title="Stop">
+                      <HugeiconsIcon icon={StopIcon} size={13} />
+                    </Button>
+                  ) : (
+                    <Button type="button" size="icon" onClick={c.submit} disabled={!c.canSend} className="size-7 shrink-0 rounded-lg" aria-label="Send" title="Send (Enter)">
+                      <HugeiconsIcon icon={ArrowUp02Icon} size={14} strokeWidth={2} />
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           </PopoverAnchor>
           {fileTrigger ? (
