@@ -212,6 +212,7 @@ import { debugCommand, startOrContinue, stopDebugging, useDebugStore } from "@/m
 import { goToLinePrompt, goToSymbolCmd } from "@/modules/editor/lib/textTools/commands";
 import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
 import { InlineEditOverlay } from "@/modules/ai/inline/InlineEditOverlay";
+import { AcpNotificationsBridge } from "@/modules/ai/acp/AcpNotificationsBridge";
 import { openInlineEdit } from "@/modules/ai/inline/inlineEdit";
 import { installTerminalFeatures } from "@/modules/terminal/features";
 import { useLastCommandStore } from "@/modules/terminal/features/lastCommandStore";
@@ -2951,6 +2952,7 @@ export default function App() {
 								closeAiDiffTab={closeAiDiffTab}
 							/>
 							<LocalAgentNotificationsBridge />
+							<AcpNotificationsBridge />
 						</>
 					) : null}
 
