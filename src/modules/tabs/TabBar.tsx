@@ -238,7 +238,7 @@ export function TabBar({
                         setDragOverId(null);
                       }}
                       className={cn(
-                        "group h-7 shrink-0 gap-1.5 rounded-md text-xs text-muted-foreground transition-colors data-[state=active]:bg-primary/[0.09] data-[state=active]:text-primary dark:data-[state=active]:bg-primary/[0.15] hover:text-foreground/80 justify-between",
+                        "group h-7 shrink-0 gap-1.5 rounded-md text-xs text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground/90 aria-selected:bg-foreground/[0.07] aria-selected:font-medium aria-selected:text-foreground aria-selected:shadow-[inset_0_-1.5px_0_var(--primary)] justify-between",
                         compact
                           ? "px-1.5!"
                           : tabs.length === 1
