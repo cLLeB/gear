@@ -1,8 +1,8 @@
 {
-  "version": "0.1.15",
-  "darwinAsset": "Gear_0.1.15_universal.app.tar.gz",
+  "version": "0.1.16",
+  "darwinAsset": "Gear_0.1.16_universal.app.tar.gz",
   "hashes": {
-    "x86_64-linux": "sha256-wxRAxJUHW4oU4Tag8ytZYr0Nu1jji+Z4eVM1TyjfFWc=",
-    "darwin": "sha256-k1m03Z9VuV4R5C3tX3KcZZgRKlvQnPIHkYhN+Q0t6d8="
+    "x86_64-linux": "sha256-20w4OEOpde/+raF8zYvcJhYvC1oV38vvbH0qqN9FBRo=",
+    "darwin": "sha256-mmSwkRNJreNnOia+AS5pNfiIbEdY8O0Sl382M9xX/UI="
   }
 }
