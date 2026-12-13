@@ -395,7 +395,6 @@ function ActionItem({
   positions?: number[];
   showGroup?: boolean;
 }) {
-  const rightLabel = action.disabledReason ?? shortcutLabel;
   return (
     <CommandItem
       value={value ?? actionValue(action)}
@@ -425,12 +424,20 @@ function ActionItem({
           {action.group}
         </span>
       ) : null}
-      {rightLabel ? (
-        <CommandShortcut
-          className={action.disabledReason ? "normal-case tracking-normal" : ""}
-        >
-          {rightLabel}
-        </CommandShortcut>
+      {action.disabledReason ? (
+        <CommandShortcut className="normal-case tracking-normal">{action.disabledReason}</CommandShortcut>
+      ) : shortcutLabel ? (
+        // Each key as a small keycap, the way people read shortcuts.
+        <span data-slot="command-shortcut" className="ml-auto flex shrink-0 items-center gap-0.5" aria-label={shortcutLabel}>
+          {shortcutLabel.split(" ").map((key, i) => (
+            <kbd
+              key={i}
+              className="min-w-[18px] rounded-[5px] border border-border/70 bg-muted/50 px-1 py-px text-center font-sans text-[10px] font-medium leading-4 text-muted-foreground group-data-selected/command-item:text-foreground"
+            >
+              {key}
+            </kbd>
+          ))}
+        </span>
       ) : null}
     </CommandItem>
   );
