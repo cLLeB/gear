@@ -110,6 +110,10 @@ let queueSeq = 0;
 // The live conversation's identity in the history.
 let conversationId: string | null = null;
 let conversationStarted = 0;
+// While an earlier session loads, the agent replays its history: the saved
+// transcript is already on screen, so those updates are dropped.
+let replaying = false;
+let resumed = false;
 
 const cwdNow = () => app().workspaceRoot() ?? null;
 
@@ -126,12 +130,13 @@ export const useAcpStore = create<AcpState>((set, get) => {
     if (viewing || !items.some((i) => i.kind === "user")) return;
     conversationId ??= `c-${Date.now().toString(36)}`;
     if (!conversationStarted) conversationStarted = Date.now();
-    const history = upsert(get().history, { id: conversationId, agent: engine, title: titleFor(items), cwd: sessionCwd ?? cwdNow(), startedAt: conversationStarted, updatedAt: Date.now(), items });
+    const history = upsert(get().history, { id: conversationId, agent: engine, title: titleFor(items), cwd: sessionCwd ?? cwdNow(), startedAt: conversationStarted, updatedAt: Date.now(), items, sessionId: sessionId ?? undefined });
     saveHistory(history);
     set({ history });
   };
   const persistSoon = () => setTimeout(persist, 300);
   const startFresh = () => {
+    resumed = false;
     baselines.clear();
     toolPaths.clear();
     conversationId = null;
@@ -178,7 +183,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
 
   const handlers = {
     onUpdate: (sid: string, update: Parameters<typeof applyUpdate>[1]) => {
-      if (sid !== sessionId) return;
+      if (replaying || sid !== sessionId) return;
       set((s) => ({ items: applyUpdate(s.items, update) }));
       if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") trackToolCall(update as Parameters<typeof trackToolCall>[0]);
       const u = update as { sessionUpdate: string; currentModeId?: string; availableCommands?: { name: string; description?: string; input?: { hint?: string } | null }[] };
@@ -223,9 +228,41 @@ export const useAcpStore = create<AcpState>((set, get) => {
   };
 
   /** Starts the agent and a session in the current workspace when needed. */
+  /** Continue a saved session; false when the agent can't (the caller starts a new one). */
+  const resumeSession = async (saved: SavedConversation): Promise<boolean> => {
+    const engine = get().engine;
+    if (engine === "gear" || !saved.sessionId || saved.agent !== engine) return false;
+    await stopClient();
+    set({ status: "starting", error: null });
+    const c = new AcpClient(agentDef(engine), handlers);
+    client = c;
+    try {
+      const info = await c.start(saved.cwd);
+      if (!info.agentCapabilities?.loadSession) {
+        await stopClient();
+        return false;
+      }
+      replaying = true;
+      sessionId = saved.sessionId;
+      sessionCwd = saved.cwd;
+      const s = await c.loadSession(saved.sessionId, saved.cwd ?? ".");
+      set({ modes: s?.modes?.availableModes.map((m) => ({ id: m.id, name: m.name })) ?? get().modes, modeId: s?.modes?.currentModeId ?? get().modeId, authMethods: [] });
+      return true;
+    } catch {
+      sessionId = null;
+      sessionCwd = null;
+      await stopClient();
+      return false;
+    } finally {
+      replaying = false;
+    }
+  };
+
   const ensureSession = async (): Promise<boolean> => {
     const engine = get().engine;
     if (engine === "gear") return false;
+    // A resumed session keeps the folder it was started in.
+    if (client?.alive && sessionId && resumed) return true;
     const cwd = cwdNow();
     if (client?.alive && sessionId && sessionCwd === cwd) return true;
     await stopClient();
@@ -291,10 +328,21 @@ export const useAcpStore = create<AcpState>((set, get) => {
         set((s) => ({ queued: [...s.queued, { id: ++queueSeq, text, images }] }));
         return;
       }
-      // Writing from a saved conversation starts a new one: the agent can't resume it.
-      if (get().viewing) {
-        startFresh();
-        set({ viewing: null, items: [] });
+      // Writing from a saved conversation continues it when the agent can
+      // reload its session; otherwise it starts a new one.
+      const viewing = get().viewing ? get().history.find((h) => h.id === get().viewing) : undefined;
+      if (viewing) {
+        set({ viewing: null });
+        if (await resumeSession(viewing)) {
+          conversationId = viewing.id;
+          conversationStarted = viewing.startedAt;
+          resumed = true;
+          set({ status: "idle" });
+        } else {
+          startFresh();
+          // Only worth saying when there was a session to reopen.
+          set({ status: "idle", items: viewing.sessionId ? [{ kind: "notice", tone: "info", text: `${agentDef(get().engine as AgentId).name} couldn't reopen that chat, so this is a new one.` }] : [] });
+        }
       }
       set((s) => ({ items: [...s.items, { kind: "user", text }], error: null }));
       if (!(await ensureSession()) || !client || !sessionId) return;

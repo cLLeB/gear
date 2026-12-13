@@ -13,6 +13,8 @@ export type SavedConversation = {
   startedAt: number;
   updatedAt: number;
   items: Item[];
+  /** The agent's own session, to continue the conversation where the agent supports it. */
+  sessionId?: string;
 };
 
 const KEY = "gear.ai.agentHistory";
