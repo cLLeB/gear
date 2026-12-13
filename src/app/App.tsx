@@ -2760,6 +2760,8 @@ export default function App() {
 											<AiMiniWindow docked="bottom" />
 										</div>
 									)}
+									{/* Rewind docks under the workspace: it takes room from it instead of covering the code. */}
+									<RewindPanel />
 								</div>
 							</ResizablePanel>
 							{miniOpen && aiDock === "right" && (
@@ -2880,8 +2882,6 @@ export default function App() {
 
 					<RunTrustDialog />
 					<PasteConfirmDialog />
-
-					<RewindPanel />
 
 					<AlertDialog
 						open={pendingAppClose !== null}

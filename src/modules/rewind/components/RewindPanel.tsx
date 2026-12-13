@@ -118,7 +118,18 @@ export function RewindPanel() {
   if (!open) return null;
 
   return (
-    <div className="absolute bottom-10 left-1/2 z-50 flex w-[min(720px,92vw)] -translate-x-1/2 flex-col gap-3 rounded-lg border border-border/70 bg-popover/95 p-3 shadow-xl backdrop-blur">
+    // Docked under the workspace (not floating over it); Escape closes it while it has focus.
+    <section
+      aria-label="Rewind"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          setOpen(false);
+        }
+      }}
+      className="mt-2 flex max-h-[45%] min-h-[200px] shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border border-border/40 bg-card/60 p-3 shadow-sm"
+      data-rewind-panel
+    >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-[12px] font-medium">
           <HugeiconsIcon icon={ClockIcon} size={14} strokeWidth={2} />
@@ -228,6 +239,6 @@ export function RewindPanel() {
           ) : null}
         </>
       )}
-    </div>
+    </section>
   );
 }
