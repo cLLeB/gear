@@ -60,6 +60,14 @@ function PickDialog({
     setSelected(ranked.length > 0 ? valueKey(0) : showCustom ? CUSTOM_KEY : "");
   }, [ranked, showCustom]);
 
+  // Tell the caller what is highlighted, for pickers that preview as you move.
+  const onActive = request.options.onActive;
+  useEffect(() => {
+    if (!onActive || !selected.startsWith("quick-pick:") || selected === CUSTOM_KEY) return;
+    const hit = ranked[Number(selected.slice("quick-pick:".length))];
+    if (hit) onActive(hit.item.value);
+  }, [selected, ranked, onActive]);
+
   const accept = (index: number) => {
     const hit = ranked[index];
     if (!hit) return;

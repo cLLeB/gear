@@ -16,6 +16,8 @@ export interface QuickPickOptions {
    * that suggest values but allow free input (branch names, directories).
    */
   allowCustom?: boolean;
+  /** Called with the highlighted item's value as the selection moves (for live previews). */
+  onActive?: (value: unknown) => void;
 }
 
 export interface InputBoxOptions {
