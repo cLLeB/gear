@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { currentWorkspaceEnv } from "@/modules/workspace";
 import { getLaunchDir } from "@/lib/launchDir";
+import { claim, noteBefore } from "./checkpoints";
 
 export type ReadResult =
   | { kind: "text"; content: string; size: number }
@@ -152,14 +153,23 @@ export const native = {
       path,
       workspace: currentWorkspaceEnv(),
     }),
-  writeFile: (path: string, content: string, source: "agent" | "user" = "agent") =>
-    invoke<void>("fs_write_file", {
+  writeFile: async (path: string, content: string, source: "agent" | "user" = "agent") => {
+    // Any AI's write: keep what the file held before, for "Restore to here".
+    if (source === "agent" && claim(path)) {
+      const before = await invoke<ReadResult>("fs_read_file", { path, workspace: currentWorkspaceEnv() }).then(
+        (r) => (r.kind === "text" ? r.content : undefined),
+        () => null,
+      );
+      if (before !== undefined) noteBefore(path, before);
+    }
+    await invoke<void>("fs_write_file", {
       path,
       content,
       workspace: currentWorkspaceEnv(),
       source,
       workspaceRoot: getLaunchDir() ?? null,
-    }),
+    });
+  },
   canonicalize: (path: string) =>
     invoke<string>("fs_canonicalize", {
       path,

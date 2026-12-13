@@ -71,6 +71,7 @@ export async function saveWorkspaceConfig(
   await native.writeFile(
     configPath(rootPath),
     JSON.stringify({ ...(await readRawConfig(rootPath)), ...writable }, null, 2),
+    "user",
   );
 }
 
@@ -120,7 +121,7 @@ export const useWorkspaceConfigStore = create<State>((set, get) => ({
     const { rootPath } = get();
     if (!rootPath) return;
     try {
-      await native.writeFile(configPath(rootPath), "{}");
+      await native.writeFile(configPath(rootPath), "{}", "user");
     } catch {
       // file may not exist
     }
