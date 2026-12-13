@@ -16,7 +16,7 @@ export const CODE_SUGGESTIONS: Suggestion[] = [
   { label: "Explain this file", icon: File01Icon, text: "Explain what the file I have open does, and how it fits into the project." },
   { label: "Fix the last error", icon: Bug01Icon, text: "Look at the last error in my terminal or Run panel and fix it." },
   { label: "Write tests", icon: TestTube01Icon, text: "Write tests for the file I have open, matching the project's test setup." },
-  { label: "Review my changes", icon: GitCompareIcon, text: "Review my uncommitted changes for bugs and anything I missed." },
+  { label: "Review changes", icon: GitCompareIcon, text: "Review my uncommitted changes for bugs and anything I missed." },
 ];
 
 export function PanelEmptyState({
