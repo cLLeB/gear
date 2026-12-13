@@ -28,6 +28,7 @@ import { EngineSwitcher, engineLabel } from "../acp/EngineSwitcher";
 import { AgentSwitcher } from "./AgentSwitcher";
 import { AttachMenu } from "./AttachMenu";
 import { ModePicker } from "../acp/ModePicker";
+import { matchCommands } from "../acp/commandMatch";
 import { FilePickerContent } from "./FilePicker";
 import { SnippetPickerContent, type PickerItem } from "./SnippetPicker";
 
@@ -80,7 +81,28 @@ function detectFileTrigger(
   return null;
 }
 
+/**
+ * The AI composer. While the docked AI panel is open it is the only live one:
+ * every composer shares one draft, so a second one elsewhere (the bottom bar,
+ * a terminal's AI mode) would open its own pickers and handle keys too.
+ */
 export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
+  const docked = useChatStore((s) => s.mini.open);
+  if (!inPanel && docked) {
+    return (
+      <button
+        type="button"
+        onClick={() => useChatStore.getState().focusInput(null)}
+        className="w-full rounded-xl border border-dashed border-border/70 px-3 py-2 text-left text-[12px] text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+      >
+        Ask in the AI panel →
+      </button>
+    );
+  }
+  return <ComposerBar inPanel={inPanel} />;
+}
+
+function ComposerBar({ inPanel }: { inPanel: boolean }) {
   const c = useComposer();
   const snippets = useSnippetsStore((s) => s.snippets);
   const workspaceRoot = useChatStore((s) => s.live.getWorkspaceRoot());
@@ -99,6 +121,7 @@ export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
   );
   const hasImageAttachment = c.files.some((f) => f.kind === "image");
   const engine = useAcpStore((s) => s.engine);
+  const agentCommands = useAcpStore((s) => s.commands);
   const showVisionWarning = hasImageAttachment && !supportsVision && engine === "gear";
   const workspaceFiles = useWorkspaceFiles(workspaceRoot, fileTrigger !== null);
 
@@ -139,7 +162,12 @@ export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
         (c) => !q || c.name.includes(q) || c.label.toLowerCase().includes(q),
       )
       .map((command) => ({ kind: "command", command }));
-    if (trigger.char === "/") return cmdItems;
+    // The agent's own commands come first: they're what "/" means in Claude Code.
+    const agentItems: PickerItem[] =
+      engine !== "gear" && trigger.char === "/"
+        ? matchCommands(agentCommands, q).map((a) => ({ kind: "agent", name: a.name, description: a.description, hint: a.hint, agent: engineLabel(engine) }))
+        : [];
+    if (trigger.char === "/") return [...agentItems, ...cmdItems];
     const snipItems: PickerItem[] = snippets
       .filter(
         (s) =>
@@ -150,7 +178,7 @@ export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
       )
       .map((snippet) => ({ kind: "snippet", snippet }));
     return [...cmdItems, ...snipItems];
-  }, [trigger, snippets]);
+  }, [trigger, snippets, engine, agentCommands]);
 
   const FILE_PICKER_CAP = 30;
   const filteredFiles = useMemo<string[]>(() => {
@@ -180,7 +208,10 @@ export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
     const before = c.value.slice(0, trigger.start);
     const afterRaw = c.value.slice(trigger.end);
     let insert = "";
-    if (item.kind === "snippet") {
+    if (item.kind === "agent") {
+      // Typed as text: the agent runs it when the message is sent.
+      insert = `/${item.name} `;
+    } else if (item.kind === "snippet") {
       const needsSpace = afterRaw.length === 0 || !/^\s/.test(afterRaw);
       insert = `#${item.snippet.handle}${needsSpace ? " " : ""}`;
       c.addSnippet(item.snippet);

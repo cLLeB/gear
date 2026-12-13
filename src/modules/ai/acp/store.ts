@@ -47,6 +47,8 @@ export async function ensureUsableEngine(hasKeyOrLocal: boolean): Promise<Engine
   return id;
 }
 
+export type AgentCommand = { name: string; description: string; hint?: string };
+
 export type Status = "idle" | "starting" | "working" | "signin" | "error";
 
 interface PendingPermission {
@@ -71,6 +73,8 @@ interface AcpState {
   answer: (id: number, outcome: PermissionOutcome) => void;
   signIn: (methodId: string) => Promise<void>;
   setMode: (modeId: string) => void;
+  /** Slash commands the agent offers (its built-ins and the user's own). */
+  commands: AgentCommand[];
   /** Messages written while the agent was busy, sent in order as each turn ends. */
   queued: { id: number; text: string; images: { mimeType: string; data: string }[] }[];
   unqueue: (id: number) => void;
@@ -177,8 +181,10 @@ export const useAcpStore = create<AcpState>((set, get) => {
       if (sid !== sessionId) return;
       set((s) => ({ items: applyUpdate(s.items, update) }));
       if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") trackToolCall(update as Parameters<typeof trackToolCall>[0]);
-      const u = update as { sessionUpdate: string; currentModeId?: string };
+      const u = update as { sessionUpdate: string; currentModeId?: string; availableCommands?: { name: string; description?: string; input?: { hint?: string } | null }[] };
       if (u.sessionUpdate === "current_mode_update" && u.currentModeId) set({ modeId: u.currentModeId });
+      if (u.sessionUpdate === "available_commands_update" && Array.isArray(u.availableCommands))
+        set({ commands: u.availableCommands.map((c) => ({ name: c.name, description: c.description ?? "", hint: c.input?.hint ?? undefined })) });
     },
     onPermission: (request: PermissionRequest) =>
       new Promise<PermissionOutcome>((resolve) => {
@@ -278,7 +284,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       }
       if (engine === get().engine) return;
       void stopClient();
-      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], modes: [], modeId: null, changes: [] });
+      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], modes: [], modeId: null, changes: [], commands: [] });
     },
     send: async (text, images = []) => {
       if (get().status === "working" || get().status === "starting") {
@@ -311,6 +317,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       }
     },
     queued: [],
+    commands: [],
     unqueue: (id) => set((s) => ({ queued: s.queued.filter((q) => q.id !== id) })),
     cancel: () => {
       if (client && sessionId) client.cancel(sessionId);

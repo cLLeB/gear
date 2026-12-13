@@ -6,7 +6,9 @@ import type { Snippet } from "../lib/snippets";
 
 export type PickerItem =
   | { kind: "snippet"; snippet: Snippet }
-  | { kind: "command"; command: SlashCommandMeta };
+  | { kind: "command"; command: SlashCommandMeta }
+  /** A slash command of the agent itself (Claude Code's /review, the user's own commands…). */
+  | { kind: "agent"; name: string; description: string; hint?: string; agent: string };
 
 type Props = {
   items: readonly PickerItem[];
@@ -21,6 +23,7 @@ export function SnippetPickerContent({
   onPick,
   onHover,
 }: Props) {
+  const agentCmds = items.filter((it) => it.kind === "agent");
   const commands = items.filter((it) => it.kind === "command");
   const snippets = items.filter((it) => it.kind === "snippet");
   let cursor = -1;
@@ -41,6 +44,35 @@ export function SnippetPickerContent({
         </div>
       ) : (
         <div className="max-h-64 overflow-y-auto py-1">
+          {agentCmds.length > 0 && (
+            <>
+              <SectionHeader label={`${agentCmds[0].kind === "agent" ? agentCmds[0].agent : "Agent"} commands`} />
+              <ul>
+                {agentCmds.map((it) => {
+                  cursor += 1;
+                  const i = cursor;
+                  if (it.kind !== "agent") return null;
+                  return (
+                    <li key={`agent-${it.name}`}>
+                      <button
+                        type="button"
+                        onMouseEnter={() => onHover(i)}
+                        onClick={() => onPick(it)}
+                        className={cn("flex w-full flex-col px-2 py-1.5 text-left text-[12px]", i === activeIndex ? "bg-accent" : "hover:bg-accent/60")}
+                        data-agent-command={it.name}
+                      >
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="shrink-0 whitespace-nowrap font-mono font-medium">/{it.name}</span>
+                          {it.hint && <span className="min-w-0 truncate font-mono text-[10.5px] text-muted-foreground">{it.hint}</span>}
+                        </span>
+                        {it.description && <span className="line-clamp-1 text-[11px] text-muted-foreground">{it.description}</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
           {commands.length > 0 && (
             <>
               <SectionHeader label="Pre-built snippets" />
