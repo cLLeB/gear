@@ -34,8 +34,9 @@ import { agentDef, type AgentId, type Availability, detectAgents } from "./agent
 import type { DiffContent, Item, ToolItem } from "./protocol";
 import { openTextViewer } from "@/modules/compare/CompareDialog";
 import { ViewingBanner } from "./AgentHistoryPicker";
-import { splitAttachments } from "./messageParts";
+import { splitAttachments, splitContextNote } from "./messageParts";
 import { ChangesBar } from "./ChangesBar";
+import { QueuedMessages } from "./QueuedMessages";
 import { useAcpStore } from "./store";
 
 type Icon = ComponentProps<typeof HugeiconsIcon>["icon"];
@@ -91,12 +92,6 @@ const fileName = (p: string) => p.replace(/\\/g, "/").split("/").pop() ?? p;
  * The composer's context note (see ambientContext.ts) shown as a chip: "a.py"
  * or "a.py:3-5", with the message itself as the bubble.
  */
-export function splitContextNote(text: string): { context: string | null; rest: string } {
-  const m = /^\(I have (.+?) open(?: in the editor\.\)|, with lines? (\d+)(?:-(\d+))? selected:\))\n(?:(```|~~~~)\n[\s\S]*?\n\4\n)?\n?/.exec(text);
-  if (!m) return { context: null, rest: text };
-  const range = m[2] ? `:${m[2]}${m[3] ? `-${m[3]}` : ""}` : "";
-  return { context: `${fileName(m[1])}${range}`, rest: text.slice(m[0].length) || text };
-}
 
 function DiffStat({ d }: { d: DiffContent }) {
   const { added, removed } = diffStat(d);
@@ -391,6 +386,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
           <ConversationScrollButton />
         </Conversation>
       )}
+      <QueuedMessages />
       <ChangesBar />
       <Permissions />
     </div>

@@ -14,3 +14,13 @@ export function splitAttachments(text: string): { attachments: SentAttachment[];
   });
   return { attachments, rest: rest.trim() };
 }
+
+const fileName = (path: string) => path.replace(/\\/g, "/").split("/").pop() ?? path;
+
+/** The open-file note the composer puts first, as a chip label, and the rest of the message. */
+export function splitContextNote(text: string): { context: string | null; rest: string } {
+  const m = /^\(I have (.+?) open(?: in the editor\.\)|, with lines? (\d+)(?:-(\d+))? selected:\))\n(?:(```|~~~~)\n[\s\S]*?\n\4\n)?\n?/.exec(text);
+  if (!m) return { context: null, rest: text };
+  const range = m[2] ? `:${m[2]}${m[3] ? `-${m[3]}` : ""}` : "";
+  return { context: `${fileName(m[1])}${range}`, rest: text.slice(m[0].length) || text };
+}

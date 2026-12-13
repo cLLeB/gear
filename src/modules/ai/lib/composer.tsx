@@ -292,7 +292,9 @@ export function AiComposerProvider({ children }: ProviderProps) {
   };
 
   const submit = () => {
-    if (isBusy) return;
+    // Gear's own agent can't take a second message mid-turn; the subscription
+    // agents queue it and send it when the turn ends.
+    if (isBusy && engine === "gear") return;
     const trimmed = value.trim();
     if (
       !trimmed &&
@@ -456,7 +458,7 @@ export function AiComposerProvider({ children }: ProviderProps) {
   };
 
   const canSend =
-    !isBusy &&
+    (!isBusy || engine !== "gear") &&
     (value.trim().length > 0 ||
       files.length > 0 ||
       pickedSnippets.length > 0 ||

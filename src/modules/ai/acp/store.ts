@@ -71,6 +71,9 @@ interface AcpState {
   answer: (id: number, outcome: PermissionOutcome) => void;
   signIn: (methodId: string) => Promise<void>;
   setMode: (modeId: string) => void;
+  /** Messages written while the agent was busy, sent in order as each turn ends. */
+  queued: { id: number; text: string; images: { mimeType: string; data: string }[] }[];
+  unqueue: (id: number) => void;
   /** Next mode in the agent's list (Shift+Tab, as in Claude Code). */
   cycleMode: () => void;
   reset: () => Promise<void>;
@@ -99,6 +102,7 @@ let client: AcpClient | null = null;
 let sessionId: string | null = null;
 let sessionCwd: string | null = null;
 let permissionSeq = 0;
+let queueSeq = 0;
 // The live conversation's identity in the history.
 let conversationId: string | null = null;
 let conversationStarted = 0;
@@ -277,7 +281,10 @@ export const useAcpStore = create<AcpState>((set, get) => {
       set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], modes: [], modeId: null, changes: [] });
     },
     send: async (text, images = []) => {
-      if (get().status === "working" || get().status === "starting") return;
+      if (get().status === "working" || get().status === "starting") {
+        set((s) => ({ queued: [...s.queued, { id: ++queueSeq, text, images }] }));
+        return;
+      }
       // Writing from a saved conversation starts a new one: the agent can't resume it.
       if (get().viewing) {
         startFresh();
@@ -296,7 +303,15 @@ export const useAcpStore = create<AcpState>((set, get) => {
         else set({ status: "error", error: e instanceof Error ? e.message : String(e) });
       }
       persist();
+      // The next queued message goes once this turn is over (not after an error).
+      const next = get().status === "idle" ? get().queued[0] : undefined;
+      if (next) {
+        set((s) => ({ queued: s.queued.filter((q) => q.id !== next.id) }));
+        setTimeout(() => void get().send(next.text, next.images), 0);
+      }
     },
+    queued: [],
+    unqueue: (id) => set((s) => ({ queued: s.queued.filter((q) => q.id !== id) })),
     cancel: () => {
       if (client && sessionId) client.cancel(sessionId);
       for (const p of get().permissions) p.resolve({ outcome: "cancelled" });
@@ -341,7 +356,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     reset: async () => {
       await stopClient();
       startFresh();
-      set({ status: "idle", items: [], error: null, permissions: [], authMethods: [], viewing: null, changes: [] });
+      set({ status: "idle", items: [], error: null, permissions: [], authMethods: [], viewing: null, changes: [], queued: [] });
     },
     changes: [],
     undoChange: async (path) => {
