@@ -69,6 +69,18 @@ export function reviewChangesInEditor(view: EditorView, original: string, label:
   return true;
 }
 
+/** Replace [from, to) with `insert` and show it for review like an inline edit. */
+export function applyAndReview(view: EditorView, from: number, to: number, insert: string, label: string): void {
+  const cur = useInlineEdit.getState();
+  if (cur.phase === "review" && cur.view) acceptInlineEdit();
+  const original = view.state.doc.toString();
+  view.dispatch({ changes: { from, to, insert }, userEvent: "input.ai" });
+  if (!reviewChangesInEditor(view, original, label)) {
+    // Nothing actually changed.
+    close(view);
+  }
+}
+
 export function openInlineEdit(view: EditorView, lang: string, path?: string): void {
   const cur = useInlineEdit.getState();
   if (cur.phase === "review" && cur.view) acceptInlineEdit();

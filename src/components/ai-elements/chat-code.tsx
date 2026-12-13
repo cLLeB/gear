@@ -7,6 +7,7 @@ import {
   ArrowRight01Icon,
   CheckmarkCircle01Icon,
   CopyIcon,
+  MagicWand01Icon,
   TerminalIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -99,7 +100,10 @@ function BlockChrome({
         <span className="font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
           {label}
         </span>
-        <CopyButton text={code} />
+        <div className="flex items-center gap-0.5">
+          <ApplyButton code={code} />
+          <CopyButton text={code} />
+        </div>
       </div>
       <div className="overflow-x-auto">{children}</div>
     </div>
@@ -238,6 +242,23 @@ function RunInTerminalButton({ command }: { command: string }) {
         strokeWidth={1.75}
       />
       <span>{sent ? "Sent" : "Run"}</span>
+    </Button>
+  );
+}
+
+/** Put the code into the open file (selection, or merged by the model), reviewed as an inline diff. */
+function ApplyButton({ code }: { code: string }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      onClick={() => void import("@/modules/ai/inline/applyCode").then((m) => m.applyCodeToEditor(code))}
+      className="h-5 shrink-0 gap-1 rounded-md px-1.5 text-[10.5px] text-muted-foreground hover:text-foreground"
+      title="Apply to the open file (replaces the selection, or merges it in), reviewed as a diff"
+      data-code-apply
+    >
+      <HugeiconsIcon icon={MagicWand01Icon} size={11} strokeWidth={1.75} />
+      Apply
     </Button>
   );
 }

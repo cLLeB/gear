@@ -32,7 +32,12 @@ function usePosition() {
         if (!c) return setPos(null);
         const below = (endC ?? c).bottom + 6;
         const above = c.top - 48;
-        const top = reviewEnd === null && above > box.top + 4 ? above : below;
+        // Reviewing: docked at the bottom of the editor, clear of the code under review.
+        if (reviewEnd !== null) {
+          setPos({ top: Math.min(box.bottom, window.innerHeight) - 56, left: Math.max(box.left + 8, box.left + (box.width - WIDTH) / 2) });
+          return;
+        }
+        const top = above > box.top + 4 ? above : below;
         const left = Math.max(box.left + 8, Math.min(c.left, box.right - WIDTH - 8));
         setPos({ top, left });
       });
