@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.1.15](https://github.com/cLLeB/gear/compare/v0.1.14...v0.1.15) (2026-12-13)
+
+
+### Features
+
+* **ai:** Apply a code block from a reply to the open file ([d86649a](https://github.com/cLLeB/gear/commit/d86649adb7645c67661d71ede2fe810b1362bbc6))
+* **ai:** commit exactly what the agent changed ([9a86d26](https://github.com/cLLeB/gear/commit/9a86d269261dc45e3df7d3a18196034ddef3b001))
+* **ai:** continue an earlier chat with Claude Code where it left off ([f668414](https://github.com/cLLeB/gear/commit/f668414a954b311ef718d51d93d5312fa0ab5362))
+* **ai:** edit with AI right in the editor ([fd8bcfe](https://github.com/cLLeB/gear/commit/fd8bcfe38bb9d6ff2346fb959c87c3f4ed24ec90))
+* **ai:** fix a failed terminal command with the agent; redact what's attached ([153ec9e](https://github.com/cLLeB/gear/commit/153ec9e38703b4190e10d2a8293d093a54e03f2c))
+* **ai:** Fix with AI on errors and warnings in the editor ([42a6039](https://github.com/cLLeB/gear/commit/42a6039f6815ea047e30c35f0baafa6a49483a91))
+* **ai:** hand a failed run to the agent in one click ([37c7c7e](https://github.com/cLLeB/gear/commit/37c7c7ece3f110dca7d02868578608cbf33b92f1))
+* **ai:** keep the agent's changes with the chat, and undo safely ([2498d3d](https://github.com/cLLeB/gear/commit/2498d3d4af6a136c9cdfe8fcd3b8355ee654ad80))
+* **ai:** notify when Claude Code, Codex or Gemini CLI needs you or finishes ([669a616](https://github.com/cLLeB/gear/commit/669a616703ddb2f5a0def97ea09628ded8edc6be))
+* **ai:** queue messages while the agent is working ([49ef718](https://github.com/cLLeB/gear/commit/49ef7184cb243b7986f9f1621954118bfe67dba4))
+* **ai:** review agent changes, inline edit, and fix errors with AI ([27f308a](https://github.com/cLLeB/gear/commit/27f308a32aff8c2e8d43c0620a0a4ea5f5940a57))
+* **ai:** review all of the agent's changes file by file ([53cab43](https://github.com/cLLeB/gear/commit/53cab433616367ec37ee1fd17ed67ae714bd5d64))
+* **ai:** review and undo what the agent changed ([67cfe8d](https://github.com/cLLeB/gear/commit/67cfe8d9cff6c6f3390eb887aa4e0fe99fa2168d))
+* **ai:** review the agent's changes inline in the editor ([78493f2](https://github.com/cLLeB/gear/commit/78493f25cc31425986343429d7c53dc86682420b))
+* **ai:** switch the agent's mode from the composer ([3edcac5](https://github.com/cLLeB/gear/commit/3edcac5d208579f323098671f73cab43d5912b84))
+* **ai:** the agent's own slash commands in the / picker ([3ba36f7](https://github.com/cLLeB/gear/commit/3ba36f7a7ee1ed7666a12c136e3dd6fa7727a916))
+
+
+### Bug Fixes
+
+* **run:** drop a run's error markers once their line is edited ([20a8777](https://github.com/cLLeB/gear/commit/20a877757444e1e3716eb32e203eeabff065ef85))
+* **tabs:** don't open a file twice because its path uses the other slash ([a47ae44](https://github.com/cLLeB/gear/commit/a47ae44aa48a20af91ac0641af28775af7833714))
+
 ## [0.1.14](https://github.com/cLLeB/gear/compare/v0.1.13...v0.1.14) (2026-12-13)
 
 
