@@ -27,6 +27,7 @@ import { useAcpStore } from "../acp/store";
 import { EngineSwitcher, engineLabel } from "../acp/EngineSwitcher";
 import { AgentSwitcher } from "./AgentSwitcher";
 import { AttachMenu } from "./AttachMenu";
+import { ModePicker } from "../acp/ModePicker";
 import { FilePickerContent } from "./FilePicker";
 import { SnippetPickerContent, type PickerItem } from "./SnippetPicker";
 
@@ -336,6 +337,12 @@ export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
                   }
                 }}
                 onKeyDown={(e) => {
+                  // Shift+Tab switches the agent's mode, as in Claude Code.
+                  if (e.key === "Tab" && e.shiftKey && !pickerOpen && useAcpStore.getState().engine !== "gear" && useAcpStore.getState().modes.length > 1) {
+                    e.preventDefault();
+                    useAcpStore.getState().cycleMode();
+                    return;
+                  }
                   if (pickerOpen) {
                     const items = fileTrigger ? filteredFiles : filteredItems;
                     if (e.key === "ArrowDown") {
@@ -389,6 +396,7 @@ export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
                 )}
               />
               {inPanel && <AttachMenu />}
+              {inPanel && <ModePicker />}
               {/* In the docked panel the header has the switcher already. */}
               {!inPanel && (engine === "gear" ? <AgentSwitcher /> : <EngineSwitcher />)}
               {inPanel &&

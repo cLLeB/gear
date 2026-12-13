@@ -14,6 +14,15 @@ import { loadHistory, type SavedConversation, saveHistory, titleFor, upsert } fr
 import { applyUpdate, type AuthMethod, autoAnswer, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest } from "./protocol";
 
 const ENGINE_KEY = "gear.ai.engine";
+const modeKey = (engine: EngineId) => `gear.ai.mode.${engine}`;
+
+function savedMode(engine: EngineId): string | null {
+  try {
+    return localStorage.getItem(modeKey(engine));
+  } catch {
+    return null;
+  }
+}
 
 function savedEngine(): EngineId {
   try {
@@ -62,6 +71,8 @@ interface AcpState {
   answer: (id: number, outcome: PermissionOutcome) => void;
   signIn: (methodId: string) => Promise<void>;
   setMode: (modeId: string) => void;
+  /** Next mode in the agent's list (Shift+Tab, as in Claude Code). */
+  cycleMode: () => void;
   reset: () => Promise<void>;
   /** Saved conversations with the agents, newest first. */
   history: SavedConversation[];
@@ -218,6 +229,11 @@ export const useAcpStore = create<AcpState>((set, get) => {
         sessionId = s.sessionId;
         sessionCwd = cwd;
         set({ modes: s.modes?.availableModes.map((m) => ({ id: m.id, name: m.name })) ?? [], modeId: s.modes?.currentModeId ?? null, authMethods: [] });
+        // Start in the mode the user last picked for this agent.
+        const preferred = savedMode(engine);
+        if (preferred && preferred !== s.modes?.currentModeId && s.modes?.availableModes.some((m) => m.id === preferred)) {
+          await c.setMode(s.sessionId, preferred).then(() => set({ modeId: preferred }), () => {});
+        }
         return true;
       } catch (e) {
         if (isAuthError(e)) {
@@ -304,7 +320,23 @@ export const useAcpStore = create<AcpState>((set, get) => {
       }
     },
     setMode: (modeId) => {
+      try {
+        localStorage.setItem(modeKey(get().engine), modeId);
+      } catch {
+        /* storage unavailable */
+      }
       if (client && sessionId) void client.setMode(sessionId, modeId).then(() => set({ modeId }));
+      else set({ modeId });
+    },
+    cycleMode: () => {
+      // Like Claude Code, Shift+Tab never lands on a mode that skips every
+      // permission prompt; that one is picked from the menu on purpose.
+      const { modeId } = get();
+      const modes = get().modes.filter((m) => !/bypass/i.test(m.id) || m.id === modeId);
+      if (modes.length < 2) return;
+      const i = modes.findIndex((m) => m.id === modeId);
+      const next = modes[(i + 1) % modes.length];
+      get().setMode(next.id === modeId ? modes[0].id : next.id);
     },
     reset: async () => {
       await stopClient();
