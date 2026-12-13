@@ -3,6 +3,7 @@
 // resumed reliably, so past conversations open read-only.
 
 import type { EngineId } from "./agents";
+import type { FileChange } from "./changes";
 import type { Item } from "./protocol";
 
 export type SavedConversation = {
@@ -15,7 +16,22 @@ export type SavedConversation = {
   items: Item[];
   /** The agent's own session, to continue the conversation where the agent supports it. */
   sessionId?: string;
+  /** Files the agent changed and their content from before, to review or undo later. */
+  changes?: FileChange[];
 };
+
+/** Changes small enough to keep with the chat; big files are left out rather than filling storage. */
+export function storableChanges(changes: FileChange[], maxChars = 300_000): FileChange[] {
+  const out: FileChange[] = [];
+  let used = 0;
+  for (const c of changes) {
+    const size = (c.original?.length ?? 0) + c.current.length;
+    if (used + size > maxChars) continue;
+    used += size;
+    out.push(c);
+  }
+  return out;
+}
 
 const KEY = "gear.ai.agentHistory";
 const MAX_CONVERSATIONS = 30;

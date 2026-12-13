@@ -69,6 +69,32 @@ async function reviewInEditor(c: FileChange, agent: string) {
   if (!shown) showDiff(c);
 }
 
+/** Files whose content on disk is no longer what the agent left (edited since). */
+async function editedSince(changes: FileChange[]): Promise<FileChange[]> {
+  const out: FileChange[] = [];
+  for (const c of changes) {
+    try {
+      const r = await native.readFile(c.path);
+      if (r.kind !== "text" || r.content.replace(/\r\n/g, "\n") !== c.current.replace(/\r\n/g, "\n")) out.push(c);
+    } catch {
+      out.push(c); // gone: deleted or moved since
+    }
+  }
+  return out;
+}
+
+/** Undo only after saying what else would be lost. */
+async function confirmUndo(changes: FileChange[]): Promise<boolean> {
+  const touched = await editedSince(changes);
+  if (touched.length === 0) return true;
+  const names = touched.map((c) => base(c.path)).join(", ");
+  return confirmPick(
+    `${names} changed after the agent edited ${touched.length === 1 ? "it" : "them"}. Undo anyway?`,
+    "Undo, and lose those later edits",
+    "Undo puts back the content from before this chat",
+  );
+}
+
 /** Above the composer: what the agent changed in this chat, to review, undo or keep. */
 export function ChangesBar() {
   const all = useAcpStore((s) => s.changes);
@@ -105,8 +131,8 @@ export function ChangesBar() {
           disabled={busy}
           title={busy ? "Wait for the agent to finish" : "Put every file back as it was before this chat"}
           onClick={async () => {
-            if (await confirmPick(`Undo the agent's changes to ${t.files} ${t.files === 1 ? "file" : "files"}?`, "Undo all changes", "Files it created are deleted"))
-              await run(undoAll, "Changes undone");
+            if (!(await confirmPick(`Undo the agent's changes to ${t.files} ${t.files === 1 ? "file" : "files"}?`, "Undo all changes", "Files it created are deleted"))) return;
+            if (await confirmUndo(changes)) await run(undoAll, "Changes undone");
           }}
           className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
         >
@@ -145,7 +171,9 @@ export function ChangesBar() {
                   type="button"
                   disabled={busy}
                   title={c.original === null ? "Delete this new file" : "Undo the changes to this file"}
-                  onClick={() => void run(() => undoChange(c.path), `${base(c.path)} restored`)}
+                  onClick={async () => {
+                    if (await confirmUndo([c])) await run(() => undoChange(c.path), `${base(c.path)} restored`);
+                  }}
                   className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-rose-500 disabled:opacity-50"
                 >
                   <HugeiconsIcon icon={Undo02Icon} size={12} />

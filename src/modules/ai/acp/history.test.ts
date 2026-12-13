@@ -35,3 +35,14 @@ describe("agent conversation history", () => {
     expect(relativeTime(now - 30 * 3_600_000, now)).toBe("yesterday");
   });
 });
+
+import { storableChanges } from "./history";
+
+describe("changes kept with a chat", () => {
+  it("leaves out files that would not fit", () => {
+    const big = { path: "/w/big.txt", original: "x".repeat(200), current: "y".repeat(200) };
+    const small = { path: "/w/a.py", original: "a", current: "b" };
+    expect(storableChanges([big, small], 300).map((c) => c.path)).toEqual(["/w/a.py"]);
+    expect(storableChanges([small, { path: "/w/new.py", original: null, current: "z" }], 300)).toHaveLength(2);
+  });
+});

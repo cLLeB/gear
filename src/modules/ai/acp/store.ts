@@ -10,7 +10,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { currentWorkspaceEnv } from "@/modules/workspace";
 import { editTargets, type FileChange, originalFrom, recordWrite } from "./changes";
 import { AcpClient, sliceLines } from "./client";
-import { loadHistory, type SavedConversation, saveHistory, titleFor, upsert } from "./history";
+import { loadHistory, type SavedConversation, saveHistory, storableChanges, titleFor, upsert } from "./history";
 import { applyUpdate, type AuthMethod, autoAnswer, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest } from "./protocol";
 
 const ENGINE_KEY = "gear.ai.engine";
@@ -126,11 +126,18 @@ function abs(path: string): string {
 export const useAcpStore = create<AcpState>((set, get) => {
   /** Write the live conversation into the history (nothing to save until the user said something). */
   const persist = () => {
-    const { items, engine, viewing } = get();
-    if (viewing || !items.some((i) => i.kind === "user")) return;
+    const { items, engine, viewing, changes } = get();
+    // Reading an earlier chat: only its change list can move (undo, keep).
+    if (viewing) {
+      const history = get().history.map((c) => (c.id === viewing ? { ...c, changes: storableChanges(changes) } : c));
+      saveHistory(history);
+      set({ history });
+      return;
+    }
+    if (!items.some((i) => i.kind === "user")) return;
     conversationId ??= `c-${Date.now().toString(36)}`;
     if (!conversationStarted) conversationStarted = Date.now();
-    const history = upsert(get().history, { id: conversationId, agent: engine, title: titleFor(items), cwd: sessionCwd ?? cwdNow(), startedAt: conversationStarted, updatedAt: Date.now(), items, sessionId: sessionId ?? undefined });
+    const history = upsert(get().history, { id: conversationId, agent: engine, title: titleFor(items), cwd: sessionCwd ?? cwdNow(), startedAt: conversationStarted, updatedAt: Date.now(), items, sessionId: sessionId ?? undefined, changes: storableChanges(changes) });
     saveHistory(history);
     set({ history });
   };
@@ -341,7 +348,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
         } else {
           startFresh();
           // Only worth saying when there was a session to reopen.
-          set({ status: "idle", items: viewing.sessionId ? [{ kind: "notice", tone: "info", text: `${agentDef(get().engine as AgentId).name} couldn't reopen that chat, so this is a new one.` }] : [] });
+          set({ status: "idle", changes: [], items: viewing.sessionId ? [{ kind: "notice", tone: "info", text: `${agentDef(get().engine as AgentId).name} couldn't reopen that chat, so this is a new one.` }] : [] });
         }
       }
       set((s) => ({ items: [...s.items, { kind: "user", text }], error: null }));
@@ -421,14 +428,19 @@ export const useAcpStore = create<AcpState>((set, get) => {
       else await native.writeFile(path, c.original, "user");
       baselines.delete(path);
       set((s) => ({ changes: s.changes.filter((x) => x.path !== path) }));
+      persist();
     },
     undoAllChanges: async () => {
       for (const c of get().changes) await get().undoChange(c.path);
     },
-    settleChange: (path, content) => set((s) => ({ changes: s.changes.filter((c) => c.path !== path || c.original !== content).map((c) => (c.path === path ? { ...c, current: content } : c)) })),
+    settleChange: (path, content) => {
+      set((s) => ({ changes: s.changes.filter((c) => c.path !== path || c.original !== content).map((c) => (c.path === path ? { ...c, current: content } : c)) }));
+      persist();
+    },
     keepChanges: () => {
       baselines.clear();
       set({ changes: [] });
+      persist();
     },
     history: loadHistory(),
     viewing: null,
@@ -443,7 +455,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       persist();
       await stopClient();
       startFresh();
-      set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id, changes: [] });
+      set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id, changes: saved.changes ?? [] });
     },
     deleteSaved: (id) => {
       const history = get().history.filter((c) => c.id !== id);
