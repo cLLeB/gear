@@ -111,6 +111,11 @@ export function buildSharedExtensions(): Extension[] {
         backgroundColor:
           "color-mix(in srgb, var(--foreground) 4%, transparent)",
       },
+      // Same tint as the active line, from the app's tokens: editor themes ship
+      // a fixed (often dark) colour here that clashes with a light app.
+      ".cm-activeLineGutter": {
+        backgroundColor: "color-mix(in srgb, var(--foreground) 4%, transparent) !important",
+      },
       ".cm-lineNumbers .cm-activeLineGutter": {
         borderTopLeftRadius: "5px",
         borderBottomLeftRadius: "5px",
