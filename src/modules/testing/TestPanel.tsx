@@ -3,6 +3,9 @@
 // filter, coverage percentages and the last run's output.
 
 import { useEffect, useMemo, useState } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { PanelState } from "@/components/ui/panel-state";
+import { TestTube01Icon } from "@hugeicons/core-free-icons";
 import { app } from "@/app/appBridge";
 import { cn } from "@/lib/utils";
 import { openTextViewer } from "@/modules/compare/CompareDialog";
@@ -128,9 +131,9 @@ export function TestPanel() {
         </button>
       </div>
       <div className="flex shrink-0 items-center gap-2 px-2 py-1 text-[11px]">
-        <input className="min-w-0 flex-1 rounded border border-border/50 bg-transparent px-1.5 py-0.5" placeholder="Filter tests…" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <label className="flex items-center gap-1 text-muted-foreground">
-          <input type="checkbox" checked={failedOnly} onChange={(e) => setFailedOnly(e.target.checked)} />
+        <input className="min-w-0 flex-1 rounded-md border border-border/50 bg-transparent px-2 py-1 outline-none focus:border-primary/50" placeholder="Filter tests…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <label className="flex cursor-pointer items-center gap-1.5 text-muted-foreground">
+          <Checkbox className="size-3.5" checked={failedOnly} onCheckedChange={(v) => setFailedOnly(v === true)} />
           failed
         </label>
       </div>
@@ -156,7 +159,9 @@ export function TestPanel() {
       </div>
       <div className="min-h-0 flex-1 overflow-auto pb-2">
         {!files.length && !discovering ? (
-          <div className="px-3 py-2 text-[11.5px] text-muted-foreground">No tests found. Gear finds Vitest / Jest (*.test.ts, *.spec.js, __tests__), pytest (test_*.py), Go (*_test.go) and Rust (#[test]) tests.</div>
+          <PanelState icon={TestTube01Icon} title="No tests found">
+            Gear finds Vitest and Jest (*.test.ts, *.spec.js, __tests__), pytest (test_*.py), Go (*_test.go) and Rust (#[test]) tests.
+          </PanelState>
         ) : null}
         {shown.map((f) => (
           <FileGroup key={f.path} file={f} failedOnly={failedOnly} />

@@ -3,6 +3,8 @@
 // and port forwards.
 
 import { useEffect } from "react";
+import { PanelState } from "@/components/ui/panel-state";
+import { CloudServerIcon } from "@hugeicons/core-free-icons";
 import { app } from "@/app/appBridge";
 import { cn } from "@/lib/utils";
 import { quickPick } from "@/modules/quick-pick";
@@ -178,7 +180,11 @@ export function RemotePanel() {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        {!hosts.length && <div className="p-3 text-[11.5px] text-muted-foreground">No hosts in ~/.ssh/config yet. Add one with “+ Host” (user@host:port). Key or agent authentication works everywhere; on macOS / Linux you can also sign in with a password once in a terminal.</div>}
+        {!hosts.length && (
+          <PanelState icon={CloudServerIcon} title="No SSH hosts yet">
+            Add one with + Host (user@host:port), or to ~/.ssh/config. Key or agent sign-in works everywhere; on macOS and Linux you can also use a password once in a terminal.
+          </PanelState>
+        )}
         {hosts.map((h) => (
           <HostRow key={h.alias} h={h} />
         ))}

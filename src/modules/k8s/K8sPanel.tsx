@@ -2,6 +2,8 @@
 // a filterable list with kubectl-style status, and per-row actions.
 
 import { useEffect, useState } from "react";
+import { PanelState, panelStateAction } from "@/components/ui/panel-state";
+import { Alert02Icon } from "@hugeicons/core-free-icons";
 import { app } from "@/app/appBridge";
 import { cn } from "@/lib/utils";
 import { quickPick } from "@/modules/quick-pick";
@@ -63,10 +65,18 @@ export function K8sPanel() {
       </div>
       {s.available === false || s.error ? (
         <div className="p-3 text-[11.5px] text-muted-foreground">
-          <div className="text-destructive">{s.error ?? "kubectl isn't available"}</div>
-          <button type="button" className="mt-2 rounded border border-border/60 px-2 py-0.5 hover:bg-muted" onClick={() => void init()}>
-            Retry
-          </button>
+          <PanelState
+            icon={Alert02Icon}
+            tone="error"
+            title={s.error ?? "kubectl isn't available"}
+            actions={
+              <button type="button" className={panelStateAction} onClick={() => void init()}>
+                Try again
+              </button>
+            }
+          >
+            Gear uses your kubectl and its contexts. Install it and check that it's on your PATH.
+          </PanelState>
         </div>
       ) : (
         <>

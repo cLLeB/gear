@@ -3,6 +3,8 @@
 // tables / views / columns that open in a console.
 
 import { useMemo, useState } from "react";
+import { PanelState, panelStateAction } from "@/components/ui/panel-state";
+import { Database01Icon } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
 import { app } from "@/app/appBridge";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -263,7 +265,11 @@ export function DatabasePanel() {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        {!profiles.length ? <div className="p-3 text-[11.5px] text-muted-foreground">Connect to PostgreSQL, MySQL / MariaDB or SQLite: browse tables, run queries with schema-aware completion, and edit rows.</div> : null}
+        {!profiles.length ? (
+          <PanelState icon={Database01Icon} title="No connections yet" actions={<button type="button" className={panelStateAction} onClick={() => setEditing("new")}>Add a connection</button>}>
+            PostgreSQL, MySQL / MariaDB or SQLite: browse tables, run queries with schema-aware completion, and edit rows.
+          </PanelState>
+        ) : null}
         {profiles.map((p) => (
           <ProfileRow key={p.id} p={p} onEdit={() => setEditing(p)} />
         ))}
