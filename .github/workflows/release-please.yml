@@ -61,23 +61,35 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
       - name: Re-lock the workspace crates
         run: cargo update --workspace --manifest-path src-tauri/Cargo.toml
-      - name: Commit onto the release branch if the lock moved
+      # release-please writes its release commit through the API as
+      # github-actions[bot]. Re-author the branch so a release lands under the
+      # repository owner alone; like the lock commit, this is redone whenever
+      # release-please regenerates the branch.
+      - name: Commit onto the release branch as the owner
         env:
           BRANCH: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
         run: |
           set -euo pipefail
-          if git diff --quiet -- src-tauri/Cargo.lock; then
-            echo "Cargo.lock already in sync."
+          git config user.name  "cLLeB"
+          git config user.email "kyereboatengcaleb@gmail.com"
+          before=$(git rev-parse HEAD)
+          if ! git diff --quiet -- src-tauri/Cargo.lock; then
+            git add src-tauri/Cargo.lock
+            git commit -m "chore: sync Cargo.lock with the release version"
+          fi
+          base=$(git merge-base origin/main HEAD)
+          if git log --format='%ae%n%ce' "${base}..HEAD" | grep -qv '^kyereboatengcaleb@gmail.com$'; then
+            git rebase --exec 'git commit --amend --no-edit --reset-author' "$base"
+          fi
+          if [ "$(git rev-parse HEAD)" = "$before" ]; then
+            echo "Release branch already in sync."
             exit 0
           fi
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add src-tauri/Cargo.lock
-          git commit -m "chore: sync Cargo.lock with the release version"
-          git push origin "HEAD:${BRANCH}"
+          git push --force origin "HEAD:${BRANCH}"
 
   # Fallback for the narrow race where the PR is merged in the gap between
   # release-please regenerating the branch and the job above re-adding the lock
@@ -102,8 +114,8 @@ jobs:
             echo "Cargo.lock already in sync."
             exit 0
           fi
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name  "cLLeB"
+          git config user.email "kyereboatengcaleb@gmail.com"
           git add src-tauri/Cargo.lock
           git commit -m "chore: sync Cargo.lock with ${{ needs.release-please.outputs.tag_name }}"
           git push origin main
