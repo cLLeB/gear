@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { samePath } from "./samePath";
 import {
 	findLeafCwd,
 	hasLeaf,
@@ -437,7 +438,7 @@ export function useTabs() {
 			if (pin) {
 				// Persistent open: find any existing editor tab, pin it if needed.
 				const existing = curr.find(
-					(t) => t.kind === "editor" && t.path === path,
+					(t) => t.kind === "editor" && samePath(t.path, path),
 				);
 				if (existing) {
 					targetId = existing.id;
@@ -466,7 +467,7 @@ export function useTabs() {
 				// Preview open: persistent tab for this path takes priority.
 				const persistent = curr.find(
 					(t) =>
-						t.kind === "editor" && t.path === path && !(t as EditorTab).preview,
+						t.kind === "editor" && samePath(t.path, path) && !(t as EditorTab).preview,
 				);
 				if (persistent) {
 					targetId = persistent.id;
@@ -475,7 +476,7 @@ export function useTabs() {
 				// Reuse the slot if it already shows the same path.
 				const existingPreview = curr.find(
 					(t) =>
-						t.kind === "editor" && t.path === path && (t as EditorTab).preview,
+						t.kind === "editor" && samePath(t.path, path) && (t as EditorTab).preview,
 				);
 				if (existingPreview) {
 					targetId = existingPreview.id;
@@ -620,7 +621,7 @@ export function useTabs() {
 		let targetId: number | null = null;
 		setTabs((curr) => {
 			const existing = curr.find(
-				(t) => t.kind === "markdown" && t.path === path,
+				(t) => t.kind === "markdown" && samePath(t.path, path),
 			);
 			if (existing) {
 				targetId = existing.id;
