@@ -14,6 +14,7 @@ import { changeStats, effective, type FileChange, totals } from "./changes";
 import { engineLabel } from "./EngineSwitcher";
 import { useAcpStore } from "./store";
 
+const toLf = (s: string) => s.replace(/\r\n/g, "\n");
 const base = (p: string) => p.replace(/\\/g, "/").split("/").pop() ?? p;
 const dir = (p: string) => p.replace(/\\/g, "/").split("/").slice(-3, -1).join("/");
 
@@ -41,32 +42,60 @@ function showDiff(c: FileChange) {
  * to keep or undo them chunk by chunk. Falls back to the side-by-side diff
  * when the editor holds something else (unsaved edits).
  */
-async function reviewInEditor(c: FileChange, agent: string) {
-  if (c.original === null) return showDiff(c);
-  const original = c.original;
+async function reviewInEditor(c: FileChange, agent: string, label = `Changes by ${agent}`, then?: () => void): Promise<boolean> {
+  if (c.original === null) {
+    showDiff(c);
+    return false;
+  }
+  // The editor holds text with \n line endings whatever the file uses on
+  // disk, so compare and diff in that form, and write back in the file's own.
+  const original = toLf(c.original);
+  const current = toLf(c.current);
+  const crlf = c.current.includes("\r\n");
   app().openFile(c.path);
   let view: EditorView | null = null;
   for (let i = 0; i < 40 && !view; i++) {
     await new Promise((r) => setTimeout(r, 100));
     const v = editorViewForPath(c.path);
-    if (v && v.state.doc.toString() === c.current) view = v;
+    if (v && v.state.doc.toString() === current) view = v;
   }
   if (!view) {
     toast.info("The editor has other changes to this file: showing a side-by-side diff");
-    return showDiff(c);
+    showDiff(c);
+    return false;
   }
-  const shown = reviewChangesInEditor(view, original, `Changes by ${agent}`, (v) => {
-    const now = v.state.doc.toString();
+  const shown = reviewChangesInEditor(view, original, label, (v) => {
+    const kept = v.state.doc.toString();
+    const now = crlf ? kept.replace(/\n/g, "\r\n") : kept;
     useAcpStore.getState().settleChange(c.path, now);
-    if (now === c.current) return;
+    // The next file opens once this one is settled.
+    if (then) setTimeout(then, 0);
+    if (kept === current) return;
     // Undone chunks changed the buffer. Saving it would trip the editor's
     // "changed on disk" check (the agent wrote the file), so put the buffer
     // back to what's on disk and write the result like an undo does; the
     // editor then reloads the clean buffer.
-    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: c.current } });
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: current } });
     void native.writeFile(c.path, now, "user").catch((e) => toast.error(`Couldn't save ${base(c.path)}: ${e instanceof Error ? e.message : String(e)}`));
   });
   if (!shown) showDiff(c);
+  return shown;
+}
+
+/** Step through every edited file in the editor, one after another. */
+function reviewAll(changes: FileChange[], agent: string) {
+  const queue = changes.filter((c) => c.original !== null);
+  const created = changes.length - queue.length;
+  if (!queue.length) return void toast.info("Only new files: open them from the list");
+  const step = async (i: number) => {
+    if (i >= queue.length) {
+      toast.success(`Reviewed ${queue.length} ${queue.length === 1 ? "file" : "files"}`, created ? { description: `${created} new ${created === 1 ? "file is" : "files are"} in the list` } : undefined);
+      return;
+    }
+    const started = await reviewInEditor(queue[i], agent, `${base(queue[i].path)} · ${i + 1} of ${queue.length} · changes by ${agent}`, () => void step(i + 1));
+    if (!started) void step(i + 1);
+  };
+  void step(0);
 }
 
 /** Files whose content on disk is no longer what the agent left (edited since). */
@@ -137,6 +166,16 @@ export function ChangesBar() {
           className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
         >
           Undo all
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          title={busy ? "Wait for the agent to finish" : "Go through each edited file in the editor, keeping or undoing its changes"}
+          onClick={() => reviewAll(changes, agentName)}
+          className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+          data-acp-review-all
+        >
+          Review
         </button>
         <button
           type="button"
