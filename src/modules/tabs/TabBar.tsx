@@ -123,6 +123,26 @@ export function TabBar({
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
+  // Fade the edge that has more tabs beyond it, so a cut-off tab reads as "scroll".
+  const [fade, setFade] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const update = () => {
+      const left = el.scrollLeft > 2;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+      setFade((f) => (f.left === left && f.right === right ? f : { left, right }));
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro.disconnect();
+    };
+  }, [tabs.length]);
+
   // Keep the active tab visible after selection / open.
   useEffect(() => {
     const el = scrollRef.current;
@@ -147,6 +167,13 @@ export function TabBar({
     <div className="flex min-w-0 shrink items-center gap-0.5">
       <div
         ref={scrollRef}
+        style={
+          fade.left || fade.right
+            ? {
+                maskImage: `linear-gradient(to right, ${fade.left ? "transparent, black 28px" : "black"}, ${fade.right ? "black calc(100% - 28px), transparent" : "black"})`,
+              }
+            : undefined
+        }
         className="min-w-0 shrink overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         <Tabs
