@@ -4,6 +4,7 @@
 
 import { forEachDiagnostic } from "@codemirror/lint";
 import { app } from "@/app/appBridge";
+import { redactSensitive } from "@/modules/ai/lib/redact";
 import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
 import { git, currentRepoRoot } from "@/modules/git-actions/gitCli";
 import { runOutputText, useRunDock } from "@/modules/run/lib/runDock";
@@ -12,17 +13,18 @@ import { serializeLeaf } from "@/modules/terminal/lib/useTerminalSession";
 
 export type Attachment = { name: string; text: string };
 
-/** Long output keeps its end, where errors usually are. */
+/** Long output keeps its end, where errors usually are; tokens and keys are masked before it goes to a model. */
 export function tail(text: string, maxChars = 20000): string {
-  if (text.length <= maxChars) return text;
-  return `… (${text.length - maxChars} earlier characters left out)\n${text.slice(-maxChars)}`;
+  if (text.length <= maxChars) return redactSensitive(text);
+  return redactSensitive(`… (${text.length - maxChars} earlier characters left out)\n${text.slice(-maxChars)}`);
 }
 
 /** The most recent command that finished in any (non-private) terminal, with its output. */
 export function lastTerminalOutput(): Attachment | null {
   let best: ReturnType<typeof lastFinishedCommand> = null;
   for (const t of app().tabs()) {
-    if (t.kind !== "terminal" || t.run) continue;
+    // Private terminals are never shared with AI.
+    if (t.kind !== "terminal" || t.run || t.private) continue;
     for (const leaf of leafIds(t.paneTree)) {
       const c = lastFinishedCommand(leaf);
       if (c && !c.isPrivate && (!best || c.finishedAt > best.finishedAt)) best = c;

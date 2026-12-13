@@ -77,3 +77,17 @@ export function explainLastCommandWithAi(): void {
   chat.attachSelection(buildFailureContext(ctx), "terminal");
   chat.focusInput(failurePrompt(ctx));
 }
+
+/** Hand the failed command to the AI panel agent and ask it to fix the cause. */
+export function fixLastCommandWithAi(): void {
+  const leaf = app().activeTerminalLeaf();
+  const tab = app().tabs().find((t) => t.id === app().activeTabId());
+  // The checks and messages for a missing or private terminal live in the explain flow.
+  if (leaf === null || (tab?.kind === "terminal" && tab.private)) return explainLastCommandWithAi();
+  const last = lastFinishedCommand(leaf);
+  if (!last) return explainLastCommandWithAi();
+  const ctx = { command: last.command, exitCode: last.exitCode, durationMs: last.durationMs, output: last.output, cwd: last.cwd };
+  void import("@/modules/ai/lib/sendToAi").then(({ sendToAi, fixPrompt }) =>
+    sendToAi({ name: "terminal output", text: buildFailureContext(ctx), prompt: fixPrompt(last.command, last.exitCode), send: true }),
+  );
+}
