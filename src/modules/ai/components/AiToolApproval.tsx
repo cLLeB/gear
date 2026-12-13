@@ -37,33 +37,29 @@ function AiToolApprovalImpl({ part, toolName, onRespond }: Props) {
   const input = part.input as Record<string, unknown>;
 
   return (
-    <div className="rounded-lg border border-border bg-card shadow-sm">
-      <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2">
-        <span className="size-1.5 shrink-0 rounded-full bg-amber-500 animate-pulse" />
+    <div className="overflow-hidden rounded-xl border border-amber-500/40 bg-amber-500/[0.07] shadow-sm" data-ai-approval>
+      <div className="flex items-center gap-2 px-3 pt-2.5">
         <HugeiconsIcon
           icon={Icon}
-          size={13}
+          size={14}
           strokeWidth={1.75}
-          className="shrink-0 text-muted-foreground"
+          className="shrink-0 text-amber-500"
         />
-        <span className="text-[12px] font-medium text-foreground">
-          {label}
-        </span>
-        <span className="ml-auto text-[10px] text-muted-foreground">
-          needs approval
+        <span className="text-[12px] font-semibold text-foreground">
+          Allow this? <span className="font-normal text-foreground/80">{label}</span>
         </span>
       </div>
 
-      <div className="px-3 py-2.5">
+      <div className="px-3 pb-2.5 pt-1.5">
         <PreviewBlock toolName={toolName} input={input} />
       </div>
 
-      <div className="flex items-center justify-end gap-1.5 border-t border-border/60 px-3 py-2">
+      <div className="flex items-center justify-end gap-1.5 border-t border-amber-500/20 bg-background/40 px-2.5 py-2">
         <Button
           size="sm"
           variant="ghost"
           onClick={() => onRespond(false)}
-          className="h-7 gap-1.5 text-[11px]"
+          className="h-7 gap-1.5 rounded-lg text-[11px]"
         >
           <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={2} />
           Deny
@@ -72,7 +68,7 @@ function AiToolApprovalImpl({ part, toolName, onRespond }: Props) {
           size="sm"
           variant="default"
           onClick={() => onRespond(true)}
-          className="h-7 gap-1.5 text-[11px]"
+          className="h-7 gap-1.5 rounded-lg text-[11px]"
         >
           <HugeiconsIcon icon={Tick02Icon} size={12} strokeWidth={2} />
           Approve
