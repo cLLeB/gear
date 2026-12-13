@@ -14,8 +14,8 @@ import {
   PopoverAnchor,
   PopoverContent,
 } from "@/components/ui/popover";
-import { fmtShortcut } from "@/lib/platform";
 import { useShortcutLabel } from "@/modules/shortcuts";
+import { KeyCaps } from "@/components/ui/key-caps";
 import { AgentLauncherPanel } from "@/modules/agents/components/AgentLauncherPanel";
 import type { AgentLaunchRequest } from "@/modules/agents/lib/launcher";
 import {
@@ -67,12 +67,11 @@ export function NewTabMenu({
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   // Live bindings, so the hints follow user overrides instead of drifting.
-  const keys = (label: string) => fmtShortcut(...label.split(" ").filter(Boolean));
-  const newKey = keys(useShortcutLabel("tab.new"));
-  const privateKey = keys(useShortcutLabel("tab.newPrivate"));
-  const blocksKey = keys(useShortcutLabel("tab.newBlocks"));
-  const editorKey = keys(useShortcutLabel("tab.newEditor"));
-  const previewKey = keys(useShortcutLabel("tab.newPreview"));
+  const newKey = useShortcutLabel("tab.new");
+  const privateKey = useShortcutLabel("tab.newPrivate");
+  const blocksKey = useShortcutLabel("tab.newBlocks");
+  const editorKey = useShortcutLabel("tab.newEditor");
+  const previewKey = useShortcutLabel("tab.newPreview");
   const [launcherOpen, setLauncherOpen] = useState(false);
   const openLauncherAfterMenuClose = useRef(false);
   const openMenuAfterLauncherClose = useRef(false);
@@ -127,9 +126,7 @@ export function NewTabMenu({
                   strokeWidth={1.75}
                 />
                 <span className="flex-1">Terminal</span>
-                <span className="whitespace-nowrap text-xs text-muted-foreground">
-                  {newKey}
-                </span>
+                <KeyCaps keys={newKey} />
               </DropdownMenuItem>
               {shells.length > 0 && (
                 <>
@@ -143,11 +140,8 @@ export function NewTabMenu({
                         icon={ComputerTerminal02Icon}
                         size={14}
                         strokeWidth={1.75}
-                        className="opacity-60"
                       />
-                      <span className="flex-1 text-muted-foreground">
-                        {s.name}
-                      </span>
+                      <span className="flex-1">{s.name}</span>
                     </DropdownMenuItem>
                   ))}
                 </>
@@ -164,9 +158,7 @@ export function NewTabMenu({
                     No history saved, hidden from AI
                   </span>
                 </span>
-                <span className="whitespace-nowrap text-xs text-muted-foreground">
-                  {privateKey}
-                </span>
+                <KeyCaps keys={privateKey} />
               </DropdownMenuItem>
               {shells.length > 0 ? (
                 <DropdownMenuSub>
@@ -186,9 +178,7 @@ export function NewTabMenu({
                   <DropdownMenuSubContent className="min-w-40">
                     <DropdownMenuItem onSelect={() => onNewBlocks()}>
                       <span className="flex-1">Default shell</span>
-                      <span className="whitespace-nowrap text-xs text-muted-foreground">
-                        {blocksKey}
-                      </span>
+                      <KeyCaps keys={blocksKey} />
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     {shells.map((s) => (
@@ -222,9 +212,7 @@ export function NewTabMenu({
                       Each command and its output as a block
                     </span>
                   </span>
-                  <span className="whitespace-nowrap text-xs text-muted-foreground">
-                    {blocksKey}
-                  </span>
+                  <KeyCaps keys={blocksKey} />
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
@@ -250,9 +238,7 @@ export function NewTabMenu({
                   strokeWidth={1.75}
                 />
                 <span className="flex-1">Editor</span>
-                <span className="whitespace-nowrap text-xs text-muted-foreground">
-                  {editorKey}
-                </span>
+                <KeyCaps keys={editorKey} />
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => onNewPreview()}>
                 <HugeiconsIcon
@@ -261,9 +247,7 @@ export function NewTabMenu({
                   strokeWidth={1.75}
                 />
                 <span className="flex-1">Preview</span>
-                <span className="whitespace-nowrap text-xs text-muted-foreground">
-                  {previewKey}
-                </span>
+                <KeyCaps keys={previewKey} />
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => onNewGitGraph()}>
                 <HugeiconsIcon

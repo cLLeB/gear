@@ -12,6 +12,7 @@ import { tryRunSlashCommand, type SlashCommandMeta } from "./slashCommands";
 import { getOrCreateChat, useChatStore } from "../store/chatStore";
 import { useSnippetsStore } from "../store/snippetsStore";
 import { useAcpStore } from "../acp/store";
+import { startTurn } from "./checkpoints";
 import { AI_ATTACH_EVENT, type AiAttachDetail } from "./sendToAi";
 import { ambientNote } from "./ambientContext";
 import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
@@ -418,7 +419,9 @@ export function AiComposerProvider({ children }: ProviderProps) {
 
     if (!sessionId) return;
     const chat = getOrCreateChat(sessionId);
-    void chat.sendMessage({ role: "user", parts } as Parameters<
+    // Gear's own agent: this message starts a checkpoint turn too.
+    const checkpoint = startTurn();
+    void chat.sendMessage({ role: "user", parts, metadata: { checkpoint } } as Parameters<
       typeof chat.sendMessage
     >[0]);
     const store = useChatStore.getState();

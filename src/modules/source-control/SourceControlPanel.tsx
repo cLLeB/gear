@@ -139,6 +139,24 @@ function upstreamBadgeLabel(upstream: string | null | undefined): string {
   return upstream;
 }
 
+/** The status letter's colour, matching the row's accent bar. */
+function statusText(code: string): string {
+  switch (code) {
+    case "A":
+      return "text-emerald-600 dark:text-emerald-400";
+    case "U":
+      return "text-teal-600 dark:text-teal-400";
+    case "M":
+      return "text-amber-600 dark:text-amber-400";
+    case "D":
+      return "text-rose-600 dark:text-rose-400";
+    case "R":
+      return "text-sky-600 dark:text-sky-400";
+    default:
+      return "text-muted-foreground";
+  }
+}
+
 function statusAccent(code: string): string {
   switch (code) {
     case "A":
@@ -1317,6 +1335,16 @@ const EntryRow = memo(function EntryRow({
                 )}
               </IconActionButton>
             </div>
+          ) : null}
+
+          {entry.statusCode ? (
+            <span
+              title={entry.statusLabel}
+              aria-label={entry.statusLabel}
+              className={cn("w-3 shrink-0 text-center font-mono text-[10.5px] font-semibold", statusText(entry.statusCode))}
+            >
+              {entry.statusCode}
+            </span>
           ) : null}
 
           <span className="flex size-5 shrink-0 items-center justify-center">

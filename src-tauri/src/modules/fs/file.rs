@@ -168,6 +168,28 @@ pub fn fs_write_file(
     Ok(mtime)
 }
 
+/// Record an edit that something else already made on disk - an AI agent
+/// writing with its own tools - so the timeline (and restore) covers it like
+/// Gear's own saves. `before` is None when the file was created.
+#[tauri::command]
+pub fn fs_record_external_edit(
+    path: String,
+    before: Option<String>,
+    after: String,
+    source: Option<String>,
+    workspace_root: String,
+    chronicle: tauri::State<'_, crate::modules::chronicle::ChronicleState>,
+) {
+    record_file_edit(
+        &chronicle,
+        Some(&workspace_root),
+        &path,
+        before.map(String::into_bytes),
+        after.as_bytes(),
+        source.as_deref(),
+    );
+}
+
 /// Record a file edit into Chronicle: store before/after blobs and emit a
 /// `file` event. Best-effort — capture must never fail a write.
 fn record_file_edit(

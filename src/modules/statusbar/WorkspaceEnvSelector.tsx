@@ -11,7 +11,7 @@ import {
   useWorkspaceEnvStore,
   type WorkspaceEnv,
 } from "@/modules/workspace";
-import { Refresh01Icon, ServerStack03Icon } from "@hugeicons/core-free-icons";
+import { Refresh01Icon, Tick02Icon, ServerStack03Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
 type Props = {
@@ -38,6 +38,8 @@ function WorkspaceEnvSelectorWindows({ onSelect }: Props) {
   };
 
   const label = env.kind === "wsl" ? `WSL: ${env.distro}` : "Windows";
+  // A check on the environment in use, a gap of the same width on the rest.
+  const Current = ({ on }: { on: boolean }) => <HugeiconsIcon icon={Tick02Icon} size={13} strokeWidth={2} className={on ? "text-primary" : "invisible"} />;
 
   return (
     <DropdownMenu onOpenChange={handleOpenChange}>
@@ -56,7 +58,8 @@ function WorkspaceEnvSelectorWindows({ onSelect }: Props) {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-48">
-        <DropdownMenuItem onSelect={() => onSelect(LOCAL_WORKSPACE)}>
+        <DropdownMenuItem onSelect={() => onSelect(LOCAL_WORKSPACE)} className="gap-2">
+          <Current on={env.kind !== "wsl"} />
           Windows Local
         </DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -73,7 +76,9 @@ function WorkspaceEnvSelectorWindows({ onSelect }: Props) {
             <DropdownMenuItem
               key={distro.name}
               onSelect={() => onSelect({ kind: "wsl", distro: distro.name })}
+              className="gap-2"
             >
+              <Current on={env.kind === "wsl" && env.distro === distro.name} />
               WSL: {distro.name}
             </DropdownMenuItem>
           ))

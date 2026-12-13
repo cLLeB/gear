@@ -11,6 +11,7 @@ import { currentWorkspaceEnv } from "@/modules/workspace";
 import { editTargets, type FileChange, originalFrom, recordWrite } from "./changes";
 import { AcpClient, sliceLines } from "./client";
 import { loadHistory, type SavedConversation, saveHistory, storableChanges, titleFor, upsert } from "./history";
+import { claim, noteBefore, startTurn } from "../lib/checkpoints";
 import { applyUpdate, type AuthMethod, autoAnswer, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest } from "./protocol";
 
 const ENGINE_KEY = "gear.ai.engine";
@@ -163,11 +164,21 @@ export const useAcpStore = create<AcpState>((set, get) => {
   // writeTextFile: snapshot the files a tool call names when it's announced,
   // and record the change once it completes.
   const baselines = new Map<string, Promise<string | null | undefined>>();
+  // Content before this turn's first edit, per file (for checkpoints and Rewind).
+  const turnBefore = new Map<string, Promise<string | null | undefined>>();
   const toolPaths = new Map<string, string[]>();
   const trackToolCall = (t: { toolCallId?: string; kind?: string | null; status?: string | null; content?: unknown[] | null; locations?: { path: string }[] | null }) => {
     const id = t.toolCallId ?? "";
     for (const target of editTargets(t)) {
       const path = abs(target.path);
+      if (claim(path)) {
+        turnBefore.set(path, readText(path).then((disk) => {
+          if (disk === undefined) return undefined;
+          const before = originalFrom(disk, target);
+          noteBefore(path, before);
+          return before;
+        }));
+      }
       if (!baselines.has(path) && !get().changes.some((c) => c.path === path))
         baselines.set(path, readText(path).then((disk) => (disk === undefined ? undefined : originalFrom(disk, target))));
       const known = toolPaths.get(id) ?? [];
@@ -181,6 +192,12 @@ export const useAcpStore = create<AcpState>((set, get) => {
         const original = await baselines.get(path);
         const now = await readText(path);
         if (original === undefined || now === undefined) return;
+        // Into Rewind's timeline too, which otherwise only sees Gear's own writes.
+        const before = await turnBefore.get(path);
+        const root = sessionCwd ?? cwdNow();
+        if (root && before !== undefined && now !== null && before !== now)
+          // Forward slashes, as the editor saves them: Rewind matches a file's history by path.
+          void invoke("fs_record_external_edit", { path: path.replace(/\\/g, "/"), before, after: now, source: "agent", workspaceRoot: root }).catch(() => {});
         const tracked = get().changes.some((c) => c.path === path);
         if (!tracked && original === now) return;
         set((s) => ({ changes: recordWrite(s.changes, path, original, now ?? "") }));
@@ -351,7 +368,8 @@ export const useAcpStore = create<AcpState>((set, get) => {
           set({ status: "idle", changes: [], items: viewing.sessionId ? [{ kind: "notice", tone: "info", text: `${agentDef(get().engine as AgentId).name} couldn't reopen that chat, so this is a new one.` }] : [] });
         }
       }
-      set((s) => ({ items: [...s.items, { kind: "user", text }], error: null }));
+      const checkpoint = startTurn();
+      set((s) => ({ items: [...s.items, { kind: "user", text, checkpoint }], error: null }));
       if (!(await ensureSession()) || !client || !sessionId) return;
       set({ status: "working" });
       try {

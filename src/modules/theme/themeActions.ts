@@ -33,6 +33,12 @@ export async function auditActiveThemeContrast(): Promise<void> {
 
 export const THEME_ACTIONS: TerminalActionDescriptor[] = [
   {
+    id: "theme.switch",
+    label: "Theme: Switch theme…",
+    keywords: ["color", "colour", "dark", "light", "appearance", "preview"],
+    run: () => void import("./themeSwitcher").then((m) => m.switchTheme()),
+  },
+  {
     id: "theme.auditContrast",
     label: "Theme: Check contrast (WCAG)",
     keywords: ["accessibility", "a11y", "contrast", "readability", "wcag", "colors", "audit"],

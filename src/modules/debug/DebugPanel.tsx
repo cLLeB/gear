@@ -261,7 +261,8 @@ function ConsoleView() {
       </div>
       <input
         className="m-1.5 rounded border border-border/60 bg-background px-2 py-1 font-mono text-[11.5px]"
-        placeholder="Evaluate in the paused frame (↑ for history)"
+        placeholder="Evaluate… (↑ history)"
+        title="Evaluate an expression in the paused frame; ↑ and ↓ go through earlier ones"
         value={input}
         onChange={(e) => setInput(e.target.value)}
         onKeyDown={(e) => {

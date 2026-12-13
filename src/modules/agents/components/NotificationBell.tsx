@@ -1,3 +1,5 @@
+import { PanelState } from "@/components/ui/panel-state";
+import { Notification03Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -284,10 +286,10 @@ export function NotificationBell({ onActivate, onActivateLocal }: Props) {
         </div>
 
         {empty ? (
-          <div className="border-t border-border/60 px-3 py-5 text-center text-xs leading-relaxed text-muted-foreground">
-            No agent activity yet.
-            <br />
-            Run the Gear agent or Claude Code to track it here.
+          <div className="border-t border-border/60">
+            <PanelState icon={Notification03Icon} title="Nothing yet">
+              When an AI needs your approval, finishes or fails while you are elsewhere - Gear's agent, Claude Code, Codex or Gemini CLI - it shows here.
+            </PanelState>
           </div>
         ) : (
           <div className="max-h-80 overflow-y-auto border-t border-border/60 p-1">

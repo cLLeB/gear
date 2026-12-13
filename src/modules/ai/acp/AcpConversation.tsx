@@ -36,6 +36,7 @@ import { openTextViewer } from "@/modules/compare/CompareDialog";
 import { ViewingBanner } from "./AgentHistoryPicker";
 import { splitAttachments, splitContextNote } from "./messageParts";
 import { ChangesBar } from "./ChangesBar";
+import { CheckpointButton } from "../components/CheckpointButton";
 import { QueuedMessages } from "./QueuedMessages";
 import { useAcpStore } from "./store";
 
@@ -241,8 +242,9 @@ function ItemView({ item }: { item: Item }) {
           </div>
         ) : null;
       return (
-        <div className="flex flex-col self-end" data-acp-user>
+        <div className="group/msg flex flex-col items-end gap-0.5 self-end" data-acp-user>
           {rest ? <UserBubble chips={chips}>{rest}</UserBubble> : <div className="ml-10 flex justify-end">{chips}</div>}
+          <CheckpointButton checkpoint={item.checkpoint} />
         </div>
       );
     }

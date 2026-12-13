@@ -398,3 +398,9 @@ html *::-webkit-scrollbar {
     animation: none;
   }
 }
+
+/* File and folder icons are Catppuccin's Mocha pastels, drawn for dark
+   backgrounds; on a light one they wash out. Deepen them in light mode. */
+.light img[src^="data:image/svg+xml;utf8,%3Csvg"] {
+    filter: brightness(0.55) saturate(1.8);
+}

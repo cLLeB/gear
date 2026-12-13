@@ -3,6 +3,7 @@
 // by file that open at their line.
 
 import { ArrowDown01Icon, ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons";
+import { fileIconUrl } from "@/modules/explorer/lib/iconResolver";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { app } from "@/app/appBridge";
@@ -160,6 +161,7 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { rootPath: string | nu
                   onClick={() => setCollapsed((c) => (c.has(g.path) ? new Set([...c].filter((x) => x !== g.path)) : new Set([...c, g.path])))}
                 >
                   <HugeiconsIcon icon={open ? ArrowDown01Icon : ArrowRight01Icon} size={11} strokeWidth={2} className="shrink-0 text-muted-foreground" />
+                  {(() => { const url = fileIconUrl(g.rel.split("/").pop() ?? g.rel); return url ? <img src={url} alt="" className="size-3.5 shrink-0" /> : null; })()}
                   <span className="truncate font-medium">{g.rel.split("/").pop()}</span>
                   {dir && <span className="truncate text-[10.5px] text-muted-foreground">{dir}</span>}
                   <span className="ml-auto shrink-0 rounded bg-muted px-1 text-[10px] tabular-nums text-muted-foreground">{g.hits.length}</span>

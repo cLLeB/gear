@@ -247,7 +247,13 @@ export function minimap(): Extension {
         zIndex: "6",
         overflow: "hidden",
         cursor: "default",
-        borderLeft: "1px solid color-mix(in srgb, currentColor 10%, transparent)",
+        // No standing edge: with a short file the minimap is empty and its
+        // border read as a stray line down the editor. It shows on hover.
+        borderLeft: "1px solid transparent",
+        transition: "border-color 120ms",
+      },
+      ".cm-minimap:hover, .cm-minimap-dragging": {
+        borderLeftColor: "color-mix(in srgb, currentColor 10%, transparent)",
       },
       ".cm-minimap canvas": { display: "block" },
       ".cm-minimap-slider": {

@@ -35,6 +35,12 @@ type ThemeProviderState = {
 
 const ThemeProviderContext = createContext<ThemeProviderState | null>(null);
 
+// For commands that run outside React (the theme switcher in the palette).
+let controls: ThemeProviderState | null = null;
+export function themeControls(): ThemeProviderState | null {
+  return controls;
+}
+
 const FAST_PATH_KEY = "Gear-ui-theme-shadow";
 const FAST_PATH_THEME_ID = "Gear-ui-theme-id-shadow";
 
@@ -195,6 +201,7 @@ export function ThemeProvider({
       previewThemeId,
     ],
   );
+  controls = value;
 
   return (
     <ThemeProviderContext.Provider value={value}>

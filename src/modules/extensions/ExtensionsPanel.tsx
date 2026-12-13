@@ -3,6 +3,8 @@
 // from a folder or a git URL; scaffold a new one; and the API reference.
 
 import { useEffect, useState } from "react";
+import { PanelState, panelStateAction } from "@/components/ui/panel-state";
+import { PuzzleIcon } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
 import { app } from "@/app/appBridge";
 import { cn } from "@/lib/utils";
@@ -199,12 +201,17 @@ export function ExtensionsPanel() {
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {!installed.length && (
-          <div className="p-3 text-[11.5px] text-muted-foreground">
-            Extensions are folders in ~/.gear/extensions with a gear-extension.json and JavaScript. Each runs sandboxed in its own worker and can only use the permissions it declares.
-            <button type="button" className="mt-2 block rounded border border-border/60 px-2 py-0.5 text-foreground hover:bg-muted" onClick={() => void createExtension()}>
-              Create one from the example
-            </button>
-          </div>
+          <PanelState
+            icon={PuzzleIcon}
+            title="No extensions yet"
+            actions={
+              <button type="button" className={panelStateAction} onClick={() => void createExtension()}>
+                Create one from the example
+              </button>
+            }
+          >
+            An extension is a folder in ~/.gear/extensions with a gear-extension.json and JavaScript. Each runs sandboxed and can only use the permissions it declares.
+          </PanelState>
         )}
         {installed.map((x) => (
           <ExtensionCard key={x.dir} x={x} />

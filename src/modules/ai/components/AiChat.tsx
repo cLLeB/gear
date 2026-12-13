@@ -1,4 +1,5 @@
 import { ErrorCard, UserBubble, WorkingDots } from "./panelParts";
+import { CheckpointButton } from "./CheckpointButton";
 import {
   Conversation,
   ConversationContent,
@@ -345,10 +346,12 @@ const RenderedMessage = memo(function RenderedMessage({
         {stripped.chips.length > 0 ? <ContextChips chips={stripped.chips} /> : null}
       </>
     );
-    return stripped.text ? (
-      <UserBubble chips={chips}>{stripped.text}</UserBubble>
-    ) : (
-      <div className="ml-10 flex flex-col items-end gap-1 self-end">{chips}</div>
+    const checkpoint = (message.metadata as { checkpoint?: number } | undefined)?.checkpoint;
+    return (
+      <div className="group/msg flex flex-col items-end gap-0.5 self-end">
+        {stripped.text ? <UserBubble chips={chips}>{stripped.text}</UserBubble> : <div className="ml-10 flex flex-col items-end gap-1">{chips}</div>}
+        <CheckpointButton checkpoint={checkpoint} />
+      </div>
     );
   }
 

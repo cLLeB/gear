@@ -151,7 +151,8 @@ export function EditorStack({
             )}
             aria-hidden={!visible}
           >
-            <div className="h-full overflow-hidden rounded-md border border-border/60 bg-background">
+            {/* Fills the workspace card edge to edge: the card is the frame. */}
+            <div className="h-full overflow-hidden bg-background">
               {t.path.startsWith("gear-er://") ? (
                 <ErPane ref={getRefCallback(t.id)} path={t.path} />
               ) : t.path.startsWith("gear-db://") ? (

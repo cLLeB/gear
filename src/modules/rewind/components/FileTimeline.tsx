@@ -8,6 +8,7 @@ import {
 } from "../lib/api";
 import { formatTime } from "../lib/format";
 import { DiffStat } from "./DiffStat";
+import { fileLabel } from "../lib/fileRows";
 
 interface FileTimelineProps {
   workspaceRoot: string;
@@ -72,8 +73,9 @@ export function FileTimeline({
         >
           ← Back
         </button>
-        <span className="min-w-0 flex-1 truncate font-medium" title={filePath}>
-          {filePath}
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5" title={filePath}>
+          <span className="shrink-0 font-medium">{fileLabel(filePath, workspaceRoot).name}</span>
+          <span className="min-w-0 truncate text-[10.5px] text-muted-foreground">{fileLabel(filePath, workspaceRoot).dir}</span>
         </span>
       </div>
 

@@ -1,3 +1,4 @@
+import { useRewindStore } from "@/modules/rewind";
 import {
   Cancel01Icon,
   Notification03Icon,
@@ -123,6 +124,26 @@ export function TabBar({
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
+  // Fade the edge that has more tabs beyond it, so a cut-off tab reads as "scroll".
+  const [fade, setFade] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const update = () => {
+      const left = el.scrollLeft > 2;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+      setFade((f) => (f.left === left && f.right === right ? f : { left, right }));
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro.disconnect();
+    };
+  }, [tabs.length]);
+
   // Keep the active tab visible after selection / open.
   useEffect(() => {
     const el = scrollRef.current;
@@ -147,6 +168,13 @@ export function TabBar({
     <div className="flex min-w-0 shrink items-center gap-0.5">
       <div
         ref={scrollRef}
+        style={
+          fade.left || fade.right
+            ? {
+                maskImage: `linear-gradient(to right, ${fade.left ? "transparent, black 28px" : "black"}, ${fade.right ? "black calc(100% - 28px), transparent" : "black"})`,
+              }
+            : undefined
+        }
         className="min-w-0 shrink overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         <Tabs
@@ -238,7 +266,7 @@ export function TabBar({
                         setDragOverId(null);
                       }}
                       className={cn(
-                        "group h-7 shrink-0 gap-1.5 rounded-md text-xs text-muted-foreground transition-colors data-[state=active]:bg-primary/[0.09] data-[state=active]:text-primary dark:data-[state=active]:bg-primary/[0.15] hover:text-foreground/80 justify-between",
+                        "group h-7 shrink-0 gap-1.5 rounded-md text-xs text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground/90 aria-selected:bg-foreground/[0.07] aria-selected:font-medium aria-selected:text-foreground aria-selected:shadow-[inset_0_-1.5px_0_var(--primary)] justify-between",
                         compact
                           ? "px-1.5!"
                           : tabs.length === 1
@@ -303,6 +331,11 @@ export function TabBar({
                     >
                       Close tab
                     </ContextMenuItem>
+                    {t.kind === "editor" && t.path && !t.path.includes("://") && (
+                      <ContextMenuItem onSelect={() => useRewindStore.getState().showFileHistory(t.path)}>
+                        File history
+                      </ContextMenuItem>
+                    )}
                     <ContextMenuItem
                       onSelect={() => onCloseOthers?.(t.id)}
                       disabled={tabs.length <= 1}

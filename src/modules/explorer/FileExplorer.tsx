@@ -1,3 +1,4 @@
+import { PanelState } from "@/components/ui/panel-state";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -513,16 +514,10 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(
 
     if (!rootPath) {
       return (
-        <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
-          <HugeiconsIcon
-            icon={Folder01Icon}
-            size={24}
-            strokeWidth={1.5}
-            className="text-muted-foreground"
-          />
-          <div className="text-xs text-muted-foreground">
-            No current directory
-          </div>
+        <div className="flex h-full flex-col justify-center">
+          <PanelState icon={Folder01Icon} title="No folder open">
+            The explorer follows your terminal: cd into a project folder there, or start Gear in one.
+          </PanelState>
         </div>
       );
     }

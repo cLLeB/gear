@@ -88,7 +88,8 @@ export interface ToolItem {
 }
 
 export type Item =
-  | { kind: "user"; text: string }
+  /** checkpoint: the turn this message started, to restore files to before it. */
+  | { kind: "user"; text: string; checkpoint?: number }
   | { kind: "agent"; text: string }
   | { kind: "thought"; text: string }
   | ToolItem

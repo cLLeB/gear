@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { currentWorkspaceEnv } from "@/modules/workspace";
 import { chronicleRestoreFile, type TimelineEvent } from "../lib/api";
 import { formatTime } from "../lib/format";
 import { DiffStat } from "./DiffStat";
+import { dedupeByFile, fileLabel } from "../lib/fileRows";
 
 interface RestoreQueueProps {
   workspaceRoot: string | null;
@@ -27,10 +28,11 @@ type RowStatus = "idle" | "restoring" | "done" | "error";
  */
 export function RestoreQueue({
   workspaceRoot,
-  candidates,
+  candidates: raw,
   atTs,
   onSelectFile,
 }: RestoreQueueProps) {
+  const candidates = useMemo(() => dedupeByFile(raw), [raw]);
   const [status, setStatus] = useState<Record<number, RowStatus>>({});
   const [confirmAll, setConfirmAll] = useState(false);
   const [restoringAll, setRestoringAll] = useState(false);
@@ -128,10 +130,18 @@ export function RestoreQueue({
               <button
                 type="button"
                 onClick={() => e.file_path && onSelectFile?.(e.file_path)}
-                className="min-w-0 flex-1 truncate text-left hover:underline"
-                title={`${e.file_path} — view history`}
+                className="flex min-w-0 flex-1 items-baseline gap-1.5 text-left"
+                title={`${e.file_path}: view its history`}
               >
-                {e.file_path}
+                {(() => {
+                  const { name, dir } = fileLabel(e.file_path ?? "", workspaceRoot);
+                  return (
+                    <>
+                      <span className="shrink-0 font-medium hover:underline">{name}</span>
+                      {dir ? <span className="min-w-0 truncate text-[10.5px] text-muted-foreground">{dir}</span> : null}
+                    </>
+                  );
+                })()}
               </button>
               <DiffStat event={e} />
               <span className="shrink-0 text-muted-foreground">

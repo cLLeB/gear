@@ -3,6 +3,8 @@
 // CPU / memory, and local images.
 
 import { useEffect, useState } from "react";
+import { PanelState, panelStateAction } from "@/components/ui/panel-state";
+import { Alert02Icon } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
 import { app } from "@/app/appBridge";
 import { IS_WINDOWS } from "@/lib/platform";
@@ -215,6 +217,11 @@ function ImageRow({ img }: { img: ImageSummary }) {
   );
 }
 
+/** A "command not found" from the shell means docker isn't installed, not that the daemon is down. */
+function dockerMissing(message: string | null | undefined): boolean {
+  return /not (found|recognized)|No such file|is not recognized/i.test(message ?? "");
+}
+
 export function ContainersPanel() {
   const available = useContainersStore((s) => s.available);
   const version = useContainersStore((s) => s.version);
@@ -250,13 +257,18 @@ export function ContainersPanel() {
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {available === false ? (
-          <div className="p-3 text-[11.5px] text-muted-foreground">
-            Docker isn't reachable.
-            <div className="mt-1 line-clamp-4 text-[11px] text-destructive/80">{version}</div>
-            <button type="button" className="mt-2 rounded border border-border/60 px-2 py-0.5 hover:bg-muted" onClick={() => void detect().then((ok) => { if (ok) void refresh(); else toast.error("Still unreachable"); })}>
-              Retry
-            </button>
-          </div>
+          <PanelState
+            icon={Alert02Icon}
+            tone="error"
+            title={dockerMissing(version) ? "Docker isn't installed" : "Docker isn't reachable"}
+            actions={
+              <button type="button" className={panelStateAction} onClick={() => void detect().then((ok) => { if (ok) void refresh(); else toast.error("Still unreachable"); })}>
+                Try again
+              </button>
+            }
+          >
+            {dockerMissing(version) ? "Install Docker Desktop (or the docker CLI) and make sure it's on your PATH." : <span className="line-clamp-4">{version || "Start Docker and try again."}</span>}
+          </PanelState>
         ) : (
           <>
             <Section title="Dev container">
