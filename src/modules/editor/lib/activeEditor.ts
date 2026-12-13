@@ -78,3 +78,32 @@ export function getVisibleEditor(): ActiveEditor | null {
   const ed = getActiveEditor();
   return ed && !ed.view.dom.closest(".invisible") ? ed : null;
 }
+
+// Every mounted code editor by file, so a feature can reach the editor for a
+// path it just opened (e.g. to show the agent's changes there).
+// A file can be open in more than one editor (split panes, a second tab).
+const byPath = new Map<string, EditorView[]>();
+const pathKey = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+
+export function registerEditorView(path: string, view: EditorView): void {
+  const k = pathKey(path);
+  byPath.set(k, [...(byPath.get(k) ?? []).filter((v) => v !== view), view]);
+}
+
+export function unregisterEditorView(view: EditorView): void {
+  for (const [k, list] of byPath) {
+    const rest = list.filter((v) => v !== view);
+    if (rest.length) byPath.set(k, rest);
+    else byPath.delete(k);
+  }
+}
+
+/** The editor showing `path`: the one on screen when there are several, else the latest. */
+export function editorViewForPath(path: string): EditorView | null {
+  const live = (byPath.get(pathKey(path)) ?? []).filter((v) => v.dom.isConnected);
+  // Background tabs stay laid out but hidden (visibility, aria-hidden).
+  const onScreen = live.filter((v) => !v.dom.closest('[aria-hidden="true"]') && (v.dom.checkVisibility?.({ visibilityProperty: true }) ?? true));
+  const pool = onScreen.length ? onScreen : live;
+  if (active && pool.includes(active.view)) return active.view;
+  return pool[pool.length - 1] ?? null;
+}

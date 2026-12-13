@@ -26,6 +26,7 @@ import {
 import { Prec } from "@codemirror/state";
 import { vim } from "@replit/codemirror-vim";
 import {
+  aiDiffCompartment,
   buildSharedExtensions,
   diagnosticsCompartment,
   indentCompartment,
@@ -37,6 +38,7 @@ import {
   wrapCompartment,
 } from "./lib/extensions";
 import { gearLinter } from "@/modules/diagnostics/codemirror";
+import { aiFixActions } from "@/modules/ai/inline/aiFix";
 import { languageFromExtension } from "@/lib/toolkit/languageFromExtension";
 import { detectIndentUnit } from "./lib/indent";
 import { type EditorConfigProps, indentUnitFor, onSaveEdits } from "./lib/editorConfig";
@@ -60,7 +62,7 @@ import { initVimGlobals, vimHandlersExtension } from "./lib/vim";
 
 initVimGlobals();
 import { resolveLanguage } from "./lib/languageResolver";
-import { clearActiveEditor, setActiveEditor } from "./lib/activeEditor";
+import { clearActiveEditor, registerEditorView, setActiveEditor, unregisterEditorView } from "./lib/activeEditor";
 import { codeActionsKeymap } from "./lib/codeActions";
 import { renameSymbolLocal, textToolsKeymap, toggleMarkdownWrap } from "./lib/textTools/commands";
 import { colorSwatches } from "./lib/colorSwatches";
@@ -381,6 +383,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
         blameGutter(),
         languageCompartment.of([]),
         lspCompartment.of([]),
+        aiDiffCompartment.of([]),
+        aiFixActions,
         inlineCompletion({
           getPrefs: () => {
             const s = usePreferencesStore.getState();
@@ -606,7 +610,10 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
     useEffect(() => {
       return () => {
         const view = cmRef.current?.view;
-        if (view) clearActiveEditor(view);
+        if (view) {
+          clearActiveEditor(view);
+          unregisterEditorView(view);
+        }
       };
     }, []);
 
@@ -774,11 +781,12 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
           onChange={onChange}
           // The language effect usually runs while the file is still loading,
           // before this view exists, so attach the in-process linter here too.
-          onCreateEditor={(view) =>
+          onCreateEditor={(view) => {
+            if (pathRef.current) registerEditorView(pathRef.current, view);
             view.dispatch({
               effects: diagnosticsCompartment.reconfigure(gearLinter(analyzableLangRef.current)),
-            })
-          }
+            });
+          }}
           theme={themeExt}
           extensions={extensions}
           height="100%"

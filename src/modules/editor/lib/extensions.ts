@@ -16,6 +16,8 @@ export const indentCompartment = new Compartment();
 // Built-in, in-process diagnostics (bracket/JSON/lexical/etc.) reconfigured per
 // file by its language id. Complements LSP diagnostics when no server is running.
 export const diagnosticsCompartment = new Compartment();
+/** The inline diff shown while reviewing an AI edit (empty otherwise). */
+export const aiDiffCompartment = new Compartment();
 
 /** Indent config from a unit string ("\t" or N spaces). */
 export function indentExtension(unit: string): Extension {

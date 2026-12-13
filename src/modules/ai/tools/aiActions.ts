@@ -2,12 +2,13 @@
 // test, review, rename, translate, PR descriptions, one-liners, output
 // summaries, instruction edits and stack-trace explanations.
 
+import { openInlineEdit } from "@/modules/ai/inline/inlineEdit";
 import { EditorSelection } from "@codemirror/state";
 import { toast } from "sonner";
 import { app } from "@/app/appBridge";
 import { generateOneShot, oneShotUnavailableReason } from "@/modules/ai/lib/oneShot";
 import { native } from "@/modules/ai/lib/native";
-import { openCompare, openTextViewer } from "@/modules/compare/CompareDialog";
+import { openTextViewer } from "@/modules/compare/CompareDialog";
 import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
 import { git, requireRepo } from "@/modules/git-actions/gitCli";
 import { confirmPick, inputBox, quickPick } from "@/modules/quick-pick";
@@ -196,33 +197,11 @@ export async function aiSummarizeOutput(): Promise<void> {
   if (reply) openTextViewer(`Summary: ${last.command}`, reply, "summary.md");
 }
 
+/** Edit the selection (or write at the cursor) in place, reviewed as an inline diff. */
 export async function aiEdit(): Promise<void> {
-  const c = editorContext();
-  if (!c) return;
-  const instruction = await inputBox({ title: `Edit ${c.whole ? c.file : "selection"} with AI`, placeholder: "e.g. add input validation and early returns" });
-  if (!instruction) return;
-  const reply = await ask("Editing…", PROMPTS.edit.system, PROMPTS.edit.user(c.lang, instruction, c.code), 4000);
-  if (!reply) return;
-  const code = stripFence(reply);
-  const trailing = c.code.endsWith("\n") && !code.endsWith("\n") ? "\n" : "";
-  const apply = () => {
-    c.ed.view.dispatch({ changes: { from: c.from, to: c.to, insert: code + trailing }, userEvent: "input" });
-    toast.success("Applied — Undo with Ctrl/Cmd+Z");
-  };
-  const choice = await quickPick(
-    [
-      { label: "Review the diff first", value: "diff" },
-      { label: "Apply now", value: "apply" },
-      { label: "Copy the proposed code", value: "copy" },
-    ],
-    { title: `AI edit ready: ${instruction}` },
-  );
-  if (choice === "apply") apply();
-  else if (choice === "copy") await writeTerminalClipboard(code + trailing);
-  else if (choice === "diff") {
-    openCompare({ title: `AI edit: ${instruction}`, originalLabel: "current", modifiedLabel: "proposed", original: c.code, modified: code + trailing, languageHint: c.ed.path });
-    toast("Proposed change", { duration: 120_000, action: { label: "Apply", onClick: apply } });
-  }
+  const ed = getActiveEditor();
+  if (!ed) return void toast.error("Open a file in the editor first");
+  openInlineEdit(ed.view, ed.languageId, ed.path);
 }
 
 export async function aiExplainStackTrace(): Promise<void> {
@@ -239,7 +218,17 @@ export async function explainErrorText(trace: string): Promise<void> {
   if (reply) openTextViewer("Error explained", reply, "error.md");
 }
 
+/** Send the last failed terminal command and its output to the AI panel agent. */
+export async function aiFixLastCommand(): Promise<void> {
+  const { lastTerminalOutput } = await import("@/modules/ai/lib/attachSources");
+  const { sendToAi } = await import("@/modules/ai/lib/sendToAi");
+  const out = lastTerminalOutput();
+  if (!out) return void toast.info("No finished terminal command to fix yet");
+  sendToAi({ ...out, prompt: "This command didn't do what I wanted. Its output is attached. Find the cause and fix it.", send: true });
+}
+
 export const AI_TOOL_ACTIONS = [
+  { id: "ai.fixLastCommand", label: "AI: Fix the last terminal command", keywords: ["fix", "error", "failed", "terminal", "agent", "ai"], run: aiFixLastCommand },
   { id: "ai.explain", label: "AI: Explain this code (selection or file)", keywords: ["explain", "understand", "what does", "ai"], run: aiExplain },
   { id: "ai.docComment", label: "AI: Write a doc comment for the selection", keywords: ["docstring", "jsdoc", "documentation", "comment", "ai"], run: aiDocComment },
   { id: "ai.tests", label: "AI: Generate unit tests", keywords: ["tests", "unit test", "coverage", "pytest", "vitest", "ai"], run: aiTests },

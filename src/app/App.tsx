@@ -211,6 +211,9 @@ import { isDebugging, isPaused, openLaunchJson, toggleBreakpointAtCursor } from 
 import { debugCommand, startOrContinue, stopDebugging, useDebugStore } from "@/modules/debug/store";
 import { goToLinePrompt, goToSymbolCmd } from "@/modules/editor/lib/textTools/commands";
 import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
+import { InlineEditOverlay } from "@/modules/ai/inline/InlineEditOverlay";
+import { AcpNotificationsBridge } from "@/modules/ai/acp/AcpNotificationsBridge";
+import { openInlineEdit } from "@/modules/ai/inline/inlineEdit";
 import { installTerminalFeatures } from "@/modules/terminal/features";
 import { useLastCommandStore } from "@/modules/terminal/features/lastCommandStore";
 
@@ -1777,6 +1780,10 @@ export default function App() {
 			// Route through the wrapper so keyboard activation dismisses the
 			// popup exactly like clicking the button does.
 			"ai.askSelection": () => onAskFromSelection(),
+			"ai.inlineEdit": () => {
+				const ed = getActiveEditor();
+				if (ed) openInlineEdit(ed.view, ed.languageId, ed.path);
+			},
 			"shortcuts.open": () => setShortcutsOpen((v) => !v),
 			"settings.open": () => openSettingsTab(),
 			"sidebar.toggle": toggleSidebar,
@@ -2924,6 +2931,7 @@ export default function App() {
 					<QuickPickHost />
 					<WrappedHost />
 					<CompareDialog />
+					<InlineEditOverlay />
 					<MergeEditorDialog />
 					<RebaseEditorDialog />
 
@@ -2944,6 +2952,7 @@ export default function App() {
 								closeAiDiffTab={closeAiDiffTab}
 							/>
 							<LocalAgentNotificationsBridge />
+							<AcpNotificationsBridge />
 						</>
 					) : null}
 

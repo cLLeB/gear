@@ -1,5 +1,5 @@
 import { quickPick } from "@/modules/quick-pick";
-import { explainLastCommandWithAi } from "../ai/explainFailure";
+import { explainLastCommandWithAi, fixLastCommandWithAi } from "../ai/explainFailure";
 import { TERMINAL_ACTIONS } from "../actions/terminalActions";
 import { formatDurationShort, useLastCommandStore } from "./lastCommandStore";
 
@@ -19,11 +19,13 @@ export function LastCommandPill() {
         { label: "Rerun", value: "terminal.rerunLastCommand" },
         { label: "Copy command", value: "terminal.copyLastCommand" },
         { label: "Copy output", value: "terminal.copyLastOutput" },
+        ...(ok ? [] : [{ label: "Fix it with AI", value: "fix", detail: "The agent reads the output and fixes the cause" }]),
         { label: ok ? "Ask AI about it" : "Ask AI why it failed", value: "ai" },
       ],
       { title: `$ ${last.command}`, placeholder: `${ok ? "succeeded" : `exit ${last.exitCode}`}${duration ? ` in ${duration}` : ""}` },
     );
-    if (choice === "ai") explainLastCommandWithAi();
+    if (choice === "fix") fixLastCommandWithAi();
+    else if (choice === "ai") explainLastCommandWithAi();
     else if (choice) runAction(choice);
   };
   return (

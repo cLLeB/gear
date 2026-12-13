@@ -63,6 +63,11 @@ export class AcpClient {
     return this.request<NewSessionResult>("session/new", { cwd, mcpServers: [] });
   }
 
+  /** Reopen an earlier session; the agent replays its history as session updates first. */
+  loadSession(sessionId: string, cwd: string): Promise<Partial<NewSessionResult> | null> {
+    return this.request<Partial<NewSessionResult> | null>("session/load", { sessionId, cwd, mcpServers: [] });
+  }
+
   authenticate(methodId: string): Promise<unknown> {
     return this.request("authenticate", { methodId });
   }

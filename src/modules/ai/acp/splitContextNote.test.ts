@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/app/appBridge", () => ({ app: () => ({ workspaceRoot: () => null, openFile: () => {} }) }));
 
 import { ambientNote } from "../lib/ambientContext";
-import { splitContextNote } from "./AcpConversation";
+import { splitContextNote } from "./messageParts";
 
 describe("splitContextNote", () => {
   it("turns the open-file note into a chip", () => {

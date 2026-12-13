@@ -5,8 +5,8 @@
  */
 
 import { type Diagnostic, linter } from "@codemirror/lint";
-import { type Extension, StateEffect, type Text } from "@codemirror/state";
-import { type EditorView, ViewPlugin } from "@codemirror/view";
+import { type ChangeDesc, type Extension, StateEffect, type Text } from "@codemirror/state";
+import { type EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { matchProblems, type Problem, resolveProblemPath } from "@/modules/terminal/features/problemMatchers";
 
 export type RunProblem = Problem & { path: string };
@@ -61,6 +61,25 @@ export function problemRange(doc: Text, p: Pick<Problem, "line" | "column">): { 
   return { from: line.from + indent, to: Math.max(line.from + indent, line.to) };
 }
 
+/**
+ * After an edit: problems on lines the edit touched are dropped (that is the
+ * fix, or the code they pointed at is gone); the rest follow their line.
+ */
+export function remapProblems(list: RunProblem[], before: Text, after: Text, changes: ChangeDesc): RunProblem[] {
+  const out: RunProblem[] = [];
+  for (const p of list) {
+    if (p.line < 1 || p.line > before.lines) continue;
+    const line = before.line(p.line);
+    let touched = false;
+    changes.iterChangedRanges((fromA, toA) => {
+      if (fromA <= line.to && toA >= line.from) touched = true;
+    });
+    if (touched) continue;
+    out.push({ ...p, line: after.lineAt(changes.mapPos(line.from)).number });
+  }
+  return out;
+}
+
 /** Editor extension: shows the last run's problems for the file `getPath()` returns. */
 export function runProblems(getPath: () => string | undefined | null): Extension {
   const source = linter(
@@ -89,6 +108,19 @@ export function runProblems(getPath: () => string | undefined | null): Extension
         const relint = () => queueMicrotask(() => view.dom.isConnected && view.dispatch({ effects: problemsChanged.of(null) }));
         listeners.add(relint);
         this.off = () => listeners.delete(relint);
+      }
+      update(update: ViewUpdate) {
+        if (!update.docChanged) return;
+        const path = getPath();
+        const key = path ? keyOf(path) : null;
+        const mine = key ? problems.get(key) : undefined;
+        if (!key || !mine?.length) return;
+        const next = remapProblems(mine, update.startState.doc, update.state.doc, update.changes);
+        if (next.length === mine.length && next.every((p, i) => p.line === mine[i].line)) return;
+        const all = new Map(problems);
+        if (next.length) all.set(key, next);
+        else all.delete(key);
+        publish(all);
       }
       destroy() {
         this.off();

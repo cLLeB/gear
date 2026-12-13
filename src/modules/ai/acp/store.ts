@@ -6,11 +6,23 @@ import { create } from "zustand";
 import { app } from "@/app/appBridge";
 import { native } from "@/modules/ai/lib/native";
 import { type AgentId, agentDef, type EngineId, firstInstalled } from "./agents";
+import { invoke } from "@tauri-apps/api/core";
+import { currentWorkspaceEnv } from "@/modules/workspace";
+import { editTargets, type FileChange, originalFrom, recordWrite } from "./changes";
 import { AcpClient, sliceLines } from "./client";
-import { loadHistory, type SavedConversation, saveHistory, titleFor, upsert } from "./history";
+import { loadHistory, type SavedConversation, saveHistory, storableChanges, titleFor, upsert } from "./history";
 import { applyUpdate, type AuthMethod, autoAnswer, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest } from "./protocol";
 
 const ENGINE_KEY = "gear.ai.engine";
+const modeKey = (engine: EngineId) => `gear.ai.mode.${engine}`;
+
+function savedMode(engine: EngineId): string | null {
+  try {
+    return localStorage.getItem(modeKey(engine));
+  } catch {
+    return null;
+  }
+}
 
 function savedEngine(): EngineId {
   try {
@@ -34,6 +46,8 @@ export async function ensureUsableEngine(hasKeyOrLocal: boolean): Promise<Engine
   if (id) useAcpStore.getState().setEngine(id);
   return id;
 }
+
+export type AgentCommand = { name: string; description: string; hint?: string };
 
 export type Status = "idle" | "starting" | "working" | "signin" | "error";
 
@@ -59,6 +73,13 @@ interface AcpState {
   answer: (id: number, outcome: PermissionOutcome) => void;
   signIn: (methodId: string) => Promise<void>;
   setMode: (modeId: string) => void;
+  /** Slash commands the agent offers (its built-ins and the user's own). */
+  commands: AgentCommand[];
+  /** Messages written while the agent was busy, sent in order as each turn ends. */
+  queued: { id: number; text: string; images: { mimeType: string; data: string }[] }[];
+  unqueue: (id: number) => void;
+  /** Next mode in the agent's list (Shift+Tab, as in Claude Code). */
+  cycleMode: () => void;
   reset: () => Promise<void>;
   /** Saved conversations with the agents, newest first. */
   history: SavedConversation[];
@@ -69,6 +90,15 @@ interface AcpState {
   /** Show a saved conversation (read-only; sending starts a new chat). */
   openSaved: (id: string) => Promise<void>;
   deleteSaved: (id: string) => void;
+  /** Files the agent wrote in the live conversation, with their content from before. */
+  changes: FileChange[];
+  /** Put one file back as it was before the agent touched it (deleting it if the agent created it). */
+  undoChange: (path: string) => Promise<void>;
+  undoAllChanges: () => Promise<void>;
+  /** Accept everything: stop tracking the current changes. */
+  keepChanges: () => void;
+  /** The file now holds `content` after a review (some changes may have been undone). */
+  settleChange: (path: string, content: string) => void;
 }
 
 // The live connection is kept outside React state: it is not serialisable.
@@ -76,9 +106,14 @@ let client: AcpClient | null = null;
 let sessionId: string | null = null;
 let sessionCwd: string | null = null;
 let permissionSeq = 0;
+let queueSeq = 0;
 // The live conversation's identity in the history.
 let conversationId: string | null = null;
 let conversationStarted = 0;
+// While an earlier session loads, the agent replays its history: the saved
+// transcript is already on screen, so those updates are dropped.
+let replaying = false;
+let resumed = false;
 
 const cwdNow = () => app().workspaceRoot() ?? null;
 
@@ -91,29 +126,81 @@ function abs(path: string): string {
 export const useAcpStore = create<AcpState>((set, get) => {
   /** Write the live conversation into the history (nothing to save until the user said something). */
   const persist = () => {
-    const { items, engine, viewing } = get();
-    if (viewing || !items.some((i) => i.kind === "user")) return;
+    const { items, engine, viewing, changes } = get();
+    // Reading an earlier chat: only its change list can move (undo, keep).
+    if (viewing) {
+      const history = get().history.map((c) => (c.id === viewing ? { ...c, changes: storableChanges(changes) } : c));
+      saveHistory(history);
+      set({ history });
+      return;
+    }
+    if (!items.some((i) => i.kind === "user")) return;
     conversationId ??= `c-${Date.now().toString(36)}`;
     if (!conversationStarted) conversationStarted = Date.now();
-    const history = upsert(get().history, { id: conversationId, agent: engine, title: titleFor(items), cwd: sessionCwd ?? cwdNow(), startedAt: conversationStarted, updatedAt: Date.now(), items });
+    const history = upsert(get().history, { id: conversationId, agent: engine, title: titleFor(items), cwd: sessionCwd ?? cwdNow(), startedAt: conversationStarted, updatedAt: Date.now(), items, sessionId: sessionId ?? undefined, changes: storableChanges(changes) });
     saveHistory(history);
     set({ history });
   };
   const persistSoon = () => setTimeout(persist, 300);
   const startFresh = () => {
+    resumed = false;
+    baselines.clear();
+    toolPaths.clear();
     conversationId = null;
     conversationStarted = 0;
   };
 
+  /** Text content on disk; null when missing, undefined when binary or too large. */
+  const readText = async (path: string): Promise<string | null | undefined> => {
+    try {
+      const r = await native.readFile(path);
+      return r.kind === "text" ? r.content : undefined;
+    } catch {
+      return null;
+    }
+  };
+  // Agents like Claude Code edit files with their own tools, not through
+  // writeTextFile: snapshot the files a tool call names when it's announced,
+  // and record the change once it completes.
+  const baselines = new Map<string, Promise<string | null | undefined>>();
+  const toolPaths = new Map<string, string[]>();
+  const trackToolCall = (t: { toolCallId?: string; kind?: string | null; status?: string | null; content?: unknown[] | null; locations?: { path: string }[] | null }) => {
+    const id = t.toolCallId ?? "";
+    for (const target of editTargets(t)) {
+      const path = abs(target.path);
+      if (!baselines.has(path) && !get().changes.some((c) => c.path === path))
+        baselines.set(path, readText(path).then((disk) => (disk === undefined ? undefined : originalFrom(disk, target))));
+      const known = toolPaths.get(id) ?? [];
+      if (!known.includes(path)) toolPaths.set(id, [...known, path]);
+    }
+    if (t.status !== "completed") return;
+    const paths = toolPaths.get(id) ?? [];
+    toolPaths.delete(id);
+    for (const path of paths) {
+      void (async () => {
+        const original = await baselines.get(path);
+        const now = await readText(path);
+        if (original === undefined || now === undefined) return;
+        const tracked = get().changes.some((c) => c.path === path);
+        if (!tracked && original === now) return;
+        set((s) => ({ changes: recordWrite(s.changes, path, original, now ?? "") }));
+      })();
+    }
+  };
+
   const handlers = {
     onUpdate: (sid: string, update: Parameters<typeof applyUpdate>[1]) => {
-      if (sid !== sessionId) return;
+      if (replaying || sid !== sessionId) return;
       set((s) => ({ items: applyUpdate(s.items, update) }));
-      const u = update as { sessionUpdate: string; currentModeId?: string };
+      if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") trackToolCall(update as Parameters<typeof trackToolCall>[0]);
+      const u = update as { sessionUpdate: string; currentModeId?: string; availableCommands?: { name: string; description?: string; input?: { hint?: string } | null }[] };
       if (u.sessionUpdate === "current_mode_update" && u.currentModeId) set({ modeId: u.currentModeId });
+      if (u.sessionUpdate === "available_commands_update" && Array.isArray(u.availableCommands))
+        set({ commands: u.availableCommands.map((c) => ({ name: c.name, description: c.description ?? "", hint: c.input?.hint ?? undefined })) });
     },
     onPermission: (request: PermissionRequest) =>
       new Promise<PermissionOutcome>((resolve) => {
+        trackToolCall({ ...request.toolCall, status: null });
         const id = ++permissionSeq;
         set((s) => ({ permissions: [...s.permissions, { id, request, resolve }] }));
       }),
@@ -123,7 +210,20 @@ export const useAcpStore = create<AcpState>((set, get) => {
       return sliceLines(r.content, line, limit);
     },
     writeTextFile: async (path: string, content: string) => {
-      await native.writeFile(abs(path), content, "agent");
+      const full = abs(path);
+      const tracked = get().changes.some((c) => c.path === full);
+      let original: string | null | undefined = null;
+      if (!tracked) {
+        try {
+          const r = await native.readFile(full);
+          // Binary or huge files can't be shown or restored as text: not tracked.
+          original = r.kind === "text" ? r.content : undefined;
+        } catch {
+          original = null; // doesn't exist yet: the agent is creating it
+        }
+      }
+      await native.writeFile(full, content, "agent");
+      if (tracked || original !== undefined) set((s) => ({ changes: recordWrite(s.changes, full, original ?? null, content) }));
     },
     onExit: () => {
       // Answer any open questions so nothing waits on a dead process.
@@ -135,9 +235,41 @@ export const useAcpStore = create<AcpState>((set, get) => {
   };
 
   /** Starts the agent and a session in the current workspace when needed. */
+  /** Continue a saved session; false when the agent can't (the caller starts a new one). */
+  const resumeSession = async (saved: SavedConversation): Promise<boolean> => {
+    const engine = get().engine;
+    if (engine === "gear" || !saved.sessionId || saved.agent !== engine) return false;
+    await stopClient();
+    set({ status: "starting", error: null });
+    const c = new AcpClient(agentDef(engine), handlers);
+    client = c;
+    try {
+      const info = await c.start(saved.cwd);
+      if (!info.agentCapabilities?.loadSession) {
+        await stopClient();
+        return false;
+      }
+      replaying = true;
+      sessionId = saved.sessionId;
+      sessionCwd = saved.cwd;
+      const s = await c.loadSession(saved.sessionId, saved.cwd ?? ".");
+      set({ modes: s?.modes?.availableModes.map((m) => ({ id: m.id, name: m.name })) ?? get().modes, modeId: s?.modes?.currentModeId ?? get().modeId, authMethods: [] });
+      return true;
+    } catch {
+      sessionId = null;
+      sessionCwd = null;
+      await stopClient();
+      return false;
+    } finally {
+      replaying = false;
+    }
+  };
+
   const ensureSession = async (): Promise<boolean> => {
     const engine = get().engine;
     if (engine === "gear") return false;
+    // A resumed session keeps the folder it was started in.
+    if (client?.alive && sessionId && resumed) return true;
     const cwd = cwdNow();
     if (client?.alive && sessionId && sessionCwd === cwd) return true;
     await stopClient();
@@ -151,6 +283,11 @@ export const useAcpStore = create<AcpState>((set, get) => {
         sessionId = s.sessionId;
         sessionCwd = cwd;
         set({ modes: s.modes?.availableModes.map((m) => ({ id: m.id, name: m.name })) ?? [], modeId: s.modes?.currentModeId ?? null, authMethods: [] });
+        // Start in the mode the user last picked for this agent.
+        const preferred = savedMode(engine);
+        if (preferred && preferred !== s.modes?.currentModeId && s.modes?.availableModes.some((m) => m.id === preferred)) {
+          await c.setMode(s.sessionId, preferred).then(() => set({ modeId: preferred }), () => {});
+        }
         return true;
       } catch (e) {
         if (isAuthError(e)) {
@@ -191,14 +328,28 @@ export const useAcpStore = create<AcpState>((set, get) => {
       }
       if (engine === get().engine) return;
       void stopClient();
-      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], modes: [], modeId: null });
+      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], modes: [], modeId: null, changes: [], commands: [] });
     },
     send: async (text, images = []) => {
-      if (get().status === "working" || get().status === "starting") return;
-      // Writing from a saved conversation starts a new one: the agent can't resume it.
-      if (get().viewing) {
-        startFresh();
-        set({ viewing: null, items: [] });
+      if (get().status === "working" || get().status === "starting") {
+        set((s) => ({ queued: [...s.queued, { id: ++queueSeq, text, images }] }));
+        return;
+      }
+      // Writing from a saved conversation continues it when the agent can
+      // reload its session; otherwise it starts a new one.
+      const viewing = get().viewing ? get().history.find((h) => h.id === get().viewing) : undefined;
+      if (viewing) {
+        set({ viewing: null });
+        if (await resumeSession(viewing)) {
+          conversationId = viewing.id;
+          conversationStarted = viewing.startedAt;
+          resumed = true;
+          set({ status: "idle" });
+        } else {
+          startFresh();
+          // Only worth saying when there was a session to reopen.
+          set({ status: "idle", changes: [], items: viewing.sessionId ? [{ kind: "notice", tone: "info", text: `${agentDef(get().engine as AgentId).name} couldn't reopen that chat, so this is a new one.` }] : [] });
+        }
       }
       set((s) => ({ items: [...s.items, { kind: "user", text }], error: null }));
       if (!(await ensureSession()) || !client || !sessionId) return;
@@ -213,7 +364,16 @@ export const useAcpStore = create<AcpState>((set, get) => {
         else set({ status: "error", error: e instanceof Error ? e.message : String(e) });
       }
       persist();
+      // The next queued message goes once this turn is over (not after an error).
+      const next = get().status === "idle" ? get().queued[0] : undefined;
+      if (next) {
+        set((s) => ({ queued: s.queued.filter((q) => q.id !== next.id) }));
+        setTimeout(() => void get().send(next.text, next.images), 0);
+      }
     },
+    queued: [],
+    commands: [],
+    unqueue: (id) => set((s) => ({ queued: s.queued.filter((q) => q.id !== id) })),
     cancel: () => {
       if (client && sessionId) client.cancel(sessionId);
       for (const p of get().permissions) p.resolve({ outcome: "cancelled" });
@@ -237,12 +397,50 @@ export const useAcpStore = create<AcpState>((set, get) => {
       }
     },
     setMode: (modeId) => {
+      try {
+        localStorage.setItem(modeKey(get().engine), modeId);
+      } catch {
+        /* storage unavailable */
+      }
       if (client && sessionId) void client.setMode(sessionId, modeId).then(() => set({ modeId }));
+      else set({ modeId });
+    },
+    cycleMode: () => {
+      // Like Claude Code, Shift+Tab never lands on a mode that skips every
+      // permission prompt; that one is picked from the menu on purpose.
+      const { modeId } = get();
+      const modes = get().modes.filter((m) => !/bypass/i.test(m.id) || m.id === modeId);
+      if (modes.length < 2) return;
+      const i = modes.findIndex((m) => m.id === modeId);
+      const next = modes[(i + 1) % modes.length];
+      get().setMode(next.id === modeId ? modes[0].id : next.id);
     },
     reset: async () => {
       await stopClient();
       startFresh();
-      set({ status: "idle", items: [], error: null, permissions: [], authMethods: [], viewing: null });
+      set({ status: "idle", items: [], error: null, permissions: [], authMethods: [], viewing: null, changes: [], queued: [] });
+    },
+    changes: [],
+    undoChange: async (path) => {
+      const c = get().changes.find((x) => x.path === path);
+      if (!c) return;
+      if (c.original === null) await invoke("fs_delete", { path, workspace: currentWorkspaceEnv() });
+      else await native.writeFile(path, c.original, "user");
+      baselines.delete(path);
+      set((s) => ({ changes: s.changes.filter((x) => x.path !== path) }));
+      persist();
+    },
+    undoAllChanges: async () => {
+      for (const c of get().changes) await get().undoChange(c.path);
+    },
+    settleChange: (path, content) => {
+      set((s) => ({ changes: s.changes.filter((c) => c.path !== path || c.original !== content).map((c) => (c.path === path ? { ...c, current: content } : c)) }));
+      persist();
+    },
+    keepChanges: () => {
+      baselines.clear();
+      set({ changes: [] });
+      persist();
     },
     history: loadHistory(),
     viewing: null,
@@ -257,7 +455,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       persist();
       await stopClient();
       startFresh();
-      set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id });
+      set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id, changes: saved.changes ?? [] });
     },
     deleteSaved: (id) => {
       const history = get().history.filter((c) => c.id !== id);

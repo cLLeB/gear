@@ -15,6 +15,12 @@ describe("attach sources", () => {
     expect(t).toMatch(/^… \(45 earlier characters left out\)/);
   });
 
+  it("masks tokens before output goes to a model", () => {
+    const out = tail(`pushing with ghp_${"a".repeat(36)}\nfailed`);
+    expect(out).not.toContain("ghp_");
+    expect(out).toContain("<REDACTED:github-token>");
+  });
+
   it("returns nothing when there is nothing to attach", async () => {
     expect(lastTerminalOutput()).toBeNull();
     expect(runPanelOutput()).toBeNull();

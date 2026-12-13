@@ -69,7 +69,7 @@ export function ViewingBanner() {
   return (
     <div className="flex items-center gap-2 border-b border-border/50 bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground" data-ai-viewing>
       <span className="min-w-0 flex-1 truncate">
-        Earlier chat with {engineLabel(saved.agent)} · {relativeTime(saved.updatedAt)} — sending starts a new chat
+        Earlier chat with {engineLabel(saved.agent)} · {relativeTime(saved.updatedAt)} — {saved.sessionId ? "sending continues it" : "sending starts a new chat"}
       </span>
       <button type="button" onClick={() => void newChat()} className="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-foreground hover:bg-muted">
         New chat
