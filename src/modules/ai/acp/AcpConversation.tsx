@@ -32,6 +32,7 @@ import { ErrorCard, PanelEmptyState, UserBubble, WorkingDots } from "../componen
 import { agentDef, type AgentId, type Availability, detectAgents } from "./agents";
 import type { DiffContent, Item, ToolItem } from "./protocol";
 import { ViewingBanner } from "./AgentHistoryPicker";
+import { ChangesBar } from "./ChangesBar";
 import { useAcpStore } from "./store";
 
 type Icon = ComponentProps<typeof HugeiconsIcon>["icon"];
@@ -379,6 +380,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
           <ConversationScrollButton />
         </Conversation>
       )}
+      <ChangesBar />
       <Permissions />
     </div>
   );

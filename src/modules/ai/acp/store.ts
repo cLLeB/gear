@@ -6,6 +6,9 @@ import { create } from "zustand";
 import { app } from "@/app/appBridge";
 import { native } from "@/modules/ai/lib/native";
 import { type AgentId, agentDef, type EngineId, firstInstalled } from "./agents";
+import { invoke } from "@tauri-apps/api/core";
+import { currentWorkspaceEnv } from "@/modules/workspace";
+import { editTargets, type FileChange, originalFrom, recordWrite } from "./changes";
 import { AcpClient, sliceLines } from "./client";
 import { loadHistory, type SavedConversation, saveHistory, titleFor, upsert } from "./history";
 import { applyUpdate, type AuthMethod, autoAnswer, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest } from "./protocol";
@@ -69,6 +72,13 @@ interface AcpState {
   /** Show a saved conversation (read-only; sending starts a new chat). */
   openSaved: (id: string) => Promise<void>;
   deleteSaved: (id: string) => void;
+  /** Files the agent wrote in the live conversation, with their content from before. */
+  changes: FileChange[];
+  /** Put one file back as it was before the agent touched it (deleting it if the agent created it). */
+  undoChange: (path: string) => Promise<void>;
+  undoAllChanges: () => Promise<void>;
+  /** Accept everything: stop tracking the current changes. */
+  keepChanges: () => void;
 }
 
 // The live connection is kept outside React state: it is not serialisable.
@@ -101,19 +111,61 @@ export const useAcpStore = create<AcpState>((set, get) => {
   };
   const persistSoon = () => setTimeout(persist, 300);
   const startFresh = () => {
+    baselines.clear();
+    toolPaths.clear();
     conversationId = null;
     conversationStarted = 0;
+  };
+
+  /** Text content on disk; null when missing, undefined when binary or too large. */
+  const readText = async (path: string): Promise<string | null | undefined> => {
+    try {
+      const r = await native.readFile(path);
+      return r.kind === "text" ? r.content : undefined;
+    } catch {
+      return null;
+    }
+  };
+  // Agents like Claude Code edit files with their own tools, not through
+  // writeTextFile: snapshot the files a tool call names when it's announced,
+  // and record the change once it completes.
+  const baselines = new Map<string, Promise<string | null | undefined>>();
+  const toolPaths = new Map<string, string[]>();
+  const trackToolCall = (t: { toolCallId?: string; kind?: string | null; status?: string | null; content?: unknown[] | null; locations?: { path: string }[] | null }) => {
+    const id = t.toolCallId ?? "";
+    for (const target of editTargets(t)) {
+      const path = abs(target.path);
+      if (!baselines.has(path) && !get().changes.some((c) => c.path === path))
+        baselines.set(path, readText(path).then((disk) => (disk === undefined ? undefined : originalFrom(disk, target))));
+      const known = toolPaths.get(id) ?? [];
+      if (!known.includes(path)) toolPaths.set(id, [...known, path]);
+    }
+    if (t.status !== "completed") return;
+    const paths = toolPaths.get(id) ?? [];
+    toolPaths.delete(id);
+    for (const path of paths) {
+      void (async () => {
+        const original = await baselines.get(path);
+        const now = await readText(path);
+        if (original === undefined || now === undefined) return;
+        const tracked = get().changes.some((c) => c.path === path);
+        if (!tracked && original === now) return;
+        set((s) => ({ changes: recordWrite(s.changes, path, original, now ?? "") }));
+      })();
+    }
   };
 
   const handlers = {
     onUpdate: (sid: string, update: Parameters<typeof applyUpdate>[1]) => {
       if (sid !== sessionId) return;
       set((s) => ({ items: applyUpdate(s.items, update) }));
+      if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") trackToolCall(update as Parameters<typeof trackToolCall>[0]);
       const u = update as { sessionUpdate: string; currentModeId?: string };
       if (u.sessionUpdate === "current_mode_update" && u.currentModeId) set({ modeId: u.currentModeId });
     },
     onPermission: (request: PermissionRequest) =>
       new Promise<PermissionOutcome>((resolve) => {
+        trackToolCall({ ...request.toolCall, status: null });
         const id = ++permissionSeq;
         set((s) => ({ permissions: [...s.permissions, { id, request, resolve }] }));
       }),
@@ -123,7 +175,20 @@ export const useAcpStore = create<AcpState>((set, get) => {
       return sliceLines(r.content, line, limit);
     },
     writeTextFile: async (path: string, content: string) => {
-      await native.writeFile(abs(path), content, "agent");
+      const full = abs(path);
+      const tracked = get().changes.some((c) => c.path === full);
+      let original: string | null | undefined = null;
+      if (!tracked) {
+        try {
+          const r = await native.readFile(full);
+          // Binary or huge files can't be shown or restored as text: not tracked.
+          original = r.kind === "text" ? r.content : undefined;
+        } catch {
+          original = null; // doesn't exist yet: the agent is creating it
+        }
+      }
+      await native.writeFile(full, content, "agent");
+      if (tracked || original !== undefined) set((s) => ({ changes: recordWrite(s.changes, full, original ?? null, content) }));
     },
     onExit: () => {
       // Answer any open questions so nothing waits on a dead process.
@@ -191,7 +256,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       }
       if (engine === get().engine) return;
       void stopClient();
-      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], modes: [], modeId: null });
+      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], modes: [], modeId: null, changes: [] });
     },
     send: async (text, images = []) => {
       if (get().status === "working" || get().status === "starting") return;
@@ -242,7 +307,23 @@ export const useAcpStore = create<AcpState>((set, get) => {
     reset: async () => {
       await stopClient();
       startFresh();
-      set({ status: "idle", items: [], error: null, permissions: [], authMethods: [], viewing: null });
+      set({ status: "idle", items: [], error: null, permissions: [], authMethods: [], viewing: null, changes: [] });
+    },
+    changes: [],
+    undoChange: async (path) => {
+      const c = get().changes.find((x) => x.path === path);
+      if (!c) return;
+      if (c.original === null) await invoke("fs_delete", { path, workspace: currentWorkspaceEnv() });
+      else await native.writeFile(path, c.original, "user");
+      baselines.delete(path);
+      set((s) => ({ changes: s.changes.filter((x) => x.path !== path) }));
+    },
+    undoAllChanges: async () => {
+      for (const c of get().changes) await get().undoChange(c.path);
+    },
+    keepChanges: () => {
+      baselines.clear();
+      set({ changes: [] });
     },
     history: loadHistory(),
     viewing: null,
@@ -257,7 +338,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       persist();
       await stopClient();
       startFresh();
-      set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id });
+      set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id, changes: [] });
     },
     deleteSaved: (id) => {
       const history = get().history.filter((c) => c.id !== id);
