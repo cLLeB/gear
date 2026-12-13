@@ -201,6 +201,10 @@ jobs:
           rm -f squashfs-root/usr/lib/libwayland-client.so.0 \
                 squashfs-root/usr/lib/libwayland-egl.so.1 \
                 squashfs-root/usr/lib/libwayland-cursor.so.0
+          # mktemp -d and the extracted tree come out owner-only (0700), and
+          # appimagetool refuses to pack an AppDir other users can't read.
+          chmod -R a+rX squashfs-root
+          chmod a+rx squashfs-root/AppRun
           curl -fsSL -o appimagetool.AppImage \
             https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x appimagetool.AppImage
