@@ -1,3 +1,4 @@
+import { ErrorCard, UserBubble, WorkingDots } from "./panelParts";
 import {
   Conversation,
   ConversationContent,
@@ -37,7 +38,6 @@ import {
   TerminalIcon,
 } from "@hugeicons/core-free-icons";
 import { SLASH_COMMANDS, Gear_CMD_RE } from "../lib/slashCommands";
-import { Spinner } from "@/components/ui/spinner";
 import { useChatStore, sendMessage } from "../store/chatStore";
 import type {
   ChatStatus,
@@ -225,7 +225,7 @@ export function AiChatView({
 
   return (
     <Conversation>
-      <ConversationContent className="gap-5 p-3">
+      <ConversationContent className="gap-3.5 px-3.5 py-3">
         {messages.map((m) => (
           <RenderedMessage
             key={m.id}
@@ -240,12 +240,7 @@ export function AiChatView({
             onDismiss={() => patchAgentMeta({ compactionNotice: null })}
           />
         )}
-        {showSpinner && (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Spinner />
-            <span className="truncate">{step ?? "Thinking…"}</span>
-          </div>
-        )}
+        {showSpinner && <WorkingDots label={step ?? "Thinking…"} />}
         {showContinue && (
           <ContinueRow
             onContinue={() => {
@@ -256,21 +251,7 @@ export function AiChatView({
             }}
           />
         )}
-        {error && (
-          <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-            <div className="font-medium">Request failed.</div>
-            <div className="mt-0.5 leading-relaxed opacity-90">
-              {error.message}
-            </div>
-            <button
-              type="button"
-              onClick={clearError}
-              className="mt-1 underline opacity-80 hover:opacity-100"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
+        {error && <ErrorCard title="Request failed" message={error.message} actionLabel="Dismiss" onAction={clearError} />}
       </ConversationContent>
       <ConversationScrollButton />
     </Conversation>
@@ -358,20 +339,16 @@ const RenderedMessage = memo(function RenderedMessage({
     const withoutCmd = cmdMatch ? rawText.slice(cmdMatch[0].length) : rawText;
     const stripped = stripUserContextBlocks(withoutCmd);
 
-    return (
-      <Message from="user">
-        <MessageContent>
-          {commandName ? <CommandSnippet name={commandName} /> : null}
-          {stripped.chips.length > 0 ? (
-            <ContextChips chips={stripped.chips} />
-          ) : null}
-          {stripped.text ? (
-            <p className="whitespace-pre-wrap wrap-break-word">
-              {stripped.text}
-            </p>
-          ) : null}
-        </MessageContent>
-      </Message>
+    const chips = (
+      <>
+        {commandName ? <CommandSnippet name={commandName} /> : null}
+        {stripped.chips.length > 0 ? <ContextChips chips={stripped.chips} /> : null}
+      </>
+    );
+    return stripped.text ? (
+      <UserBubble chips={chips}>{stripped.text}</UserBubble>
+    ) : (
+      <div className="ml-10 flex flex-col items-end gap-1 self-end">{chips}</div>
     );
   }
 

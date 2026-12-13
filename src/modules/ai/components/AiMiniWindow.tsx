@@ -19,13 +19,12 @@ import { cn } from "@/lib/utils";
 import { useChat, type UIMessage } from "@ai-sdk/react";
 import {
   Add01Icon,
-  AlertCircleIcon,
   ArrowDown01Icon,
   Cancel01Icon,
   Delete02Icon,
   Download01Icon,
-  FilterIcon,
-  TerminalIcon,
+  LayoutBottomIcon,
+  LayoutRightIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { motion } from "motion/react";
@@ -37,7 +36,9 @@ import type { ResizeDir } from "../lib/miniWindowGeometry";
 import type { SessionMeta } from "../lib/sessions";
 import { useMiniWindowGeometry } from "../lib/useMiniWindowGeometry";
 import { useAgentsStore } from "../store/agentsStore";
-import { getOrCreateChat, useChatStore } from "../store/chatStore";
+import { type AiDock, getOrCreateChat, useChatStore } from "../store/chatStore";
+import { AiInputBar } from "./AiInputBar";
+import { PanelEmptyState } from "./panelParts";
 import { exportConversationAsMarkdown } from "../lib/exportConversation";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { usePlanStore } from "../store/planStore";
@@ -45,30 +46,11 @@ import { AgentSwitcher } from "./AgentSwitcher";
 import { AiChatView } from "./AiChat";
 import { AcpConversation } from "../acp/AcpConversation";
 import { EngineSwitcher } from "../acp/EngineSwitcher";
+import { AgentHistoryPicker } from "../acp/AgentHistoryPicker";
 import { useAcpStore } from "../acp/store";
 import { PlanDiffReview } from "./PlanDiffReview";
 import { TodoStrip } from "./TodoStrip";
 
-const SUGGESTIONS = [
-  {
-    label: "Explain the last error",
-    hint: "Read the terminal buffer",
-    icon: AlertCircleIcon,
-    text: "Explain the last error in the terminal.",
-  },
-  {
-    label: "Generate a command",
-    hint: "Tell me what you want to do",
-    icon: TerminalIcon,
-    text: "Give me a command to ",
-  },
-  {
-    label: "Summarize buffer",
-    hint: "Recap recent activity",
-    icon: FilterIcon,
-    text: "Summarize what just happened in the terminal.",
-  },
-];
 
 const RESIZE_HANDLE_CLASS: Record<ResizeDir, string> = {
   n: "top-0 left-3 right-3 h-1.5 cursor-ns-resize",
@@ -99,7 +81,11 @@ function ResizeHandle({
   );
 }
 
-export function AiMiniWindow() {
+/**
+ * The AI conversation. Docked (the default) it fills its slot beside or under
+ * the workspace and carries its own composer; undocked it floats.
+ */
+export function AiMiniWindow({ docked }: { docked?: AiDock } = {}) {
   const closeMini = useChatStore((s) => s.closeMini);
   const sessionId = useChatStore((s) => s.activeSessionId);
   const apiKeys = useChatStore((s) => s.apiKeys);
@@ -128,6 +114,13 @@ export function AiMiniWindow() {
   const hasComposer = hasAnyKey(apiKeys) || hasLocalModel;
 
   const { ref, onHeaderPointerDown, startResize } = useMiniWindowGeometry();
+  const noDrag = () => {};
+  const closePanel = useChatStore((s) => s.closePanel);
+  // Docked, closing hides the whole AI panel, composer included.
+  const closeDocked = () => {
+    closeMini();
+    closePanel();
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -141,6 +134,25 @@ export function AiMiniWindow() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [closeMini]);
+
+  if (docked) {
+    return (
+      <div
+        data-ai-panel={docked}
+        className="no-scrollbar-deep relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border/40 bg-card text-[12px] shadow-sm"
+      >
+        {sessionId ? (
+          <Body sessionId={sessionId} hasComposer={hasComposer} onClose={closeDocked} onExpand={expandToPanel} onHeaderPointerDown={noDrag} docked={docked} />
+        ) : (
+          <EmptyShell onClose={closeDocked} onExpand={expandToPanel} onHeaderPointerDown={noDrag} />
+        )}
+        <div className="shrink-0 border-t border-border/40 p-2 pt-1.5">
+          <AiInputBar inPanel />
+        </div>
+        <PlanDiffReview />
+      </div>
+    );
+  }
 
   return (
     <motion.div
@@ -190,12 +202,14 @@ function Body({
   onClose,
   onExpand,
   onHeaderPointerDown,
+  docked,
 }: {
   sessionId: string;
   hasComposer: boolean;
   onClose: () => void;
   onExpand: () => void;
   onHeaderPointerDown: (e: React.PointerEvent) => void;
+  docked?: AiDock;
 }) {
   const focusInput = useChatStore((s) => s.focusInput);
   const step = useChatStore((s) => s.agentMeta.step);
@@ -212,7 +226,7 @@ function Body({
   if (engine !== "gear") {
     return (
       <>
-        <Header step={acpStatus === "starting" ? "Starting…" : null} isBusy={isBusy} onClose={onClose} onExpand={onExpand} onHeaderPointerDown={onHeaderPointerDown} />
+        <Header step={acpStatus === "starting" ? "Starting…" : null} isBusy={isBusy} onClose={onClose} onExpand={onExpand} onHeaderPointerDown={onHeaderPointerDown} docked={docked} />
         <AcpConversation agent={engine} />
       </>
     );
@@ -227,6 +241,7 @@ function Body({
         onExpand={onExpand}
         onHeaderPointerDown={onHeaderPointerDown}
         messages={helpers.messages}
+        docked={docked}
       />
 
       <PlanModeStrip />
@@ -308,6 +323,7 @@ function Header({
   onClose,
   onHeaderPointerDown,
   messages,
+  docked,
 }: {
   step: string | null;
   isBusy: boolean;
@@ -315,7 +331,9 @@ function Header({
   onExpand: () => void;
   onHeaderPointerDown: (e: React.PointerEvent) => void;
   messages?: UIMessage[];
+  docked?: AiDock;
 }) {
+  const setDock = useChatStore((s) => s.setDock);
   const customAgents = useAgentsStore((s) => s.customAgents);
   void customAgents;
   const engine = useAcpStore((s) => s.engine);
@@ -323,23 +341,39 @@ function Header({
   return (
     <div
       onPointerDown={onHeaderPointerDown}
-      className="relative flex h-11 shrink-0 cursor-grab items-center justify-between gap-2 border-b border-border/60 px-3 active:cursor-grabbing"
+      className={cn(
+        "relative flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border/60 px-3",
+        !docked && "cursor-grab active:cursor-grabbing",
+      )}
     >
-      <div className="flex min-w-0 items-center gap-1.5">
-        <EngineSwitcher />
+      <div className="flex min-w-0 shrink-0 items-center gap-1.5">
+        <div className="shrink-0"><EngineSwitcher /></div>
         {engine === "gear" && <AgentSwitcher isMiniWindow />}
         {messages !== undefined ? (
           <ContextIndicator messages={messages} />
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
         {isBusy ? (
           <span className="flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground">
             <Spinner className="size-2.5" />
             <span className="max-w-32 truncate">{step ?? "Thinking…"}</span>
           </span>
         ) : null}
-        <SessionPicker messages={messages} />
+        {engine === "gear" ? <SessionPicker messages={messages} /> : <AgentHistoryPicker />}
+        {docked && (
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            onClick={() => setDock(docked === "right" ? "bottom" : "right")}
+            className="size-5"
+            aria-label={docked === "right" ? "Dock at the bottom" : "Dock on the right"}
+            title={docked === "right" ? "Dock at the bottom" : "Dock on the right"}
+          >
+            <HugeiconsIcon icon={docked === "right" ? LayoutBottomIcon : LayoutRightIcon} size={12} strokeWidth={1.75} />
+          </Button>
+        )}
         <Button
           type="button"
           size="icon"
@@ -593,59 +627,18 @@ function SessionRow({
 
 function EmptyState({ onPick, hasComposer }: { onPick: (text: string) => void; hasComposer: boolean }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8 py-10 text-center">
-      {!hasComposer && (
-        <button
-          type="button"
-          onClick={() => void openSettingsWindow("models")}
-          className={cn(
-            "w-full rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-left",
-            "transition-colors hover:bg-muted/60",
-          )}
-        >
-          <p className="text-[11px] text-muted-foreground">
-            No model connected —{" "}
-            <span className="font-medium text-foreground">
-              open Settings → Models
-            </span>{" "}
-            to get started.
-          </p>
-        </button>
-      )}
-      <img src="/logo.png" alt="Gear" className="size-14 opacity-90" />
-      <div className="space-y-1.5">
-        <p className="text-[14px] font-semibold tracking-tight">
-          Ask Gear anything
-        </p>
-        <p className="max-w-[18rem] text-[11.5px] leading-relaxed text-muted-foreground">
-          Gear sees the active terminal — cwd, recent commands, and output.
-        </p>
-      </div>
-      <div className="flex w-full flex-col gap-2.5">
-        {SUGGESTIONS.map((s) => (
-          <button
-            key={s.label}
-            type="button"
-            onClick={() => onPick(s.text)}
-            className={cn(
-              "group flex items-center gap-2.5 bg-card/70 rounded-lg px-2.5 py-2 border border-border text-left",
-              "transition-colors hover:bg-muted/50 hover:text-foreground",
-            )}
-          >
-            <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/70 text-muted-foreground transition-colors group-hover:bg-foreground/5 group-hover:text-foreground">
-              <HugeiconsIcon icon={s.icon} size={13} strokeWidth={1.75} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-[12px] font-medium text-foreground">
-                {s.label}
-              </div>
-              <div className="text-[10.5px] text-muted-foreground">
-                {s.hint}
-              </div>
-            </div>
+    <PanelEmptyState
+      title="Ask Gear"
+      subtitle="Sees your open file, the active terminal and its output, and asks before it edits or runs anything."
+      onPick={onPick}
+      notice={
+        hasComposer ? undefined : (
+          <button type="button" onClick={() => void openSettingsWindow("models")} className="w-full max-w-sm rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-left text-[11px] text-muted-foreground hover:bg-muted/60">
+            No model connected — <span className="font-medium text-foreground">open Settings → Models</span> to get started.
           </button>
-        ))}
-      </div>
-    </div>
+        )
+      }
+    />
   );
 }
+

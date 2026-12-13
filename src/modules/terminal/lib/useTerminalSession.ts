@@ -330,6 +330,11 @@ export function scrollLeafToLine(leafId: number, line: number): boolean {
 }
 
 /** True while a foreground command owns the leaf (OSC 133 C..D or blocks running). */
+/** The pane is on screen now (its tab, or the Run panel holding it, is showing). */
+export function isLeafOnScreen(leafId: number): boolean {
+  return sessions.get(leafId)?.visibleNow ?? false;
+}
+
 export function isLeafCommandRunning(leafId: number): boolean {
   const s = sessions.get(leafId);
   return !!s && s.commandRunning;

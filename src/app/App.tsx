@@ -39,7 +39,7 @@ import {
 } from "@/modules/agents/lib/launcher";
 import { firePendingReviewForSession } from "@/modules/agents/lib/review";
 import { useManagedAgentsStore } from "@/modules/agents/store/managedAgentsStore";
-import { useAcpStore } from "@/modules/ai/acp/store";
+import { ensureUsableEngine, useAcpStore } from "@/modules/ai/acp/store";
 import {
 	AgentRunBridge,
 	AiInputBar,
@@ -132,10 +132,15 @@ import {
 	canRun,
 	resolveRunSpec,
 	RunDock,
+	type RunFileOptions,
 	RunTrustDialog,
 	useRunConfigs,
+	useFirstLine,
 	useRunFile,
+	useRunDock,
+	useRunResolver,
 } from "@/modules/run";
+import { runSelection } from "@/modules/run/runActions";
 import { useRunTrustStore } from "@/modules/run/lib/trustPrompt";
 import { toast } from "sonner";
 import type { SettingsViewTab } from "@/modules/tabs";
@@ -837,6 +842,8 @@ export default function App() {
 	}, [commandPaletteOpen]);
 	const miniOpen = useChatStore((s) => s.mini.open);
 	const openMini = useChatStore((s) => s.openMini);
+	const closeMini = useChatStore((s) => s.closeMini);
+	const aiDock = useChatStore((s) => s.dock);
 	const toggleMini = useChatStore((s) => s.toggleMini);
 	const focusInput = useChatStore((s) => s.focusInput);
 	const openPanel = useChatStore((s) => s.openPanel);
@@ -871,6 +878,11 @@ export default function App() {
 	const hasComposer = hasAnyKey(apiKeys) || hasLocalModel || agentEngine;
 
 	const [keysLoaded, setKeysLoaded] = useState(false);
+	// Once keys are known: with none (and no local model), an installed Claude
+	// Code / Codex / Gemini CLI becomes the engine, so the AI panel just works.
+	useEffect(() => {
+		if (keysLoaded) void ensureUsableEngine(hasAnyKey(apiKeys) || hasLocalModel);
+	}, [keysLoaded, apiKeys, hasLocalModel]);
 	useEffect(() => {
 		let alive = true;
 		const reload = () => {
@@ -1145,16 +1157,28 @@ export default function App() {
 
 	const togglePanelAndFocus = useCallback(() => {
 		if (!hasComposer) {
-			openSettingsTab("models");
+			// Nothing configured yet: use an installed subscription agent before
+			// sending anyone to Settings.
+			void ensureUsableEngine(false).then((engine) => {
+				if (engine && engine !== "gear") {
+					openMini();
+					openPanel();
+					focusInput(null);
+				} else {
+					openSettingsTab("models");
+				}
+			});
 			return;
 		}
-		if (panelOpen) {
+		if (miniOpen) {
+			closeMini();
 			useChatStore.getState().closePanel();
 		} else {
+			openMini();
 			openPanel();
 			focusInput(null);
 		}
-	}, [panelOpen, openPanel, focusInput, hasComposer, openSettingsTab]);
+	}, [miniOpen, openMini, closeMini, openPanel, focusInput, hasComposer, openSettingsTab]);
 
 	const attachSelection = useChatStore((s) => s.attachSelection);
 
@@ -1642,23 +1666,31 @@ export default function App() {
 	const runConfigs = useRunConfigs(runWorkspaceRoot);
 	const requestRunTrust = useRunTrustStore((s) => s.request);
 
-	const runFile = useRunFile({
-		openRunTerminal,
-		workspaceRoot: runWorkspaceRoot,
-		onUnsupported: (message) =>
+	const onRunUnsupported = useCallback(
+		(message: string) =>
 			toast.error(message, {
 				description: "Add a run command for this file type in Settings.",
 			}),
+		[],
+	);
+	const resolveRun = useRunResolver({
+		workspaceRoot: runWorkspaceRoot,
+		onUnsupported: onRunUnsupported,
 		requestTrust: requestRunTrust,
 	});
+	const runFile = useRunFile({ openRunTerminal, resolveRun });
 
 	/** Run the focused editor tab's file, saving it first so it isn't stale. */
-	const runActiveFile = useCallback(async () => {
-		const t = tabsRef.current.find((x) => x.id === activeId);
-		if (t?.kind !== "editor" || !t.path) return;
-		await editorRefs.current.get(activeId)?.save();
-		await runFile(t.path);
-	}, [activeId, runFile]);
+	const runActiveFile = useCallback(
+		async (options?: RunFileOptions) => {
+			const t = tabsRef.current.find((x) => x.id === activeId);
+			if (t?.kind !== "editor" || !t.path) return false;
+			await editorRefs.current.get(activeId)?.save();
+			await runFile(t.path, options);
+			return true;
+		},
+		[activeId, runFile],
+	);
 
 	/** Whether any layer claims a path — drives the explorer's Run item. */
 	const canRunPath = useCallback(
@@ -1667,17 +1699,23 @@ export default function App() {
 	);
 
 	/** Name of the config that would run the focused file, or null. */
-	const activeRunLabel = useMemo(() => {
+	const activeEditorPath = useMemo(() => {
 		const t = tabs.find((x) => x.id === activeId);
-		if (t?.kind !== "editor" || !t.path) return null;
+		return t?.kind === "editor" && t.path ? t.path : null;
+	}, [tabs, activeId]);
+	// Scripts with a #! and no known extension still get a Run button.
+	const activeFirstLine = useFirstLine(activeEditorPath, runConfigs.layers);
+	const activeRunLabel = useMemo(() => {
+		if (!activeEditorPath) return null;
 		return (
-			resolveRunSpec(t.path, {
+			resolveRunSpec(activeEditorPath, {
 				...runConfigs.layers,
 				workspaceRoot: runWorkspaceRoot ?? undefined,
 				selectedId: runConfigs.selectedId ?? undefined,
+				firstLine: activeFirstLine ?? undefined,
 			})?.label ?? null
 		);
-	}, [tabs, activeId, runConfigs.layers, runConfigs.selectedId, runWorkspaceRoot]);
+	}, [activeEditorPath, activeFirstLine, runConfigs.layers, runConfigs.selectedId, runWorkspaceRoot]);
 
 	const selectRunConfig = useCallback(
 		(qualified: string | null) => {
@@ -1744,6 +1782,12 @@ export default function App() {
 			"sidebar.toggle": toggleSidebar,
 			// While debugging, F5 continues instead of running the file.
 			"run.file": () => (isDebugging() ? void startOrContinue() : void runActiveFile()),
+			"run.selection": () => void runSelection(),
+			"run.togglePanel": () => {
+				const dock = useRunDock.getState();
+				if (dock.open) dock.hide();
+				else dock.show();
+			},
 			"debug.startOrPause": () => (isDebugging() && !isPaused() ? void debugCommand.pause() : void startOrContinue()),
 			"debug.toggleBreakpoint": toggleBreakpointAtCursor,
 			"debug.stepOver": () => void debugCommand.next(),
@@ -2111,6 +2155,8 @@ export default function App() {
 		breakPaneToTab,
 		joinTabInto,
 		splitActivePane,
+		runActiveFile,
+		resolveRun,
 		explorerRoot,
 		launchCwd,
 		home,
@@ -2129,6 +2175,8 @@ export default function App() {
 		breakPaneToTab,
 		joinTabInto,
 		splitActivePane,
+		runActiveFile,
+		resolveRun,
 		explorerRoot,
 		launchCwd,
 		home,
@@ -2203,6 +2251,20 @@ export default function App() {
 			setPaneTree: (id, tree) => d().updateTab(id, { paneTree: tree }),
 			breakPaneToTab: (leafId) => d().breakPaneToTab(leafId),
 			joinTabInto: (srcId, dstId, dir) => d().joinTabInto(srcId, dstId, dir),
+			runActiveFile: (options) => d().runActiveFile(options),
+			resolveRun: (path) => d().resolveRun(path),
+			saveActiveEditor: async () => {
+				await editorRefs.current.get(activeIdRef.current)?.save();
+			},
+			reloadPreviews: (prefix) => {
+				let n = 0;
+				for (const t of tabsRef.current) {
+					if (t.kind !== "preview" || !t.url?.startsWith(prefix)) continue;
+					previewRefs.current.get(t.id)?.reload();
+					n++;
+				}
+				return n;
+			},
 			splitAndRun: (dir, command) => {
 				const tab = tabsRef.current.find((x) => x.id === activeIdRef.current);
 				if (tab?.kind !== "terminal") return false;
@@ -2469,7 +2531,7 @@ export default function App() {
 				onCwd={handleTerminalCwd}
 				onExit={handleLeafExit}
 				onFocusLeaf={handleFocusLeaf}
-				onRerun={(file) => void runFile(file)}
+				onRerun={(file, options) => void runFile(file, options)}
 				onKill={(id) => void handleClose(id)}
 			/>
 		</ErrorBoundary>
@@ -2670,12 +2732,12 @@ export default function App() {
 											data-ai-input-bar
 											initial={false}
 											animate={{
-												height: panelOpen ? "auto" : 0,
-												opacity: panelOpen ? 1 : 0,
+												height: panelOpen && !miniOpen ? "auto" : 0,
+												opacity: panelOpen && !miniOpen ? 1 : 0,
 											}}
 											transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
 											className="overflow-hidden"
-											aria-hidden={!panelOpen}
+											aria-hidden={!panelOpen || miniOpen}
 										>
 											{hasComposer ? (
 												<AiInputBar />
@@ -2686,8 +2748,23 @@ export default function App() {
 											)}
 										</motion.div>
 									) : null}
+									{miniOpen && aiDock === "bottom" && (
+										<div className="h-[42%] min-h-56 shrink-0 pt-2">
+											<AiMiniWindow docked="bottom" />
+										</div>
+									)}
 								</div>
 							</ResizablePanel>
+							{miniOpen && aiDock === "right" && (
+								<>
+									<ResizableHandle withHandle className="bg-transparent w-2" />
+									<ResizablePanel id="ai" defaultSize="380px" minSize="300px" maxSize="60%">
+										<div className="h-full py-2 pr-1">
+											<AiMiniWindow docked="right" />
+										</div>
+									</ResizablePanel>
+								</>
+							)}
 							{!zenMode && sidebarPosition === "right" && (
 								<>
 									<ResizableHandle withHandle className="bg-transparent w-2" />
@@ -2871,7 +2948,7 @@ export default function App() {
 					) : null}
 
 					<AnimatePresence>
-						{miniOpen ? <AiMiniWindow key="ai-mini" /> : null}
+
 						{askPopup ? (
 							<SelectionAskAi
 								key="ask-ai-popup"

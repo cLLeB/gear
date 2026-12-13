@@ -39,6 +39,12 @@ import {
 import { gearLinter } from "@/modules/diagnostics/codemirror";
 import { languageFromExtension } from "@/lib/toolkit/languageFromExtension";
 import { detectIndentUnit } from "./lib/indent";
+import { type EditorConfigProps, indentUnitFor, onSaveEdits } from "./lib/editorConfig";
+import { loadEditorConfig } from "./lib/loadEditorConfig";
+import type { Eol } from "./lib/eol";
+
+const LF = String.fromCharCode(10) as Eol;
+const CRLF = String.fromCharCode(13, 10) as Eol;
 import { lspFormatDocument, useLspExtension } from "@/modules/lsp";
 import { toast } from "sonner";
 import { blameGutter } from "./lib/blameGutter";
@@ -73,6 +79,7 @@ import { testGutter } from "@/modules/testing/testGutter";
 import { editorGuides } from "./lib/editorGuides";
 import { conflictLens } from "./lib/conflictLens";
 import { gitGutter } from "./lib/gitGutter";
+import { runProblems } from "@/modules/run/lib/runProblems";
 import { bookmarks, bookmarksKeymap, restoredBookmarks, setBookmarksEffect } from "./lib/bookmarks";
 import { FORCE_READ_LIMIT, useDocument } from "./lib/useDocument";
 import { MediaPreview } from "./MediaPreview";
@@ -145,7 +152,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
     { path, languageOverride, onDirtyChange, onSaved, onClose, mediaActive = true },
     ref,
   ) {
-    const { doc, onChange, save, reload, openAnyway, adoptDiskText } =
+    const { doc, onChange, save, reload, openAnyway, adoptDiskText, setEol } =
       useDocument({
         path,
         onDirtyChange,
@@ -298,11 +305,18 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
       applyRememberedPosition,
     ]);
 
+    // .editorconfig for this file: indentation now, whitespace and endings on save.
+    const editorConfigRef = useRef<EditorConfigProps>({});
+
     // Save, honoring format-on-save: LSP formatters run in-buffer before the
     // write; external CLI formatters run after (they rewrite the file on disk),
     // then the result is read back and adopted without a dirty flash.
     const performSave = useCallback(async () => {
       const view = cmRef.current?.view;
+      if (view) {
+        const edits = onSaveEdits(view.state.doc.toString(), editorConfigRef.current);
+        if (edits.length) view.dispatch({ changes: edits });
+      }
       const prefs = usePreferencesStore.getState();
       const formatter = resolveFormatter(languageRef.current, prefs);
       if (prefs.editorFormatOnSave && formatter === "lsp" && view) {
@@ -460,6 +474,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
         testGutter(() => pathRef.current),
         httpGutter(() => pathRef.current),
         gitGutter(() => pathRef.current),
+        runProblems(() => pathRef.current),
         bookmarks(() => pathRef.current),
         keymap.of(bookmarksKeymap()),
         keymap.of([
@@ -548,6 +563,24 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
         ),
       });
     }, [readyContent]);
+
+    // .editorconfig wins over the detected indentation, and sets the endings saves write.
+    useEffect(() => {
+      if (readyContent === null || !path) return;
+      let cancelled = false;
+      void loadEditorConfig(path).then((props) => {
+        if (cancelled) return;
+        editorConfigRef.current = props;
+        const unit = indentUnitFor(props);
+        const view = cmRef.current?.view;
+        if (unit && view) view.dispatch({ effects: indentCompartment.reconfigure(indentExtension(unit)) });
+        if (props.end_of_line === "lf") setEol(LF);
+        else if (props.end_of_line === "crlf") setEol(CRLF);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [path, readyContent, setEol]);
 
     // Restore this file's bookmarks once per path, after its content loads.
     const bookmarksRestoredFor = useRef<string | null>(null);

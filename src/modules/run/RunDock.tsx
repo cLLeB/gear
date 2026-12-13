@@ -3,6 +3,8 @@ import {
   ArrowDown01Icon,
   Cancel01Icon,
   CheckmarkCircle02Icon,
+  Clock01Icon,
+  Copy01Icon,
   Delete02Icon,
   Loading03Icon,
   ArrowExpand01Icon,
@@ -12,6 +14,7 @@ import {
   StopIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { listen } from "@tauri-apps/api/event";
 import type { SearchAddon } from "@xterm/addon-search";
 import { type ComponentProps, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -23,11 +26,23 @@ import {
   isLeafCommandRunning,
   leafHasForegroundProcess,
   leafTerminal,
+  submitToLeaf,
   onTerminalCommandFinished,
   TerminalStack,
   type TerminalPaneHandle,
 } from "@/modules/terminal";
-import { MIN_DOCK_HEIGHT, type RunRecord, useRunDock } from "./lib/runDock";
+import { explainExitCode } from "@/modules/tools/references";
+import { toast } from "sonner";
+import { writeTerminalClipboard } from "@/modules/terminal/lib/terminalClipboard";
+import { serializeLeaf } from "@/modules/terminal/lib/useTerminalSession";
+import { problemsFromOutput, setRunProblems } from "./lib/runProblems";
+import { crashNote, formatExitCode, MIN_DOCK_HEIGHT, type RepeatOptions, type RunRecord, runOutputText, useRunDock } from "./lib/runDock";
+import { quickPick } from "@/modules/quick-pick";
+import { app } from "@/app/appBridge";
+import { native } from "@/modules/ai/lib/native";
+import { quoteShellPath } from "@/modules/terminal/lib/quoteShellPath";
+import { missingNodeModule, missingPythonModule, nodeInstall, pythonInstall } from "./lib/missingPackage";
+import { programOf } from "./lib/selection";
 
 type Props = {
   tabs: Tab[];
@@ -37,10 +52,13 @@ type Props = {
   onCwd: (leafId: number, cwd: string) => void;
   onExit: (leafId: number, code: number) => void;
   onFocusLeaf: (tabId: number, leafId: number) => void;
-  onRerun: (file: string) => void;
+  onRerun: (file: string, repeat?: RepeatOptions) => void;
   /** Ends the run terminal's shell and closes it. */
   onKill: (tabId: number) => void;
 };
+
+/** Saves that never trigger a rerun: build output, dependencies, git internals, logs. */
+const IGNORED_SAVES = /[\\/](node_modules|target|dist|build|\.git)[\\/]|\.log$/;
 
 const isRunTab = (t: Tab): t is TerminalTab => t.kind === "terminal" && t.run === true;
 
@@ -62,27 +80,81 @@ function StatusChip({ run }: { run: RunRecord | undefined }) {
   if (!run) return null;
   if (run.status === "running") {
     return (
-      <span className="flex items-center gap-1 text-[11px] text-muted-foreground" aria-live="polite">
+      <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground" aria-live="polite">
         <HugeiconsIcon icon={Loading03Icon} size={12} className="animate-spin" />
         Running · {formatDuration(Date.now() - run.startedAt)}
       </span>
     );
   }
   if (run.status === "stopped") {
-    return <span className="text-[11px] text-amber-500" aria-live="polite">Stopped · {formatDuration(run.durationMs)}</span>;
+    return <span className="shrink-0 whitespace-nowrap text-[11px] text-amber-500" aria-live="polite">Stopped · {formatDuration(run.durationMs)}</span>;
   }
   const ok = run.exitCode === 0;
   const unknown = run.exitCode === null;
+  const note = crashNote(run.exitCode);
+  const meaning = !ok && !unknown ? explainExitCode(run.exitCode as number) : undefined;
   return (
     <span
-      className={cn("flex items-center gap-1 text-[11px]", unknown ? "text-muted-foreground" : ok ? "text-emerald-500" : "text-red-500")}
+      className={cn("flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px]", unknown ? "text-muted-foreground" : ok ? "text-emerald-500" : "text-red-500")}
+      title={meaning}
       aria-live="polite"
     >
       <HugeiconsIcon icon={ok || unknown ? CheckmarkCircle02Icon : AlertCircleIcon} size={12} />
-      {unknown ? "Finished" : ok ? "Exited 0" : `Exited ${run.exitCode}`}
+      {unknown ? "Finished" : ok ? "Exited 0" : `Exited ${formatExitCode(run.exitCode as number)}`}
+      {note && <span className="truncate">· {note}</span>}
       {run.durationMs !== null && ` · ${formatDuration(run.durationMs)}`}
     </span>
   );
+}
+
+async function copyOutput(run: RunRecord | undefined): Promise<void> {
+  if (!run) return;
+  const text = runOutputText(serializeLeaf(run.leafId, "text") ?? "", run.command);
+  if (!text.trim()) return void toast.info("The run printed nothing");
+  await writeTerminalClipboard(text);
+  const count = text.split("\n").length;
+  toast.success(`Copied ${count} line${count === 1 ? "" : "s"} of output`);
+}
+
+/** Pick a recent run (any file, with the arguments or input it had) and run it again. */
+async function pickFromHistory(onRerun: (file: string, repeat?: RepeatOptions) => void): Promise<void> {
+  const history = useRunDock.getState().history;
+  const pick = await quickPick(
+    history.map((h) => ({
+      label: `${h.status === "stopped" ? "■" : h.exitCode === 0 || h.exitCode === null ? "✓" : "✗"} ${basename(h.file)}${h.args ? ` ${h.args}` : ""}`,
+      description: `${h.label} · ${h.status === "stopped" ? "stopped" : h.exitCode === null ? "finished" : `exit ${h.exitCode}`}${h.durationMs !== null ? ` · ${formatDuration(h.durationMs)}` : ""} · ${new Date(h.finishedAt).toLocaleTimeString()}`,
+      keywords: [h.file],
+      value: h,
+    })),
+    { title: "Run again", emptyText: "Nothing has run yet" },
+  );
+  if (pick) onRerun(pick.file, pick.repeat);
+}
+
+/** A failed run that couldn't import a package: work out the install command for its environment. */
+async function suggestInstall(run: RunRecord, output: string): Promise<void> {
+  const py = missingPythonModule(output);
+  if (py) {
+    const program = programOf(run.command, quoteShellPath(basename(run.file)));
+    if (program) useRunDock.getState().setInstall(run.leafId, pythonInstall(py, program.replace(/^& /, "")));
+    return;
+  }
+  const pkg = missingNodeModule(output);
+  if (!pkg) return;
+  const root = app().workspaceRoot() ?? run.file.replace(/[\\/][^\\/]*$/, "");
+  const names = (await native.readDirAll(root).catch(() => [])).map((e) => e.name);
+  useRunDock.getState().setInstall(run.leafId, nodeInstall(pkg, names));
+}
+
+const NL = "\n";
+
+/** The failed run's output (its last 150 lines) to the AI error explainer. */
+async function explainRun(run: RunRecord): Promise<void> {
+  const text = runOutputText(serializeLeaf(run.leafId, "text") ?? "", run.command);
+  if (!text.trim()) return void toast.info("The run printed nothing to explain");
+  const { explainErrorText } = await import("@/modules/ai/tools/aiActions");
+  const tail = text.split(NL).slice(-150).join(NL);
+  await explainErrorText([`Ran: ${run.command}`, `Exit code: ${run.exitCode}`, "", tail].join(NL));
 }
 
 function IconButton({ label, icon, ...rest }: { label: string; icon: ComponentProps<typeof HugeiconsIcon>["icon"] } & ComponentProps<typeof Button>) {
@@ -111,7 +183,12 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
   useEffect(
     () =>
       onTerminalCommandFinished((cmd) => {
+        const before = Object.values(useRunDock.getState().runs).find((r) => r.leafId === cmd.leafId && r.status === "running");
         useRunDock.getState().commandFinished(cmd.leafId, cmd.exitCode, cmd.durationMs, cmd.output);
+        const after = before && Object.values(useRunDock.getState().runs).find((r) => r.leafId === cmd.leafId);
+        // The run itself just ended (not its cd or env line): show its errors in the editor.
+        if (before && after && after.status !== "running" && cmd.output) setRunProblems(problemsFromOutput(cmd.output, cmd.cwd));
+        if (before && after && after.status === "done" && after.exitCode !== 0 && cmd.output) void suggestInstall(after, cmd.output);
       }),
     [],
   );
@@ -148,6 +225,30 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
     window.addEventListener("pointerup", up);
   };
 
+  // Rerun on save: any file saved in Gear (outside build output) runs the panel's file again.
+  const rerunOnSave = useRunDock((s) => s.rerunOnSave);
+  const rerunRef = useRef(onRerun);
+  rerunRef.current = onRerun;
+  useEffect(() => {
+    if (!rerunOnSave) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = listen<{ path: string }>("fs:file-written", (e) => {
+      if (IGNORED_SAVES.test(e.payload.path)) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        const last = useRunDock.getState().runs[spaceId];
+        // F5 saves before it runs: that save must not start a second run.
+        if (!last || Date.now() - last.startedAt < 1000) return;
+        rerunRef.current(last.file, last.repeat);
+      }, 300);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      void stop.then((off) => off());
+    };
+  }, [rerunOnSave, spaceId]);
+
+  const hasHistory = useRunDock((s) => s.history.length > 0);
   const visible = open && !!current;
   const running = run?.status === "running";
 
@@ -164,17 +265,44 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
         <div onPointerDown={startResize} className="absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize hover:bg-primary/30" />
       )}
       <div className="flex h-8 shrink-0 items-center gap-2 px-3">
-        <HugeiconsIcon icon={PlayIcon} size={12} className="text-emerald-500" />
-        <span className="truncate text-[12px] font-medium">
+        {/* Everything but the buttons: the file name gives way first when narrow. */}
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+        <HugeiconsIcon icon={PlayIcon} size={12} className="shrink-0 text-emerald-500" />
+        <span className="min-w-0 truncate text-[12px] font-medium">
           {run ? `${run.label} · ${basename(run.file)}` : "Run"}
         </span>
+        {run?.args && (
+          <span className="max-w-[30%] truncate font-mono text-[11px] text-muted-foreground" title={`Arguments: ${run.args}`}>
+            {run.args}
+          </span>
+        )}
         <StatusChip run={run} />
+        {run?.install && run.status !== "running" && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-6 shrink-0 rounded-md px-2 text-[11px]"
+            title={run.install.command}
+            onClick={() => {
+              submitToLeaf(run.leafId, run.install!.command);
+              useRunDock.getState().setInstall(run.leafId, undefined);
+            }}
+          >
+            Install {run.install.package}
+          </Button>
+        )}
+        {run && run.status === "done" && run.exitCode !== null && run.exitCode !== 0 && !run.install && (
+          <Button variant="ghost" size="sm" className="h-6 shrink-0 rounded-md px-1.5 text-[11px] text-muted-foreground" title="Ask AI what went wrong (sends this run's output)" onClick={() => void explainRun(run)}>
+            Explain
+          </Button>
+        )}
         {run?.missing && (
-          <span className="truncate text-[11px] text-amber-500" title={run.missing}>
+          <span className="min-w-0 truncate text-[11px] text-amber-500" title={run.missing}>
             {run.missing}
           </span>
         )}
-        <div className="ml-auto flex items-center gap-0.5">
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
           {running ? (
             <IconButton
               label="Stop (Ctrl+C)"
@@ -186,8 +314,21 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
               }}
             />
           ) : (
-            <IconButton label="Run again (F5 in the editor)" icon={Refresh01Icon} disabled={!run} onClick={() => run && onRerun(run.file)} />
+            <IconButton label="Run again (F5 in the editor)" icon={Refresh01Icon} disabled={!run} onClick={() => run && onRerun(run.file, run.repeat)} />
           )}
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-pressed={rerunOnSave}
+            title={rerunOnSave ? "Rerunning whenever a file is saved — click to stop" : "Run again whenever a file is saved"}
+            className={cn("h-6 rounded-md px-1.5 text-[11px]", rerunOnSave ? "bg-primary/15 text-primary" : "text-muted-foreground")}
+            disabled={!run}
+            onClick={() => useRunDock.getState().toggleRerunOnSave()}
+          >
+            On save
+          </Button>
+          <IconButton label="Run history" icon={Clock01Icon} disabled={!hasHistory} onClick={() => void pickFromHistory(onRerun)} />
+          <IconButton label="Copy output" icon={Copy01Icon} disabled={!run} onClick={() => void copyOutput(run)} />
           <IconButton label="Clear output" icon={Delete02Icon} disabled={!current} onClick={() => current && leafTerminal(current.activeLeafId)?.clear()} />
           <IconButton
             label={maximized ? "Restore panel size" : "Maximize panel"}

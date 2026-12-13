@@ -1,3 +1,5 @@
+import { AiMagicIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { fmtShortcut } from "@/lib/platform";
 import { useShortcutLabel } from "@/modules/shortcuts";
@@ -46,8 +48,11 @@ export function SelectionAskAi({ x, y, onAsk, onDismiss }: SelectionAskAiProps) 
       exit={{ opacity: 0, y: 4, scale: 0.95 }}
       transition={{ duration: 0.12, ease: "easeOut" }}
       style={{ top, left, width: W }}
-      className="fixed z-50 flex gap-1 rounded-md border border-border/60 bg-card/95 p-1 shadow-lg backdrop-blur-md"
+      className="fixed z-50 flex items-center gap-0.5 rounded-xl border border-border/60 bg-card/95 p-1 shadow-lg backdrop-blur-md"
     >
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
+        <HugeiconsIcon icon={AiMagicIcon} size={12} />
+      </span>
       {PRESETS.map(({ label, prefix }) => (
         <button
           key={label}
@@ -56,7 +61,7 @@ export function SelectionAskAi({ x, y, onAsk, onDismiss }: SelectionAskAiProps) 
             e.stopPropagation();
             onAsk(prefix);
           }}
-          className="flex flex-1 items-center justify-center rounded px-2 py-1 text-xs hover:bg-accent"
+          className="flex flex-1 items-center justify-center rounded-lg px-2 py-1 text-xs hover:bg-primary/10 hover:text-primary"
         >
           {label}
         </button>
@@ -69,7 +74,7 @@ export function SelectionAskAi({ x, y, onAsk, onDismiss }: SelectionAskAiProps) 
             e.stopPropagation();
             onAsk("");
           }}
-          className="flex h-6 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="flex h-6 items-center gap-1 rounded-lg px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           <KbdGroup>
             <Kbd className="h-4 min-w-4 px-1 text-[10px]">{shortcut}</Kbd>

@@ -293,5 +293,10 @@ export function useDocument({ path, onDirtyChange }: Options) {
 
   useEffect(() => clearAutoSaveTimer, [path, clearAutoSaveTimer]);
 
-  return { doc, dirty, onChange, save, reload, openAnyway, adoptDiskText };
+  // .editorconfig end_of_line: the endings the next save writes, whatever the file had.
+  const setEol = useCallback((eol: Eol) => {
+    eolRef.current = eol;
+  }, []);
+
+  return { doc, dirty, onChange, save, reload, openAnyway, adoptDiskText, setEol };
 }

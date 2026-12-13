@@ -151,6 +151,18 @@ export function commandForShell(command: string, dialect: ShellDialect): string 
 }
 
 /**
+ * The run as one line for a one-shot shell (no terminal): environment, then
+ * the command. The one-shot runner already starts in the run's directory.
+ */
+export function oneShotCommand(spec: Pick<RunSpec, "command" | "env">, dialect: ShellDialect): string {
+  const env = Object.keys(spec.env)
+    .sort()
+    .map((name) => envLine(name, spec.env[name], dialect));
+  const sep = dialect === "cmd" ? " & " : "; ";
+  return [...env, commandForShell(spec.command, dialect)].join(sep);
+}
+
+/**
  * The lines to submit, in order: cd, then environment, then the command. Each
  * is its own submission rather than a `&&` chain, because that separator
  * differs across bash, PowerShell 5 and cmd.

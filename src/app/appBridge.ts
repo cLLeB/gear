@@ -50,6 +50,14 @@ export interface AppBridge {
   joinTabInto: (srcTabId: number, dstTabId: number, dir?: SplitDir) => boolean;
   /** Split the active terminal pane and (optionally) run a command in the new pane. */
   splitAndRun: (dir: SplitDir, command?: string) => boolean;
+  /** Save and run the focused editor's file; false when no file is focused. */
+  runActiveFile: (options?: { args?: string; selection?: { code: string; startLine: number; endLine: number }; inputFile?: string }) => Promise<boolean>;
+  /** How the Run button would run `path` (command, cwd, env), or null. */
+  resolveRun: (path: string) => Promise<{ command: string; cwd: string; env: Record<string, string> } | null>;
+  /** Save the focused editor tab, if it is one. */
+  saveActiveEditor: () => Promise<void>;
+  /** Reload every browser-pane tab whose address starts with `prefix`; returns how many. */
+  reloadPreviews: (prefix: string) => number;
 }
 
 const noop: AppBridge = {
@@ -70,6 +78,10 @@ const noop: AppBridge = {
   breakPaneToTab: () => null,
   joinTabInto: () => false,
   splitAndRun: () => false,
+  runActiveFile: async () => false,
+  resolveRun: async () => null,
+  saveActiveEditor: async () => {},
+  reloadPreviews: () => 0,
 };
 
 let bridge: AppBridge = noop;

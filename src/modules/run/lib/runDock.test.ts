@@ -1,5 +1,49 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { missingProgramHint, useRunDock } from "./runDock";
+import { addHistory, crashNote, formatExitCode, missingProgramHint, type RunRecord, runOutputText, useRunDock } from "./runDock";
+
+describe("run history", () => {
+  const run = (file: string, repeat?: RunRecord["repeat"], exitCode = 0): RunRecord => ({
+    leafId: 1, file, label: "Python", command: "python x", startedAt: 0, status: "done", exitCode, durationMs: 10, pending: 0, missing: null, repeat,
+  });
+
+  it("keeps the newest first and one entry per file + options", () => {
+    let h = addHistory([], run("/w/a.py"));
+    h = addHistory(h, run("/w/b.py"));
+    h = addHistory(h, run("/w/a.py", undefined, 1));
+    expect(h.map((e) => [e.file, e.exitCode])).toEqual([["/w/a.py", 1], ["/w/b.py", 0]]);
+  });
+
+  it("treats the same file with another input as a separate entry", () => {
+    let h = addHistory([], run("/w/sum.py", { inputFile: "/w/sum.1.in" }));
+    h = addHistory(h, run("/w/sum.py", { inputFile: "/w/sum.2.in" }));
+    expect(h).toHaveLength(2);
+    expect(h[0].repeat?.inputFile).toBe("/w/sum.2.in");
+  });
+
+  it("caps the list", () => {
+    let h: ReturnType<typeof addHistory> = [];
+    for (let i = 0; i < 30; i++) h = addHistory(h, run(`/w/${i}.py`));
+    expect(h).toHaveLength(20);
+    expect(h[0].file).toBe("/w/29.py");
+  });
+});
+
+describe("runOutputText", () => {
+  const prompt = "PS C:\\w\\src>";
+  it("keeps only what the program printed", () => {
+    const buffer = [`${prompt} ..\\.venv\\Scripts\\python.exe sum.py`, "5", "", "done", prompt, ""].join("\r\n");
+    expect(runOutputText(buffer, "..\\.venv\\Scripts\\python.exe sum.py")).toBe("5\n\ndone");
+  });
+
+  it("uses the last time the command was typed", () => {
+    const buffer = ["$ node a.js", "old", "$ node a.js", "new", "$ "].join("\n");
+    expect(runOutputText(buffer, "node a.js")).toBe("new");
+  });
+
+  it("falls back to everything when the command isn't in the buffer", () => {
+    expect(runOutputText("  hello\n", "python x.py")).toBe("hello");
+  });
+});
 
 const start = (pending: number) =>
   useRunDock.getState().start("s1", { leafId: 5, file: "/w/a.py", label: "Python", command: "python /w/a.py", startedAt: Date.now(), pending });
@@ -56,5 +100,24 @@ describe("missingProgramHint", () => {
 
   it("stays quiet for an ordinary failure", () => {
     expect(missingProgramHint("python a.py", 1, "ZeroDivisionError")).toBeNull();
+  });
+});
+
+describe("crashNote", () => {
+  it("explains crashes and signals but not ordinary failures", () => {
+    expect(crashNote(1)).toBeNull();
+    expect(crashNote(0)).toBeNull();
+    expect(crashNote(null)).toBeNull();
+    expect(crashNote(42)).toBeNull();
+    expect(crashNote(139)).toMatch(/SIGSEGV/);
+    expect(crashNote(-1073741819)).toMatch(/ACCESS_VIOLATION/);
+    expect(crashNote(126)).toMatch(/not executable/);
+  });
+
+  it("shows Windows status codes in hex", () => {
+    expect(formatExitCode(-1073741819)).toBe("0xC0000005");
+    expect(formatExitCode(3221225725)).toBe("0xC00000FD");
+    expect(formatExitCode(1)).toBe("1");
+    expect(formatExitCode(139)).toBe("139");
   });
 });

@@ -346,6 +346,7 @@ pub fn run() {
             git::commands::git_drop_stash,
             git::commands::git_blame,
             shell::shell_run_command,
+            shell::shell_run_with_input,
             shell::shell_session_open,
             shell::shell_session_run,
             shell::shell_session_close,

@@ -44,6 +44,8 @@ export type RunSpec = {
   cwd: string;
   /** Rendered environment, unquoted; the executor quotes per shell dialect. */
   env: Record<string, string>;
+  /** A page to open in the browser pane once the run has started (a served web page). */
+  openUrl?: string;
 };
 
 export type RunVars = {

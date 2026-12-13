@@ -41,6 +41,7 @@ import {
   Tick01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { useAcpStore } from "../acp/store";
 import { motion } from "motion/react";
 import { useMemo, useRef, useState } from "react";
 import {
@@ -99,6 +100,7 @@ export function AiStatusBarControls() {
   const toggleMini = useChatStore((s) => s.toggleMini);
   const miniOpen = useChatStore((s) => s.mini.open);
   const closePanel = useChatStore((s) => s.closePanel);
+  const engine = useAcpStore((s) => s.engine);
 
   return (
     <div className="flex items-center gap-0.5">
@@ -152,7 +154,8 @@ export function AiStatusBarControls() {
         </IconBtn>
       )}
 
-      <ModelDropdown />
+      {/* Subscription agents choose their own model. */}
+      {engine === "gear" && <ModelDropdown />}
 
       <span className="mx-1 h-8 w-px bg-border" aria-hidden />
       <Button

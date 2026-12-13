@@ -36,6 +36,7 @@ import { copyPermalink, copyReference, openPermalink } from "@/modules/editor/li
 import { PANE_ACTIONS, TERMINAL_ACTIONS, toggleBroadcast } from "@/modules/terminal";
 import { TERMINAL_FEATURE_ACTIONS } from "@/modules/terminal/features";
 import { RUN_TASK_ACTIONS } from "@/modules/run/taskActions";
+import { RUN_FILE_ACTIONS } from "@/modules/run/runActions";
 import { WORKSPACE_ACTIONS } from "@/modules/workspace/actions";
 import { pickClosedTab, TAB_ACTIONS } from "@/modules/tabs/tabActions";
 import { deleteSavedLayout, openSavedLayout, saveCurrentLayout } from "@/modules/tabs/layoutActions";
@@ -224,6 +225,7 @@ export function createCommandPaletteActions(
       id: "run.togglePanel",
       label: "Show or hide the Run panel",
       group: "Code",
+      shortcutId: "run.togglePanel",
       keywords: ["run", "output", "panel", "console", "program"],
       icon: PlayIcon,
       run: () => {
@@ -565,7 +567,7 @@ export function createCommandPaletteActions(
       run: () => void action.run(),
       deferRun: true,
     })),
-    ...[...RUN_TASK_ACTIONS, ...WORKSPACE_ACTIONS].map((action): CommandPaletteAction => ({
+    ...[...RUN_TASK_ACTIONS, ...RUN_FILE_ACTIONS, ...WORKSPACE_ACTIONS].map((action): CommandPaletteAction => ({
       id: action.id,
       label: action.label,
       group: "Workspace",

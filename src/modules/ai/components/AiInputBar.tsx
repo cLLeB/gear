@@ -3,10 +3,13 @@ import { Popover, PopoverAnchor } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import {
+  ArrowUp02Icon,
   Cancel01Icon,
   CodeIcon,
+  File01Icon,
   HashtagIcon,
   Key01Icon,
+  StopIcon,
   TerminalIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -23,6 +26,7 @@ import { AGENTS, type AgentDef, detectAgents } from "../acp/agents";
 import { useAcpStore } from "../acp/store";
 import { EngineSwitcher, engineLabel } from "../acp/EngineSwitcher";
 import { AgentSwitcher } from "./AgentSwitcher";
+import { AttachMenu } from "./AttachMenu";
 import { FilePickerContent } from "./FilePicker";
 import { SnippetPickerContent, type PickerItem } from "./SnippetPicker";
 
@@ -75,7 +79,7 @@ function detectFileTrigger(
   return null;
 }
 
-export function AiInputBar() {
+export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
   const c = useComposer();
   const snippets = useSnippetsStore((s) => s.snippets);
   const workspaceRoot = useChatStore((s) => s.live.getWorkspaceRoot());
@@ -234,7 +238,9 @@ export function AiInputBar() {
   return (
     <div
       className={cn(
-        "shrink-0 border border-border/40 bg-background/60 backdrop-blur-xl px-4 py-3 mx-4 my-3 rounded-2xl shadow-2xl transition-all",
+        "shrink-0 border border-border/40 bg-background/60 backdrop-blur-xl transition-all",
+        // Docked: flush in its panel; the free-standing bar floats with a shadow.
+        inPanel ? "rounded-xl px-2.5 py-1.5 focus-within:border-primary/40" : "px-4 py-3 mx-4 my-3 rounded-2xl shadow-2xl",
         isDragOver && "bg-primary/10 border-primary/50",
       )}
       onDragOver={(e) => {
@@ -258,6 +264,21 @@ export function AiInputBar() {
           "transition-colors focus-within:border-border",
         )}
       >
+        {inPanel && c.ambient && (
+          <div className="flex">
+            <span
+              className="inline-flex max-w-full items-center gap-1 rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-[10.5px] text-muted-foreground"
+              title={`${c.ambient} (and any selection in it) goes along as context`}
+              data-ai-ambient
+            >
+              <HugeiconsIcon icon={File01Icon} size={11} />
+              <span className="truncate">{c.ambient.replace(/\\/g, "/").split("/").pop()}</span>
+              <button type="button" aria-label="Don't send this file as context" onClick={c.dismissAmbient} className="ml-0.5 rounded hover:text-foreground">
+                <HugeiconsIcon icon={Cancel01Icon} size={10} />
+              </button>
+            </span>
+          </div>
+        )}
         <ChipsRow
           files={c.files}
           onRemoveFile={c.removeFile}
@@ -354,14 +375,32 @@ export function AiInputBar() {
                     c.submit();
                   }
                 }}
-                placeholder={engine === "gear" ? "Ask Gear anything   -   # for snippets and commands, @ for files" : `Ask ${engineLabel(engine)}   -   @ for files, / for its commands`}
+                placeholder={
+                  inPanel
+                    ? `Ask ${engine === "gear" ? "Gear" : engineLabel(engine)}… (@ files, ${engine === "gear" ? "#" : "/"} commands)`
+                    : engine === "gear"
+                      ? "Ask Gear anything   -   # for snippets and commands, @ for files"
+                      : `Ask ${engineLabel(engine)}   -   @ for files, / for its commands`
+                }
                 rows={1}
                 className={cn(
                   "max-h-40 flex-1 resize-none bg-transparent text-[13px] leading-relaxed outline-none",
                   "placeholder:text-muted-foreground/60",
                 )}
               />
-              {engine === "gear" ? <AgentSwitcher /> : <EngineSwitcher />}
+              {inPanel && <AttachMenu />}
+              {/* In the docked panel the header has the switcher already. */}
+              {!inPanel && (engine === "gear" ? <AgentSwitcher /> : <EngineSwitcher />)}
+              {inPanel &&
+                (c.isBusy ? (
+                  <Button type="button" size="icon" variant="secondary" onClick={c.stop} className="size-7 shrink-0 rounded-lg" aria-label="Stop" title="Stop">
+                    <HugeiconsIcon icon={StopIcon} size={13} />
+                  </Button>
+                ) : (
+                  <Button type="button" size="icon" onClick={c.submit} disabled={!c.canSend} className="size-7 shrink-0 rounded-lg" aria-label="Send" title="Send (Enter)">
+                    <HugeiconsIcon icon={ArrowUp02Icon} size={14} strokeWidth={2} />
+                  </Button>
+                ))}
             </div>
           </PopoverAnchor>
           {fileTrigger ? (
