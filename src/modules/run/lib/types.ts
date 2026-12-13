@@ -13,7 +13,10 @@ export type RunConfig = {
   id: string;
   /** Shown on the run control, in the picker and in the palette. */
   name: string;
-  /** Command template over {file}, {fileDir}, {fileStem}, {workspaceRoot}. */
+  /**
+   * Command template over {file}, {fileDir}, {fileStem}, {exe} (the program
+   * a compiler builds next to the file) and {workspaceRoot}. `&&` chains steps.
+   */
   command: string;
   /**
    * Lowercase extensions, without the dot, that this config runs. A config
@@ -47,6 +50,8 @@ export type RunVars = {
   file: string;
   fileDir: string;
   fileStem: string;
+  /** `./stem`, or `.\stem.exe` on Windows: where a compile step puts its program. */
+  exe: string;
   workspaceRoot: string;
 };
 

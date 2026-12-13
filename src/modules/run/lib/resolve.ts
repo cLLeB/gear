@@ -8,6 +8,7 @@
  * the part most likely to surprise, is exhaustively testable.
  */
 
+import { IS_WINDOWS } from "@/lib/platform";
 import { basename, dirname, extname } from "@/lib/toolkit/pathUtils";
 import { quoteShellPath } from "@/modules/terminal/lib/quoteShellPath";
 import { RUN_PRESETS } from "./presets";
@@ -96,10 +97,12 @@ export function matchingRunConfigs(
 
 function varsFor(filePath: string, workspaceRoot: string | undefined): RunVars {
   const fileDir = dirname(filePath);
+  const fileStem = basename(filePath, extname(filePath));
   return {
     file: filePath.replace(/\\/g, "/"),
     fileDir,
-    fileStem: basename(filePath, extname(filePath)),
+    fileStem,
+    exe: IS_WINDOWS ? `.\\${fileStem}.exe` : `./${fileStem}`,
     // A rootless window still has to render {workspaceRoot} as something; the
     // file's own directory is the best guess available.
     workspaceRoot: workspaceRoot ?? fileDir,

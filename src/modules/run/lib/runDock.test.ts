@@ -1,0 +1,60 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { missingProgramHint, useRunDock } from "./runDock";
+
+const start = (pending: number) =>
+  useRunDock.getState().start("s1", { leafId: 5, file: "/w/a.py", label: "Python", command: "python /w/a.py", startedAt: Date.now(), pending });
+
+describe("run status", () => {
+  beforeEach(() => useRunDock.setState({ runs: {}, open: false, maximized: false }));
+
+  it("waits for the program itself, not the cd before it", () => {
+    start(2);
+    useRunDock.getState().commandFinished(5, 0, 3, "");
+    expect(useRunDock.getState().runs.s1.status).toBe("running");
+    useRunDock.getState().commandFinished(5, 1, 1200, "Traceback");
+    expect(useRunDock.getState().runs.s1).toMatchObject({ status: "done", exitCode: 1, durationMs: 1200 });
+  });
+
+  it("ends the run when a setup line fails", () => {
+    start(3);
+    useRunDock.getState().commandFinished(5, 1, 3, "cd: no such directory");
+    expect(useRunDock.getState().runs.s1).toMatchObject({ status: "done", exitCode: 1 });
+  });
+
+  it("ignores commands from other terminals", () => {
+    start(1);
+    useRunDock.getState().commandFinished(9, 0, 3, "");
+    expect(useRunDock.getState().runs.s1.status).toBe("running");
+  });
+
+  it("keeps a stop as stopped when the shell reports afterwards", () => {
+    start(1);
+    useRunDock.getState().markStopping(5);
+    useRunDock.getState().commandFinished(5, 130, 50, "");
+    expect(useRunDock.getState().runs.s1.status).toBe("stopped");
+  });
+
+  it("settles without shell integration", () => {
+    start(1);
+    useRunDock.getState().settle(5);
+    expect(useRunDock.getState().runs.s1).toMatchObject({ status: "done", exitCode: null });
+  });
+});
+
+describe("missingProgramHint", () => {
+  it("explains a missing interpreter from each shell's wording", () => {
+    expect(missingProgramHint("python a.py", 127, "bash: python: command not found")).toMatch(/python\.org/);
+    expect(
+      missingProgramHint("gcc a.c -o .\\a.exe; if ($?) { .\\a.exe }", 1, "gcc : The term 'gcc' is not recognized as the name of a cmdlet"),
+    ).toMatch(/C compiler/);
+    expect(missingProgramHint("& \"C:/x y/node.exe\" a.js", 9009, "")).toMatch(/nodejs\.org/);
+  });
+
+  it("names unknown programs", () => {
+    expect(missingProgramHint("zig run a.zig", 127, "")).toMatch(/“zig”/);
+  });
+
+  it("stays quiet for an ordinary failure", () => {
+    expect(missingProgramHint("python a.py", 1, "ZeroDivisionError")).toBeNull();
+  });
+});

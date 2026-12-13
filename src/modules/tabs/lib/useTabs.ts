@@ -663,7 +663,10 @@ export function useTabs() {
 		[],
 	);
 
-	/** Find-or-create this space's dedicated Run terminal and focus it. */
+	/**
+	 * Find-or-create this space's dedicated Run terminal. It shows in the Run
+	 * panel under the editor, so the active tab stays where the user is.
+	 */
 	const openRunTerminal = useCallback((spec: RunSpec) => {
 		const curr = tabsRef.current;
 		const plan = planRunTarget(
@@ -676,9 +679,9 @@ export function useTabs() {
 			tabsRef.current = plan.tabs;
 			setTabs(plan.tabs);
 		}
-		setActiveId(plan.tabId);
 		const target = plan.tabs.find((t) => t.id === plan.tabId);
 		return {
+			spaceId: activeSpaceIdRef.current,
 			tabId: plan.tabId,
 			leafId: plan.leafId,
 			created: plan.created,

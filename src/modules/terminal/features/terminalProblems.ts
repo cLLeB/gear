@@ -39,7 +39,9 @@ export function handleProblemsForCommand(cmd: FinishedCommand): void {
   }
   byLeaf.set(cmd.leafId, { command: cmd.command, problems, cursor: -1 });
   latestLeaf = cmd.leafId;
-  if (cmd.exitCode !== 0 && getFeature("terminal.problemToast")) {
+  // Ctrl+C (or Stop in the Run panel) was the user's own doing, not a fault.
+  const interruptedOnly = problems.every((p) => /^KeyboardInterrupt\b/.test(p.message));
+  if (cmd.exitCode !== 0 && !interruptedOnly && getFeature("terminal.problemToast")) {
     toast.error(`${summarizeProblems(problems)} · ${truncate(cmd.command, 48)}`, {
       description: `${problems[0].file}:${problems[0].line} — ${truncate(problems[0].message, 90)}`,
       action: { label: "Open", onClick: () => openProblem(problems[0]) },

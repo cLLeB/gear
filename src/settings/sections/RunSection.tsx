@@ -212,7 +212,7 @@ export function RunSection() {
                 onChange={(e) => field("command", e.target.value)}
               />
               <span className="text-[11px] text-muted-foreground">
-                Placeholders: {"{file}"} {"{fileDir}"} {"{fileStem}"}{" "}
+                Placeholders: {"{file}"} {"{fileDir}"} {"{fileStem}"} {"{exe}"}{" "}
                 {"{workspaceRoot}"} — each is quoted for you.
               </span>
             </label>

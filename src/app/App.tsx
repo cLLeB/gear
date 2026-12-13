@@ -131,6 +131,7 @@ import { StatusBar } from "@/modules/statusbar";
 import {
 	canRun,
 	resolveRunSpec,
+	RunDock,
 	RunTrustDialog,
 	useRunConfigs,
 	useRunFile,
@@ -599,15 +600,27 @@ export default function App() {
 
 	// Only the active space's tabs appear in the tab strip; all tabs stay mounted
 	// so switching spaces never tears down a background terminal's PTY.
+	// The space's Run terminal lives in the Run panel, not the strip.
 	const spaceTabs = useMemo(
-		() => tabs.filter((t) => (t.spaceId ?? DEFAULT_SPACE_ID) === activeSpaceId),
+		() =>
+			tabs.filter(
+				(t) =>
+					(t.spaceId ?? DEFAULT_SPACE_ID) === activeSpaceId &&
+					!(t.kind === "terminal" && t.run),
+			),
 		[tabs, activeSpaceId],
+	);
+	const mainTabs = useMemo(
+		() => tabs.filter((t) => !(t.kind === "terminal" && t.run)),
+		[tabs],
 	);
 
 	useEffect(() => {
 		setActiveSpaceForNewTabs(activeSpaceId);
 		const inSpace = tabsRef.current.filter(
-			(t) => (t.spaceId ?? DEFAULT_SPACE_ID) === activeSpaceId,
+			(t) =>
+				(t.spaceId ?? DEFAULT_SPACE_ID) === activeSpaceId &&
+				!(t.kind === "terminal" && t.run),
 		);
 		if (inSpace.length > 0 && !inSpace.some((t) => t.id === activeId)) {
 			setActiveId(inSpace[inSpace.length - 1].id);
@@ -2327,7 +2340,8 @@ export default function App() {
 	]);
 
 	const workspaceSurface = (
-		<div className="relative h-full min-h-0">
+		<div className="flex h-full min-h-0 flex-col">
+		<div className="relative min-h-0 flex-1">
 			<div
 				className={cn(
 					"absolute inset-0 px-3 pt-2 pb-2",
@@ -2337,7 +2351,7 @@ export default function App() {
 			>
 				<ErrorBoundary label="Terminal" compact>
 					<TerminalStack
-						tabs={tabs}
+						tabs={mainTabs}
 						activeId={activeId}
 						registerHandle={registerTerminalHandle}
 						onSearchReady={handleSearchReady}
@@ -2445,6 +2459,20 @@ export default function App() {
 					/>
 				)}
 			</div>
+		</div>
+		<ErrorBoundary label="Run" compact>
+			<RunDock
+				tabs={tabs}
+				spaceId={activeSpaceId}
+				registerHandle={registerTerminalHandle}
+				onSearchReady={handleSearchReady}
+				onCwd={handleTerminalCwd}
+				onExit={handleLeafExit}
+				onFocusLeaf={handleFocusLeaf}
+				onRerun={(file) => void runFile(file)}
+				onKill={(id) => void handleClose(id)}
+			/>
+		</ErrorBoundary>
 		</div>
 	);
 
