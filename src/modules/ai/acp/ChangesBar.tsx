@@ -9,6 +9,7 @@ import { native } from "@/modules/ai/lib/native";
 import { openCompare } from "@/modules/compare/CompareDialog";
 import { editorViewForPath } from "@/modules/editor/lib/activeEditor";
 import { confirmPick } from "@/modules/quick-pick/store";
+import { commitAgentChanges } from "./commitChanges";
 import { changeStats, effective, type FileChange, totals } from "./changes";
 import { engineLabel } from "./EngineSwitcher";
 import { useAcpStore } from "./store";
@@ -110,6 +111,16 @@ export function ChangesBar() {
           className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
         >
           Undo all
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          title={busy ? "Wait for the agent to finish" : "Commit just these files, with a drafted message"}
+          onClick={() => void commitAgentChanges(changes).then((done) => done && keep())}
+          className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+          data-acp-commit
+        >
+          Commit…
         </button>
         <button type="button" onClick={keep} title="Keep the changes and stop tracking them" className="shrink-0 rounded-md bg-primary/12 px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/20">
           Keep

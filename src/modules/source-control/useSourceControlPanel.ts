@@ -30,7 +30,7 @@ const COMMIT_MESSAGE_MAX_OUTPUT_TOKENS = 1024;
 const RECONCILE_DEBOUNCE_MS = 180;
 const CONVENTIONAL_PREFIX =
   /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?: .+/;
-const COMMIT_MESSAGE_SYSTEM_PROMPT =
+export const COMMIT_MESSAGE_SYSTEM_PROMPT =
   "You write concise Conventional Commit subject lines in English. Return exactly one complete line, with no markdown, no quotes, no body, and no explanation.";
 
 export type DiffSelection = {
@@ -198,7 +198,7 @@ function truncateDiff(diff: string): { text: string; truncated: boolean } {
   return { text: diff.slice(0, COMMIT_DIFF_CHAR_LIMIT), truncated: true };
 }
 
-function cleanCommitMessage(raw: string): string {
+export function cleanCommitMessage(raw: string): string {
   let text = raw.trim();
   const fence = text.match(/^```[a-zA-Z0-9_-]*\n([\s\S]*?)\n```\s*$/);
   if (fence) text = fence[1].trim();
@@ -210,7 +210,7 @@ function cleanCommitMessage(raw: string): string {
   return firstLine.replace(/^["'`]+|["'`]+$/g, "").trim();
 }
 
-function isValidCommitMessage(message: string): boolean {
+export function isValidCommitMessage(message: string): boolean {
   return CONVENTIONAL_PREFIX.test(message);
 }
 
