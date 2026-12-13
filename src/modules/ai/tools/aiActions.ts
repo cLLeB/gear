@@ -218,7 +218,17 @@ export async function explainErrorText(trace: string): Promise<void> {
   if (reply) openTextViewer("Error explained", reply, "error.md");
 }
 
+/** Send the last failed terminal command and its output to the AI panel agent. */
+export async function aiFixLastCommand(): Promise<void> {
+  const { lastTerminalOutput } = await import("@/modules/ai/lib/attachSources");
+  const { sendToAi } = await import("@/modules/ai/lib/sendToAi");
+  const out = lastTerminalOutput();
+  if (!out) return void toast.info("No finished terminal command to fix yet");
+  sendToAi({ ...out, prompt: "This command didn't do what I wanted. Its output is attached. Find the cause and fix it.", send: true });
+}
+
 export const AI_TOOL_ACTIONS = [
+  { id: "ai.fixLastCommand", label: "AI: Fix the last terminal command", keywords: ["fix", "error", "failed", "terminal", "agent", "ai"], run: aiFixLastCommand },
   { id: "ai.explain", label: "AI: Explain this code (selection or file)", keywords: ["explain", "understand", "what does", "ai"], run: aiExplain },
   { id: "ai.docComment", label: "AI: Write a doc comment for the selection", keywords: ["docstring", "jsdoc", "documentation", "comment", "ai"], run: aiDocComment },
   { id: "ai.tests", label: "AI: Generate unit tests", keywords: ["tests", "unit test", "coverage", "pytest", "vitest", "ai"], run: aiTests },

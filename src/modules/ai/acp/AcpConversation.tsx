@@ -13,6 +13,7 @@ import {
   CheckmarkCircle02Icon,
   CheckListIcon,
   Delete02Icon,
+  Attachment01Icon,
   File01Icon,
   Globe02Icon,
   Loading03Icon,
@@ -31,7 +32,9 @@ import { useChatStore } from "../store/chatStore";
 import { ErrorCard, PanelEmptyState, UserBubble, WorkingDots } from "../components/panelParts";
 import { agentDef, type AgentId, type Availability, detectAgents } from "./agents";
 import type { DiffContent, Item, ToolItem } from "./protocol";
+import { openTextViewer } from "@/modules/compare/CompareDialog";
 import { ViewingBanner } from "./AgentHistoryPicker";
+import { splitAttachments } from "./messageParts";
 import { ChangesBar } from "./ChangesBar";
 import { useAcpStore } from "./store";
 
@@ -222,21 +225,29 @@ function PlanView({ entries }: { entries: Extract<Item, { kind: "plan" }>["entri
 function ItemView({ item }: { item: Item }) {
   switch (item.kind) {
     case "user": {
-      const { context, rest } = splitContextNote(item.text);
+      const { attachments, rest: typed } = splitAttachments(item.text);
+      const { context, rest } = splitContextNote(typed);
+      const chip = "inline-flex items-center gap-1 rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-[10.5px] text-muted-foreground";
+      const chips =
+        context || attachments.length ? (
+          <div className="flex flex-wrap justify-end gap-1">
+            {context && (
+              <span className={chip} title="Sent along as context">
+                <HugeiconsIcon icon={File01Icon} size={11} />
+                {context}
+              </span>
+            )}
+            {attachments.map((a, i) => (
+              <button key={i} type="button" className={cn(chip, "hover:bg-muted hover:text-foreground")} title="Attached: click to view" onClick={() => openTextViewer(a.name, a.text)}>
+                <HugeiconsIcon icon={Attachment01Icon} size={11} />
+                {a.name}
+              </button>
+            ))}
+          </div>
+        ) : null;
       return (
         <div className="flex flex-col self-end" data-acp-user>
-          <UserBubble
-            chips={
-              context && (
-                <span className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-[10.5px] text-muted-foreground" title="Sent along as context">
-                  <HugeiconsIcon icon={File01Icon} size={11} />
-                  {context}
-                </span>
-              )
-            }
-          >
-            {rest}
-          </UserBubble>
+          {rest ? <UserBubble chips={chips}>{rest}</UserBubble> : <div className="ml-10 flex justify-end">{chips}</div>}
         </div>
       );
     }

@@ -157,6 +157,14 @@ async function explainRun(run: RunRecord): Promise<void> {
   await explainErrorText([`Ran: ${run.command}`, `Exit code: ${run.exitCode}`, "", tail].join(NL));
 }
 
+/** Hand the failed run to the AI panel agent, which can edit files to fix it. */
+async function fixRun(run: RunRecord): Promise<void> {
+  const text = runOutputText(serializeLeaf(run.leafId, "text") ?? "", run.command);
+  const { sendToAi, fixPrompt } = await import("@/modules/ai/lib/sendToAi");
+  const { tail } = await import("@/modules/ai/lib/attachSources");
+  sendToAi({ name: "run output", text: `$ ${run.command}   (exit ${run.exitCode ?? "?"})${NL}${tail(text || "(no output)")}`, prompt: fixPrompt(run.command, run.exitCode), send: true });
+}
+
 function IconButton({ label, icon, ...rest }: { label: string; icon: ComponentProps<typeof HugeiconsIcon>["icon"] } & ComponentProps<typeof Button>) {
   return (
     <Button variant="ghost" size="icon" aria-label={label} title={label} className="size-6 rounded-md" {...rest}>
@@ -294,6 +302,11 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
         {run && run.status === "done" && run.exitCode !== null && run.exitCode !== 0 && !run.install && (
           <Button variant="ghost" size="sm" className="h-6 shrink-0 rounded-md px-1.5 text-[11px] text-muted-foreground" title="Ask AI what went wrong (sends this run's output)" onClick={() => void explainRun(run)}>
             Explain
+          </Button>
+        )}
+        {run && run.status === "done" && run.exitCode !== null && run.exitCode !== 0 && !run.install && (
+          <Button variant="ghost" size="sm" className="h-6 shrink-0 rounded-md px-1.5 text-[11px] text-primary" title="Have the AI agent fix it (sends this run's output to the AI panel)" onClick={() => void fixRun(run)} data-run-fix>
+            Fix with AI
           </Button>
         )}
         {run?.missing && (

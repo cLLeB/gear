@@ -12,6 +12,7 @@ import { tryRunSlashCommand, type SlashCommandMeta } from "./slashCommands";
 import { getOrCreateChat, useChatStore } from "../store/chatStore";
 import { useSnippetsStore } from "../store/snippetsStore";
 import { useAcpStore } from "../acp/store";
+import { AI_ATTACH_EVENT, type AiAttachDetail } from "./sendToAi";
 import { ambientNote } from "./ambientContext";
 import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
 import { app } from "@/app/appBridge";
@@ -428,6 +429,25 @@ export function AiComposerProvider({ children }: ProviderProps) {
     // Re-focus immediately after submit so the user can type a follow-up
     requestAnimationFrame(() => textareaRef.current?.focus());
   };
+
+  // Other parts of the app hand things to the agent (a failed run, a terminal error).
+  const [sendQueued, setSendQueued] = useState(0);
+  useEffect(() => {
+    const onAttach = (e: Event) => {
+      const d = (e as CustomEvent<AiAttachDetail>).detail;
+      attachText(d.name, d.text);
+      if (d.prompt !== undefined) setValue(d.prompt);
+      if (d.send) setSendQueued((n) => n + 1);
+      else requestAnimationFrame(() => textareaRef.current?.focus());
+    };
+    window.addEventListener(AI_ATTACH_EVENT, onAttach);
+    return () => window.removeEventListener(AI_ATTACH_EVENT, onAttach);
+  }, []);
+  // Sent once the attachment and text above are in state.
+  useEffect(() => {
+    if (sendQueued) submit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendQueued]);
 
   const stop = () => {
     if (engine !== "gear") return useAcpStore.getState().cancel();
