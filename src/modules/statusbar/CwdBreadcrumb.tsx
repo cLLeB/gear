@@ -1,4 +1,3 @@
-import { Badge } from "@/components/ui/badge";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -44,44 +43,38 @@ function basename(path: string): string {
   return i === -1 ? path : path.slice(i + 1);
 }
 
+/** Folders shown by name before the file or folder; the ones above sit behind "…". */
+const SHOWN_PARENTS = 2;
+
+export function splitParents<T>(parents: T[], shown = SHOWN_PARENTS): { hidden: T[]; visible: T[] } {
+  const cut = Math.max(0, parents.length - shown);
+  return { hidden: parents.slice(0, cut), visible: parents.slice(cut) };
+}
+
 export function CwdBreadcrumb({ cwd, filePath, home, onCd }: Props) {
-  // File mode: dir segments navigate; filename is the terminal leaf.
-  if (filePath) {
-    const dir = dirname(filePath);
-    const name = basename(filePath);
-    const segments = segmentsFromCwd(dir, home);
-    const first = segments[0];
-    const middle = segments.slice(1);
+  const list = (parents: ReturnType<typeof segmentsFromCwd>, last: React.ReactNode) => {
+    const { hidden, visible } = splitParents(parents);
     return (
-      <Breadcrumb>
-        <BreadcrumbList className="gap-1 text-xs sm:gap-1.5">
-          {first ? (
-            <BreadcrumbSegment
-              label={first.label}
-              isHome={first.isHome}
-              onClick={() => onCd(first.fullPath)}
-            />
-          ) : null}
-          {middle.length > 0 ? (
-            <CollapsedSegments segments={middle} onCd={onCd} />
-          ) : null}
-          {middle.map((s) => (
-            <span
-              key={s.fullPath}
-              className="contents max-md:hidden"
-            >
-              <BreadcrumbSegment
-                label={s.label}
-                isHome={s.isHome}
-                onClick={() => onCd(s.fullPath)}
-              />
-            </span>
+      <Breadcrumb className="min-w-0">
+        <BreadcrumbList className="flex-nowrap gap-0.5 overflow-hidden text-[11px] sm:gap-0.5">
+          {hidden.length > 0 ? <CollapsedSegments segments={hidden} onCd={onCd} /> : null}
+          {visible.map((s) => (
+            <BreadcrumbSegment key={s.fullPath} label={s.label} isHome={s.isHome} onClick={() => onCd(s.fullPath)} />
           ))}
-          <BreadcrumbItem>
-            <BreadcrumbPage className="text-foreground">{name}</BreadcrumbPage>
-          </BreadcrumbItem>
+          <BreadcrumbItem className="min-w-0">{last}</BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>
+    );
+  };
+
+  // File mode: dir segments navigate; filename is the terminal leaf.
+  if (filePath) {
+    const name = basename(filePath);
+    return list(
+      segmentsFromCwd(dirname(filePath), home),
+      <BreadcrumbPage className="max-w-[12rem] truncate font-medium text-foreground" title={filePath}>
+        {name}
+      </BreadcrumbPage>,
     );
   }
 
@@ -90,42 +83,7 @@ export function CwdBreadcrumb({ cwd, filePath, home, onCd }: Props) {
 
   const segments = segmentsFromCwd(cwd, home);
   const current = segments[segments.length - 1];
-  const parents = segments.slice(0, -1);
-
-  const firstParent = parents[0];
-  const middleParents = parents.slice(1);
-  return (
-    <Breadcrumb>
-      <BreadcrumbList className="gap-1 text-xs sm:gap-1.5">
-        {firstParent ? (
-          <BreadcrumbSegment
-            label={firstParent.label}
-            isHome={firstParent.isHome}
-            onClick={() => onCd(firstParent.fullPath)}
-          />
-        ) : null}
-        {middleParents.length > 0 ? (
-          <CollapsedSegments segments={middleParents} onCd={onCd} />
-        ) : null}
-        {middleParents.map((s) => (
-          <span key={s.fullPath} className="contents max-md:hidden">
-            <BreadcrumbSegment
-              label={s.label}
-              isHome={s.isHome}
-              onClick={() => onCd(s.fullPath)}
-            />
-          </span>
-        ))}
-        <BreadcrumbItem>
-          <CurrentSegmentDropdown
-            label={current.label}
-            path={current.fullPath}
-            onCd={onCd}
-          />
-        </BreadcrumbItem>
-      </BreadcrumbList>
-    </Breadcrumb>
-  );
+  return list(segments.slice(0, -1), <CurrentSegmentDropdown label={current.label} path={current.fullPath} onCd={onCd} />);
 }
 
 function BreadcrumbSegment({
@@ -139,17 +97,15 @@ function BreadcrumbSegment({
 }) {
   return (
     <>
-      <BreadcrumbItem>
+      <BreadcrumbItem className="shrink-0">
         <BreadcrumbLink asChild>
           <button
             type="button"
             onClick={onClick}
-            className="cursor-pointer"
+            title={label}
+            className="flex min-w-0 max-w-[9rem] cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <Badge
-              variant="outline"
-              className="gap-1 text-muted-foreground hover:text-foreground"
-            >
+            <span className="flex min-w-0 items-center gap-1 truncate">
               {isHome ? (
                 <HugeiconsIcon
                   icon={Home03Icon}
@@ -157,8 +113,8 @@ function BreadcrumbSegment({
                   strokeWidth={1.75}
                 />
               ) : null}
-              {isHome ? "Home" : label}
-            </Badge>
+              <span className="truncate">{isHome ? "Home" : label}</span>
+            </span>
           </button>
         </BreadcrumbLink>
       </BreadcrumbItem>
@@ -203,7 +159,7 @@ function CurrentSegmentDropdown({
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <BreadcrumbPage className="flex cursor-pointer items-center gap-1 rounded-sm px-1 py-0.5 text-foreground hover:bg-accent">
+        <BreadcrumbPage className="flex min-w-0 max-w-[12rem] cursor-pointer items-center gap-1 truncate rounded-md px-1 py-0.5 font-medium text-foreground hover:bg-muted">
           {label === "~" ? (
             <>
               <HugeiconsIcon
@@ -262,14 +218,14 @@ function CollapsedSegments({
   onCd: (p: string) => void;
 }) {
   return (
-    <span className="contents md:hidden">
+    <span className="contents">
       <BreadcrumbItem>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
               title="Show hidden folders"
-              className="flex items-center rounded-sm px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="flex items-center rounded-md px-1 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <HugeiconsIcon
                 icon={MoreHorizontalIcon}
