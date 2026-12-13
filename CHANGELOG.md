@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.16](https://github.com/cLLeB/gear/compare/v0.1.15...v0.1.16) (2026-12-13)
+
+
+### Features
+
+* **ai:** restore files to before any message, with every AI ([2b23aa1](https://github.com/cLLeB/gear/commit/2b23aa123e3bf7aebdba898aedebb2fbbe7c440e))
+* app-wide UI/UX pass, AI checkpoints, Rewind integration, live theme switcher ([77a5e74](https://github.com/cLLeB/gear/commit/77a5e74d4cae7217433eac85f4bb3f794319db74))
+* **rewind:** file history from the explorer and the tab menu ([88e04e4](https://github.com/cLLeB/gear/commit/88e04e4de700538d3feef8d91e52f7e16faf829c))
+* **sidebar:** an activity bar that fits the window ([1c83813](https://github.com/cLLeB/gear/commit/1c83813f4a9da3fbf40199faf99c4784e0f48fa3))
+* **theme:** switch themes with a live preview ([7dac873](https://github.com/cLLeB/gear/commit/7dac8739501ce74cf4c1dbb49539fa32ed22e5d3))
+
+
+### Bug Fixes
+
+* **editor:** no dark block in the gutter in light mode ([c714abe](https://github.com/cLLeB/gear/commit/c714abee37265261dd2be93ee2436a5f71a353f3))
+* **rewind:** readable, deduplicated file list ([1e3f293](https://github.com/cLLeB/gear/commit/1e3f293c9c031ada71b1bd0c01415e5d0df0b8f6))
+* **tabs:** show which tab is active ([c61c003](https://github.com/cLLeB/gear/commit/c61c003ce5d7236a2cb0817892f4a26ded8ab25b))
+* **ui:** scrolling lists no longer push their right edge out of view ([f1ac6e9](https://github.com/cLLeB/gear/commit/f1ac6e9b247f9f29723b53f0eb01856811f7d12b))
+
 ## [0.1.15](https://github.com/cLLeB/gear/compare/v0.1.14...v0.1.15) (2026-12-13)
 
 
