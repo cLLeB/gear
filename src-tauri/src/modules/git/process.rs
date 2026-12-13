@@ -247,11 +247,13 @@ where
     S: AsRef<OsStr>,
 {
     let dur = Duration::from_secs(timeout_secs.clamp(1, MAX_TIMEOUT_SECS));
-    let args: Vec<OsString> = args
+    let mut args: Vec<OsString> = args
         .into_iter()
         .map(|arg| arg.as_ref().to_os_string())
         .collect();
+    crate::modules::git::harden::harden_args(&mut args);
     let mut cmd = build_git_command(workspace, cwd, &args)?;
+    crate::modules::git::harden::strip_redirecting_env(&mut cmd);
     cmd.env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_ASKPASS", "")
         .env("SSH_ASKPASS", "")

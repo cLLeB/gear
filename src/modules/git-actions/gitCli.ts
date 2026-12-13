@@ -7,6 +7,7 @@ import { shellWord } from "@/lib/shellQuote";
 import { native } from "@/modules/ai/lib/native";
 import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
 import { toast } from "sonner";
+import { hardenGitArgs } from "./hardenArgs";
 
 export async function currentRepoRoot(): Promise<string | null> {
   const candidates: string[] = [];
@@ -37,7 +38,7 @@ export interface GitResult {
 }
 
 export async function git(root: string, args: string[], timeoutSecs = 30): Promise<GitResult> {
-  const cmd = ["git", ...args.map((a) => shellWord(a))].join(" ");
+  const cmd = ["git", ...hardenGitArgs(args).map((a) => shellWord(a))].join(" ");
   const out = await native.runCommand(cmd, root, timeoutSecs);
   return { ok: out.exit_code === 0, stdout: out.stdout, stderr: out.stderr };
 }
