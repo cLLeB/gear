@@ -10,12 +10,16 @@ import {
   ClockIcon,
   FolderGitTwoIcon,
   FolderTreeIcon,
+  MoreHorizontalIcon,
   Settings01Icon,
   SparklesIcon,
   TestTube01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { ContextMenu, ContextMenuCheckboxItem, ContextMenuContent, ContextMenuItem, ContextMenuLabel, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useLayoutEffect, useRef, useState } from "react";
+import { fitRailViews, loadHiddenViews, saveHiddenViews } from "./railLayout";
 import type { SidebarViewId } from "./types";
 
 /** Width of the vertical activity rail beside the sidebar (px). */
@@ -104,30 +108,90 @@ export function SidebarRail({
   onHideSidebar,
 }: Props) {
   const edge = sidebarPosition;
-  const view = (id: SidebarViewId, label: string, icon: RailButtonProps["icon"], badge?: number) => (
-    <RailButton key={id} label={label} icon={icon} edge={edge} badge={badge} active={sidebarOpen && activeView === id} onClick={() => onSelectView(id)} />
-  );
+  const all: { id: SidebarViewId; label: string; icon: RailButtonProps["icon"]; badge?: number }[] = [
+    { id: "explorer", label: "Files", icon: FolderTreeIcon },
+    { id: "search", label: "Search", icon: Search01Icon },
+    { id: "source-control", label: "Source Control", icon: FolderGitTwoIcon, badge: changedCount },
+    { id: "debug", label: "Run and Debug", icon: Bug01Icon, badge: debugBadge },
+    { id: "tests", label: "Testing", icon: TestTube01Icon },
+    { id: "database", label: "Database", icon: Database01Icon },
+    { id: "containers", label: "Containers", icon: ContainerIcon },
+    { id: "remote", label: "Remote (SSH)", icon: CloudServerIcon },
+    { id: "k8s", label: "Kubernetes", icon: CubeIcon },
+    { id: "extensions", label: "Extensions", icon: PuzzleIcon },
+  ];
+  const [hidden, setHidden] = useState<Set<SidebarViewId>>(() => loadHiddenViews());
+  const toggleHidden = (id: SidebarViewId) => {
+    const next = new Set(hidden);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setHidden(next);
+    saveHiddenViews(next);
+  };
+  // As many views as fit above the tools at the bottom; the rest go in "More".
+  const navRef = useRef<HTMLElement>(null);
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    const el = navRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHeight(el.clientHeight));
+    ro.observe(el);
+    setHeight(el.clientHeight);
+    return () => ro.disconnect();
+  }, []);
+  const shown = all.filter((v) => !hidden.has(v.id) || (sidebarOpen && activeView === v.id));
+  const { visible, overflow } = fitRailViews(shown, height, 3);
+  const overflowActive = overflow.some((v) => sidebarOpen && activeView === v.id);
+  const overflowBadge = overflow.reduce((n, v) => n + (v.badge ?? 0), 0);
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <nav aria-label="Views" data-activity-rail={sidebarPosition} className="flex h-full w-11 shrink-0 flex-col items-center gap-1 py-2">
-          {view("explorer", "Files", FolderTreeIcon)}
-          {view("search", "Search", Search01Icon)}
-          {view("source-control", "Source Control", FolderGitTwoIcon, changedCount)}
-          {view("debug", "Run and Debug", Bug01Icon, debugBadge)}
-          {view("tests", "Testing", TestTube01Icon)}
-          {view("database", "Database", Database01Icon)}
-          {view("containers", "Containers", ContainerIcon)}
-          {view("remote", "Remote (SSH)", CloudServerIcon)}
-          {view("k8s", "Kubernetes", CubeIcon)}
-          {view("extensions", "Extensions", PuzzleIcon)}
+        <nav ref={navRef} aria-label="Views" data-activity-rail={sidebarPosition} className="flex h-full w-11 shrink-0 flex-col items-center gap-1 py-2">
+          {visible.map((v) => (
+            <RailButton key={v.id} label={v.label} icon={v.icon} edge={edge} badge={v.badge} active={sidebarOpen && activeView === v.id} onClick={() => onSelectView(v.id)} />
+          ))}
+          {overflow.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="More views"
+                  title="More views"
+                  data-rail-more
+                  className={cn(
+                    "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg outline-none transition-colors",
+                    overflowActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
+                  )}
+                >
+                  <HugeiconsIcon icon={MoreHorizontalIcon} size={17} strokeWidth={1.75} />
+                  {overflowBadge > 0 && <span className="absolute right-1 top-1 size-1.5 rounded-full bg-primary" />}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side={edge === "left" ? "right" : "left"} align="start" className="min-w-48">
+                {overflow.map((v) => (
+                  <DropdownMenuItem key={v.id} onSelect={() => onSelectView(v.id)} className={cn("gap-2 text-[12.5px]", sidebarOpen && activeView === v.id && "text-primary")}>
+                    <HugeiconsIcon icon={v.icon} size={15} strokeWidth={1.75} />
+                    <span className="flex-1">{v.label}</span>
+                    {v.badge ? <span className="rounded-full bg-primary/15 px-1.5 text-[10px] font-medium text-primary">{v.badge}</span> : null}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           <div className="min-h-2 flex-1" />
           <RailButton label="AI agent" icon={SparklesIcon} edge={edge} active={aiActive} onClick={onToggleAi} />
           <RailButton label="Rewind" icon={ClockIcon} edge={edge} onClick={onToggleRewind} />
           <RailButton label="Settings" icon={Settings01Icon} edge={edge} onClick={onOpenSettings} />
         </nav>
       </ContextMenuTrigger>
-      <ContextMenuContent>
+      <ContextMenuContent className="min-w-52">
+        <ContextMenuLabel className="text-[11px] font-normal text-muted-foreground">Show in the bar</ContextMenuLabel>
+        {all.map((v) => (
+          <ContextMenuCheckboxItem key={v.id} checked={!hidden.has(v.id)} onCheckedChange={() => toggleHidden(v.id)} onSelect={(e) => e.preventDefault()} className="text-[12.5px]">
+            {v.label}
+          </ContextMenuCheckboxItem>
+        ))}
+        <ContextMenuSeparator />
         <ContextMenuItem onSelect={onToggleSidebarPosition}>Move sidebar to the {sidebarPosition === "left" ? "right" : "left"}</ContextMenuItem>
         {onHideSidebar && sidebarOpen ? <ContextMenuItem onSelect={onHideSidebar}>Hide sidebar</ContextMenuItem> : null}
       </ContextMenuContent>
