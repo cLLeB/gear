@@ -2434,7 +2434,7 @@ export default function App() {
 			</div>
 			<div
 				className={cn(
-					"absolute inset-0 px-3 pt-2 pb-2",
+					"absolute inset-0",
 					!isEditorTab && "invisible pointer-events-none",
 				)}
 				aria-hidden={!isEditorTab}
