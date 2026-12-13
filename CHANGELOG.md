@@ -1,5 +1,72 @@
 # Changelog
 
+## [0.1.14](https://github.com/cLLeB/gear/compare/v0.1.13...v0.1.14) (2026-12-13)
+
+
+### Features
+
+* **ai:** attach terminal output, run output, problems or the diff in one click ([29a3ac9](https://github.com/cLLeB/gear/commit/29a3ac9d7b248655502374fc83072de4956bf78d))
+* **ai:** dock the AI panel beside or under the workspace ([b5910c8](https://github.com/cLLeB/gear/commit/b5910c8f2b22e0ef12ccb99339705355b9039dbf))
+* **ai:** give Gear's own agent the same conversation design ([9306e9b](https://github.com/cLLeB/gear/commit/9306e9b59fe6aa6ec3d2bf7365c8672d6512bbb4))
+* **ai:** keep chats with Claude Code, Codex and Gemini CLI ([cbe54e7](https://github.com/cLLeB/gear/commit/cbe54e7a637998dec24a90e89581093697917d5d))
+* **ai:** match inline AI and diff review to the new panel ([b7179bb](https://github.com/cLLeB/gear/commit/b7179bb0f4dfd62c61e53f77195fac259c148e1b))
+* **ai:** redesign the agent conversation and tidy the panel ([a5cbebd](https://github.com/cLLeB/gear/commit/a5cbebdba9c080aff908a859c97ade09cc81fb6d))
+* **ai:** send the open file as context, with a Send/Stop button in the panel ([488d51d](https://github.com/cLLeB/gear/commit/488d51d3d5dbef42ae17b4a87012248d25f0fc45))
+* **ai:** use an installed Claude Code / Codex / Gemini CLI by default ([a74a2cb](https://github.com/cLLeB/gear/commit/a74a2cb413a3125cf4fbafe27721ff1a7b516b0c))
+* **editor:** honour .editorconfig ([60cbd8d](https://github.com/cLLeB/gear/commit/60cbd8d6dd7ef20f090c15a689a106b7dbe1c934))
+* **git:** clone a repository, see or undo the last pull, compare two refs ([8bb2b24](https://github.com/cLLeB/gear/commit/8bb2b2454530e8144f8dafabaee9f37615e83d6a))
+* **git:** preview merge conflicts, amend staged, stash some files, changelog ([c403ad0](https://github.com/cLLeB/gear/commit/c403ad058f8cb60c31c74fb9951bfa0b8a9b02bf))
+* **git:** publish a folder to GitHub, fix line endings and authors, leave detached HEAD, find unpushed work ([a595e13](https://github.com/cLLeB/gear/commit/a595e13d121b29d371a261c1abbe38f50bdd7402))
+* **git:** restore deleted files, check a push first, export a zip, tag the next release ([15192c9](https://github.com/cLLeB/gear/commit/15192c9d4d0f36cc7eadcb97304fbd2863177a20))
+* **git:** seventeen new git workflows ([3c473dc](https://github.com/cLLeB/gear/commit/3c473dccbd298c1bc821be0e3279daf1a3120029))
+* **git:** squash-merge a branch, fetch full history, take a file out of the last commit ([cbfd0ff](https://github.com/cLLeB/gear/commit/cbfd0ff4ea88c064ebb71b911dc52ea8bdd84d39))
+* **git:** sync a fork, rename master to main, fix push/pull authentication ([83c6b50](https://github.com/cLLeB/gear/commit/83c6b50202b16dbef70856cd6ddd76d3f2004a1b))
+* **git:** update from main, move unpushed commits, ignore local edits, find markers, set up signing ([11a9e5b](https://github.com/cLLeB/gear/commit/11a9e5b7a54e0f85fe27a788c2eaed1ad5573de6))
+* run panel follow-ups, EditorConfig and an AI-first panel ([cf3e58c](https://github.com/cLLeB/gear/commit/cf3e58c6ec68af6120e38d287cac89c190cace12))
+* **run:** C/C++ warnings on, and runners for 12 more languages ([e1b032d](https://github.com/cLLeB/gear/commit/e1b032dd35e8d414f1ea5ea8a9a4e849f8458a49))
+* **run:** compile-then-run commands, PowerShell-safe chains and more languages ([24d538b](https://github.com/cLLeB/gear/commit/24d538ba6f95e953b53908d7138a898be263ec35))
+* **run:** copy a run's output without the prompt ([58de13b](https://github.com/cLLeB/gear/commit/58de13b768e8e4573d177897e512830d93ef39ca))
+* **run:** Ctrl/Cmd+Shift+Y shows or hides the Run panel ([bf46128](https://github.com/cLLeB/gear/commit/bf46128191d8259637759b78ae096cd9d72070a3))
+* **run:** explain a failed run with AI from the Run panel ([48c9726](https://github.com/cLLeB/gear/commit/48c9726a95cfb94e6a68c811d50dd496450d7eb2))
+* **run:** explain crash exit codes in the Run panel ([498c3b8](https://github.com/cLLeB/gear/commit/498c3b8705af0ef0710624706cafa70a78a412dd))
+* **run:** install all of a Node project's dependencies when none are installed ([4a2ab83](https://github.com/cLLeB/gear/commit/4a2ab83b239b3ffe1cb6c79bf6d32da90468e1f0))
+* **run:** live reload for web pages served by Run ([bfa253f](https://github.com/cLLeB/gear/commit/bfa253f1859a9da3171b185c3677af936562150f))
+* **run:** offer to install a package a run couldn't import ([b94ac7d](https://github.com/cLLeB/gear/commit/b94ac7d98ece399ce970eb35991df5a109c72231))
+* **run:** pick the project's virtualenv and a Python that exists ([a1929b8](https://github.com/cLLeB/gear/commit/a1929b80d08beec47ffe5161d2276972c8f9c5d6))
+* **run:** rerun the panel's file whenever a file is saved ([86c1882](https://github.com/cLLeB/gear/commit/86c18826f9fd2aa91346311ca15d133686503414))
+* **run:** run a file with arguments, remembered for later runs ([ccbb3e6](https://github.com/cLLeB/gear/commit/ccbb3e6251f3dfb0e16bbf19a58a1567ea39aa67))
+* **run:** run a file with its input from a file ([7414524](https://github.com/cLLeB/gear/commit/7414524a59a2b5316547464cdde1f01498893076))
+* **run:** run a Go file's whole package when main spans several files ([f8fa405](https://github.com/cLLeB/gear/commit/f8fa4052225cc03dc30be0828647b1df1f78102c))
+* **run:** run a web page in the browser pane ([6689f31](https://github.com/cLLeB/gear/commit/6689f31981b1b75905aabdad41519e602b894a3a))
+* **run:** run files in a panel under the editor ([ae41e6f](https://github.com/cLLeB/gear/commit/ae41e6fce9180e194c1c66e8dd83a7254c573404))
+* **run:** run history, and Run again repeats a run exactly ([f6f34a9](https://github.com/cLLeB/gear/commit/f6f34a9c74563ed2b37921e717957484968f4e75))
+* **run:** run Python through uv, Poetry, PDM or Pipenv when the project uses one ([276bf62](https://github.com/cLLeB/gear/commit/276bf62289e0c6b3d95834b827c9cfbb1fe78828))
+* **run:** run Rust files with rustc or from their own crate ([72e619a](https://github.com/cLLeB/gear/commit/72e619a492662cefd8659197790f2c1459091c49))
+* **run:** run scripts by their #! line ([b339785](https://github.com/cLLeB/gear/commit/b339785aeb9e49cf0aef52117643a23344f4e021))
+* **run:** run the # %% cell under the cursor ([d98e62f](https://github.com/cLLeB/gear/commit/d98e62fe8c02a7b76c3f4b6cd074761e7f194689))
+* **run:** run the selected code (Alt+Shift+Enter) ([355453a](https://github.com/cLLeB/gear/commit/355453a0ea625698c723f9e292be6e008a002f8e))
+* **run:** run TypeScript with the fastest runtime already there ([baa3b78](https://github.com/cLLeB/gear/commit/baa3b78ebec5fb3c70baef806f90bc16707c89fd))
+* **run:** set up a Python virtualenv for the project ([a370dd8](https://github.com/cLLeB/gear/commit/a370dd8e6eb9f8f2f6b0ca899a21eabef91a9b2a))
+* **run:** show a hidden run in the status bar ([bcb20be](https://github.com/cLLeB/gear/commit/bcb20bea31ee24ea3d7e21980e1b73d816c208f0))
+* **run:** show a run's errors in the editor ([2049fe2](https://github.com/cLLeB/gear/commit/2049fe25b6120352bc425245656a25eb0f4bf843))
+* **run:** show runs in a panel under the editor instead of a new tab ([9e913c2](https://github.com/cLLeB/gear/commit/9e913c26ad6b31263f815af4f1a834df29eb3607))
+* **run:** test a program against its sample input and expected output ([5bd1c07](https://github.com/cLLeB/gear/commit/5bd1c07a719ccbe946fedde265548e1d7f56eba2))
+
+
+### Bug Fixes
+
+* **ai:** one set of AI controls, and Open/close acts on the whole panel ([59837c7](https://github.com/cLLeB/gear/commit/59837c76cdc1141c1f69c86e84dc3cb2626945d5))
+* **git-actions:** palette git skips programs named in the repository's config ([50b4841](https://github.com/cLLeB/gear/commit/50b4841ae4829ab8c366bfa677a88a82a393ef58))
+* **git:** keep a repository's config from running programs when Gear reads it ([48ab3c3](https://github.com/cLLeB/gear/commit/48ab3c3939d3fa14dd83f3ca7ebcb3e3c9601c0a))
+* **git:** stop a repository's config from running programs when a folder opens ([6d36ac0](https://github.com/cLLeB/gear/commit/6d36ac09b3065c6029d5970ceaec6175e05ea39b))
+* **run:** keep the Run panel header on one line when it's narrow ([2a51a66](https://github.com/cLLeB/gear/commit/2a51a66a876d5711945c0d2427551ae9796aef5d))
+* **run:** use PowerShell syntax on Windows when no shell is chosen ([d7d1f63](https://github.com/cLLeB/gear/commit/d7d1f6310ad628132c690aec0d4a1d291de8198b))
+* **run:** use PowerShell syntax on Windows when no shell is chosen ([99c905f](https://github.com/cLLeB/gear/commit/99c905fb7ff446727b2c2f562f803c7bb5db776e))
+* **secrets:** scan history with the same git hardening ([073138a](https://github.com/cLLeB/gear/commit/073138a2dcfb525281c41f9cefcb6af3cb011bb1))
+* **shell:** one-shot commands run git with fsmonitor off ([df00d96](https://github.com/cLLeB/gear/commit/df00d962ed5c36d5dc8d9ecf80aa75d66fd892fb))
+* **terminal:** no error toast when the user interrupted a program ([fa76e81](https://github.com/cLLeB/gear/commit/fa76e81d58a967fab74008e7c1a16cbd932fa025))
+* **terminal:** no finish notification for a run you're watching in the Run panel ([377645f](https://github.com/cLLeB/gear/commit/377645f75719d8c5d44a46039ad851a970ee1037))
+
 ## [0.1.13](https://github.com/cLLeB/gear/compare/v0.1.12...v0.1.13) (2026-11-17)
 
 
