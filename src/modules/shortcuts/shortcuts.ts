@@ -43,6 +43,7 @@ export type ShortcutId =
   | "ai.toggle"
   | "ai.toggleMini"
   | "ai.askSelection"
+  | "ai.inlineEdit"
   | "shortcuts.open"
   | "settings.open"
   | "sidebar.toggle"
@@ -301,6 +302,12 @@ export const SHORTCUTS: Shortcut[] = [
     // Keep Mod+L available to the shell for clear-screen, including when
     // terminal text is selected and this shortcut is otherwise eligible.
     defaultBindings: [{ [MOD_PROP]: true, key: "j" }],
+  },
+  {
+    id: "ai.inlineEdit",
+    label: "Edit with AI in the editor",
+    group: "AI",
+    defaultBindings: [{ [MOD_PROP]: true, shift: true, key: "j" }],
   },
   {
     id: "sidebar.toggle",

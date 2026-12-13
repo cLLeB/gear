@@ -26,6 +26,7 @@ import {
 import { Prec } from "@codemirror/state";
 import { vim } from "@replit/codemirror-vim";
 import {
+  aiDiffCompartment,
   buildSharedExtensions,
   diagnosticsCompartment,
   indentCompartment,
@@ -381,6 +382,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
         blameGutter(),
         languageCompartment.of([]),
         lspCompartment.of([]),
+        aiDiffCompartment.of([]),
         inlineCompletion({
           getPrefs: () => {
             const s = usePreferencesStore.getState();
