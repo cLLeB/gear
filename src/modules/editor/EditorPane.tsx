@@ -38,6 +38,7 @@ import {
   wrapCompartment,
 } from "./lib/extensions";
 import { gearLinter } from "@/modules/diagnostics/codemirror";
+import { aiFixActions } from "@/modules/ai/inline/aiFix";
 import { languageFromExtension } from "@/lib/toolkit/languageFromExtension";
 import { detectIndentUnit } from "./lib/indent";
 import { type EditorConfigProps, indentUnitFor, onSaveEdits } from "./lib/editorConfig";
@@ -383,6 +384,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
         languageCompartment.of([]),
         lspCompartment.of([]),
         aiDiffCompartment.of([]),
+        aiFixActions,
         inlineCompletion({
           getPrefs: () => {
             const s = usePreferencesStore.getState();
