@@ -9,6 +9,7 @@ import {
   Loading03Icon,
   ArrowExpand01Icon,
   ArrowShrink02Icon,
+  MoreHorizontalIcon,
   PlayIcon,
   Refresh01Icon,
   StopIcon,
@@ -18,6 +19,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { SearchAddon } from "@xterm/addon-search";
 import { type ComponentProps, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { basename } from "@/lib/toolkit/pathUtils";
 import { DEFAULT_SPACE_ID, type Tab, type TerminalTab } from "@/modules/tabs";
@@ -272,7 +274,7 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
         // biome-ignore lint/a11y/noStaticElementInteractions: drag handle; the size is also reachable via Maximize
         <div onPointerDown={startResize} className="absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize hover:bg-primary/30" />
       )}
-      <div className="flex h-8 shrink-0 items-center gap-2 px-3">
+      <div className="@container/runhdr flex h-8 shrink-0 items-center gap-2 border-b border-border/40 bg-card/50 px-3">
         {/* Everything but the buttons: the file name gives way first when narrow. */}
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
         <HugeiconsIcon icon={PlayIcon} size={12} className="shrink-0 text-emerald-500" />
@@ -340,9 +342,33 @@ export function RunDock({ tabs, spaceId, registerHandle, onSearchReady, onCwd, o
           >
             On save
           </Button>
-          <IconButton label="Run history" icon={Clock01Icon} disabled={!hasHistory} onClick={() => void pickFromHistory(onRerun)} />
-          <IconButton label="Copy output" icon={Copy01Icon} disabled={!run} onClick={() => void copyOutput(run)} />
-          <IconButton label="Clear output" icon={Delete02Icon} disabled={!current} onClick={() => current && leafTerminal(current.activeLeafId)?.clear()} />
+          {/* Secondary actions: buttons when there is room, a menu when narrow. */}
+          <span className="hidden items-center gap-0.5 @xl/runhdr:flex">
+            <IconButton label="Run history" icon={Clock01Icon} disabled={!hasHistory} onClick={() => void pickFromHistory(onRerun)} />
+            <IconButton label="Copy output" icon={Copy01Icon} disabled={!run} onClick={() => void copyOutput(run)} />
+            <IconButton label="Clear output" icon={Delete02Icon} disabled={!current} onClick={() => current && leafTerminal(current.activeLeafId)?.clear()} />
+          </span>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="More" title="More" className="size-6 rounded-md text-muted-foreground @xl/runhdr:hidden" data-run-more>
+                <HugeiconsIcon icon={MoreHorizontalIcon} size={13} strokeWidth={2} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-40">
+              <DropdownMenuItem disabled={!hasHistory} onSelect={() => void pickFromHistory(onRerun)} className="gap-2 text-[12px]">
+                <HugeiconsIcon icon={Clock01Icon} size={13} />
+                Run history
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!run} onSelect={() => void copyOutput(run)} className="gap-2 text-[12px]">
+                <HugeiconsIcon icon={Copy01Icon} size={13} />
+                Copy output
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!current} onSelect={() => current && leafTerminal(current.activeLeafId)?.clear()} className="gap-2 text-[12px]">
+                <HugeiconsIcon icon={Delete02Icon} size={13} />
+                Clear output
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <IconButton
             label={maximized ? "Restore panel size" : "Maximize panel"}
             icon={maximized ? ArrowShrink02Icon : ArrowExpand01Icon}
