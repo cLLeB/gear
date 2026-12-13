@@ -8,6 +8,7 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { KeyCaps } from "@/components/ui/key-caps";
 import { fileIconUrl } from "@/modules/explorer/lib/iconResolver";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import {
@@ -427,16 +428,9 @@ function ActionItem({
       {action.disabledReason ? (
         <CommandShortcut className="normal-case tracking-normal">{action.disabledReason}</CommandShortcut>
       ) : shortcutLabel ? (
-        // Each key as a small keycap, the way people read shortcuts.
-        <span data-slot="command-shortcut" className="ml-auto flex shrink-0 items-center gap-0.5" aria-label={shortcutLabel}>
-          {shortcutLabel.split(" ").map((key, i) => (
-            <kbd
-              key={i}
-              className="min-w-[18px] rounded-[5px] border border-border/70 bg-muted/50 px-1 py-px text-center font-sans text-[10px] font-medium leading-4 text-muted-foreground group-data-selected/command-item:text-foreground"
-            >
-              {key}
-            </kbd>
-          ))}
+        // data-slot hides the item's built-in check mark, which would share the space.
+        <span data-slot="command-shortcut" className="ml-auto flex shrink-0">
+          <KeyCaps keys={shortcutLabel} />
         </span>
       ) : null}
     </CommandItem>
