@@ -1,4 +1,4 @@
-import { Kbd } from "@/components/ui/kbd";
+import { KeyCaps } from "@/components/ui/key-caps";
 import {
   Popover,
   PopoverContent,
@@ -259,7 +259,7 @@ export function SpaceSwitcher({
         <div className="flex items-center justify-between px-1.5 pb-1.5 pt-0.5">
           <span className="text-xs font-semibold text-foreground">Spaces</span>
           {shortcut && (
-            <Kbd className="h-5 bg-muted/70 text-[10px]">{shortcut}</Kbd>
+            <KeyCaps keys={shortcut} className="ml-0" />
           )}
         </div>
         <div className="-mx-0.5 max-h-[60vh] overflow-y-auto px-0.5">
