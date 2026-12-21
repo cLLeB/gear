@@ -94,7 +94,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: lts/*
           cache: pnpm
 
       - name: Install Linux dependencies
@@ -141,6 +141,14 @@ jobs:
 
       - name: Install JS dependencies
         run: pnpm install --frozen-lockfile
+
+      # Bake the newest model catalog and runtime versions into this build.
+      # Gear refreshes both at runtime; this only matters offline.
+      - name: Refresh model and version snapshots
+        run: node scripts/update-catalogs.mjs
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and publish release
         uses: tauri-apps/tauri-action@v1
