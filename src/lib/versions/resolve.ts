@@ -53,13 +53,14 @@ export async function resolveVersions(getJson: GetJson, today = new Date().toISO
     cycles("eclipse-temurin").then((r) => r.filter((x) => alive(x) && x.isLts)),
     cycles("debian").then((r) => r.filter(alive)),
   ]);
-  const actions: Record<string, string> = {};
-  await Promise.all(
+  // Fetched together, stored in a fixed order so regenerated snapshots diff cleanly.
+  const majors = await Promise.all(
     ACTION_REPOS.map(async (repo) => {
       const rel = (await getJson(`https://api.github.com/repos/${repo}/releases/latest`)) as { tag_name: string };
-      actions[repo] = `v${String(rel.tag_name).replace(/^v/, "").split(".")[0]}`;
+      return `v${String(rel.tag_name).replace(/^v/, "").split(".")[0]}`;
     }),
   );
+  const actions: Record<string, string> = Object.fromEntries(ACTION_REPOS.map((repo, i) => [repo, majors[i]]));
   const first = (list: Release[], what: string) => {
     if (!list[0]) throw new Error(`no supported ${what} release`);
     return list[0];
