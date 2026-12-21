@@ -98,7 +98,13 @@ if (!__MANIFEST.permissions.includes("network")) {
   const deny = () => { throw new Error('Network access needs the "network" permission'); };
   self.fetch = () => Promise.reject(new Error('Network access needs the "network" permission'));
   // On both: in a worker they're one object, but some hosts (Node's vm) keep a separate global.
-  for (const target of new Set([self, globalThis])) for (const k of ["XMLHttpRequest", "WebSocket", "EventSource", "WebTransport", "Worker", "SharedWorker"]) { try { Object.defineProperty(target, k, { get: deny, configurable: false }); } catch {} }
+  // Where a throwing getter can't be installed, a constructor that throws stands in.
+  for (const target of new Set([self, globalThis])) for (const k of ["XMLHttpRequest", "WebSocket", "EventSource", "WebTransport", "Worker", "SharedWorker"]) {
+    try { Object.defineProperty(target, k, { get: deny, configurable: false }); } catch {}
+    let blocked = false;
+    try { void target[k]; } catch { blocked = true; }
+    if (!blocked) { try { Object.defineProperty(target, k, { value: function blockedNetworkApi() { deny(); }, writable: false, configurable: false }); } catch { try { target[k] = function blockedNetworkApi() { deny(); }; } catch {} } }
+  }
 }
 self.importScripts = () => { throw new Error("importScripts is disabled; use require()"); };
 
