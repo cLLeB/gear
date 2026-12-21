@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.1.18](https://github.com/cLLeB/gear/compare/v0.1.17...v0.1.18) (2026-12-21)
+
+
+### Features
+
+* **ai:** chats persist and reopen where you left off ([5b30510](https://github.com/cLLeB/gear/commit/5b30510c0ae3c9ec341eb8d47908ed00e98d1159))
+* **ai:** keep agent conversations until deleted ([8d6cca5](https://github.com/cLLeB/gear/commit/8d6cca51a4f8690df449038d42413f530b5ce15c))
+* **ai:** reopen where you left off ([2815694](https://github.com/cLLeB/gear/commit/2815694877324f25d9d9d25b5d6181ed1420b45f))
+
+
+### Bug Fixes
+
+* **ai:** don't switch engines when keys fail to load ([f12cc8a](https://github.com/cLLeB/gear/commit/f12cc8a1ef2243858563f69d20bc71a4707cf826))
+* **ai:** save every chat before Gear closes ([bbdd2c5](https://github.com/cLLeB/gear/commit/bbdd2c5ed11e1e871f9e3d14cdbe014707242b3f))
+* **build:** run the Tauri CLI directly instead of through npx ([62bd1a5](https://github.com/cLLeB/gear/commit/62bd1a52ba1cb085389f21e79058184fb4a885d3))
+* **build:** run the Tauri CLI directly instead of through npx ([2c16726](https://github.com/cLLeB/gear/commit/2c167266fbb54edf6ea5df198d6e7f59594d9de8))
+
 ## [0.1.17](https://github.com/cLLeB/gear/compare/v0.1.16...v0.1.17) (2026-12-21)
 
 
