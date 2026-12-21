@@ -97,7 +97,8 @@ const gear = Object.freeze({
 if (!__MANIFEST.permissions.includes("network")) {
   const deny = () => { throw new Error('Network access needs the "network" permission'); };
   self.fetch = () => Promise.reject(new Error('Network access needs the "network" permission'));
-  for (const k of ["XMLHttpRequest", "WebSocket", "EventSource", "WebTransport", "Worker", "SharedWorker"]) { try { Object.defineProperty(self, k, { get: deny, configurable: false }); } catch {} }
+  // On both: in a worker they're one object, but some hosts (Node's vm) keep a separate global.
+  for (const target of new Set([self, globalThis])) for (const k of ["XMLHttpRequest", "WebSocket", "EventSource", "WebTransport", "Worker", "SharedWorker"]) { try { Object.defineProperty(target, k, { get: deny, configurable: false }); } catch {} }
 }
 self.importScripts = () => { throw new Error("importScripts is disabled; use require()"); };
 
