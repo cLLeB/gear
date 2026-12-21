@@ -6,6 +6,8 @@ import {
   FileEditIcon,
   FilePlusIcon,
   FolderAddIcon,
+  Globe02Icon,
+  Plug01Icon,
   TerminalIcon,
   Tick02Icon,
   ToolsIcon,
@@ -28,10 +30,12 @@ const TOOL_META: Record<string, { label: string; icon: typeof FilePlusIcon }> =
     create_directory: { label: "Create directory", icon: FolderAddIcon },
     bash_run: { label: "Run shell command", icon: TerminalIcon },
     bash_background: { label: "Spawn background process", icon: TerminalIcon },
+    web_fetch: { label: "Read a web page", icon: Globe02Icon },
   };
 
 function AiToolApprovalImpl({ part, toolName, onRespond }: Props) {
-  const meta = TOOL_META[toolName];
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(toolName);
+  const meta = TOOL_META[toolName] ?? (mcp ? { label: `${mcp[1]} · ${mcp[2]}`, icon: Plug01Icon } : undefined);
   const label = meta?.label ?? toolName;
   const Icon = meta?.icon ?? ToolsIcon;
   const input = part.input as Record<string, unknown>;
@@ -160,6 +164,32 @@ function PreviewBlock({
           {edits.length} edit{edits.length === 1 ? "" : "s"} · review in the
           diff tab
         </div>
+      </div>
+    );
+  }
+  if (toolName === "web_fetch") {
+    let host = "";
+    try {
+      host = new URL(String(input.url ?? "")).host;
+    } catch {
+      /* shown as-is below */
+    }
+    return (
+      <div className="space-y-0.5 font-mono text-[11px]">
+        <div className="break-all text-muted-foreground">{String(input.url ?? "")}</div>
+        <div className="text-[10.5px] text-muted-foreground/80">
+          {host ? `Later pages on ${host} won't ask again this chat.` : "Not a valid URL."}
+        </div>
+      </div>
+    );
+  }
+  if (toolName.startsWith("mcp__")) {
+    return (
+      <div className="space-y-1">
+        <div className="text-[10.5px] text-muted-foreground/80">MCP server tool (from .mcp.json)</div>
+        <pre className="max-h-40 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-relaxed">
+          {JSON.stringify(input, null, 2)}
+        </pre>
       </div>
     );
   }
