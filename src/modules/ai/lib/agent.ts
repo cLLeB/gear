@@ -25,7 +25,7 @@ import { buildTools, type ToolContext } from "../tools/tools";
 import { compactModelMessagesDetailed } from "./compact";
 import type { ProviderKeys } from "./keyring";
 import { prepareAgentPrompt } from "./prompt";
-import { createProxyFetch } from "./proxyFetch";
+import { createProxyFetch, proxyFetch } from "./proxyFetch";
 import { mcpInstructions, mcpTools } from "../mcp/manager";
 import { buildWebFetchTool, buildWebSearchTool } from "../tools/web";
 import { effortProviderOptions } from "./effort";
@@ -79,6 +79,9 @@ export type BuildModelOptions = {
 
 const modelCache = new Map<string, LanguageModel>();
 
+// Cloud providers go through the backend's HTTP proxy too: the webview's CORS
+// rules block some of them (Anthropic needs a browser-only opt-in header the
+// SDK doesn't send), and a proxy keeps every provider on one network path.
 export async function buildLanguageModel(
   provider: ProviderId,
   keys: ProviderKeys,
@@ -103,27 +106,27 @@ export async function buildLanguageModel(
   switch (provider) {
     case "openai": {
       const { createOpenAI } = await import("@ai-sdk/openai");
-      built = createOpenAI({ apiKey: key })(resolvedModelId);
+      built = createOpenAI({ apiKey: key, fetch: proxyFetch })(resolvedModelId);
       break;
     }
     case "anthropic": {
       const { createAnthropic } = await import("@ai-sdk/anthropic");
-      built = createAnthropic({ apiKey: key })(resolvedModelId);
+      built = createAnthropic({ apiKey: key, fetch: proxyFetch })(resolvedModelId);
       break;
     }
     case "google": {
       const { createGoogleGenerativeAI } = await import("@ai-sdk/google");
-      built = createGoogleGenerativeAI({ apiKey: key })(resolvedModelId);
+      built = createGoogleGenerativeAI({ apiKey: key, fetch: proxyFetch })(resolvedModelId);
       break;
     }
     case "xai": {
       const { createXai } = await import("@ai-sdk/xai");
-      built = createXai({ apiKey: key })(resolvedModelId);
+      built = createXai({ apiKey: key, fetch: proxyFetch })(resolvedModelId);
       break;
     }
     case "cerebras": {
       const { createCerebras } = await import("@ai-sdk/cerebras");
-      built = createCerebras({ apiKey: key })(resolvedModelId);
+      built = createCerebras({ apiKey: key, fetch: proxyFetch })(resolvedModelId);
       break;
     }
     case "deepseek": {
@@ -133,6 +136,7 @@ export async function buildLanguageModel(
         name: "deepseek",
         baseURL: "https://api.deepseek.com",
         apiKey: key,
+        fetch: proxyFetch,
       })(resolvedModelId);
       break;
     }
@@ -143,12 +147,13 @@ export async function buildLanguageModel(
         name: "mistral",
         baseURL: "https://api.mistral.ai/v1",
         apiKey: key,
+        fetch: proxyFetch,
       })(resolvedModelId);
       break;
     }
     case "groq": {
       const { createGroq } = await import("@ai-sdk/groq");
-      built = createGroq({ apiKey: key })(resolvedModelId);
+      built = createGroq({ apiKey: key, fetch: proxyFetch })(resolvedModelId);
       break;
     }
     case "openrouter": {
@@ -158,6 +163,7 @@ export async function buildLanguageModel(
         name: "openrouter",
         baseURL: "https://openrouter.ai/api/v1",
         apiKey: key,
+        fetch: proxyFetch,
         headers: {
           "HTTP-Referer": "https://Gear.ai",
           "X-Title": "Gear",
