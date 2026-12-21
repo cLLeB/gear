@@ -1,6 +1,6 @@
 import type { RunConfig } from "@/modules/run/lib/types";
 import {
-  DEFAULT_AUTOCOMPLETE_MODEL,
+  defaultAutocompleteModel,
   DEFAULT_MODEL_ID,
   LMSTUDIO_DEFAULT_BASE_URL,
   MLX_DEFAULT_BASE_URL,
@@ -290,7 +290,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   autocompleteEnabled: false,
   autocompleteTrigger: "auto",
   autocompleteProvider: "cerebras",
-  autocompleteModelId: DEFAULT_AUTOCOMPLETE_MODEL.cerebras ?? "",
+  autocompleteModelId: defaultAutocompleteModel("cerebras"),
   lmstudioBaseURL: LMSTUDIO_DEFAULT_BASE_URL,
   lmstudioModelId: "",
   mlxBaseURL: MLX_DEFAULT_BASE_URL,

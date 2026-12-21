@@ -46,7 +46,7 @@ import { motion } from "motion/react";
 import { useMemo, useRef, useState } from "react";
 import {
   getModel,
-  MODELS,
+  useModels,
   providerNeedsKey,
   PROVIDERS,
   type ModelCapabilities,
@@ -236,9 +236,13 @@ function ModelDropdown() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiKeys]);
 
+  const models = useModels();
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let pool: readonly ModelInfo[] = MODELS;
+    let pool: readonly ModelInfo[] = models;
+    // Until searching, list each provider's newest models (plus the ones in use).
+    if (!q && tab === "all")
+      pool = pool.filter((m) => m.featured || m.id === selected || favoriteIds.includes(m.id));
     if (tab === "favorites") {
       pool = pool.filter((m) => favoriteIds.includes(m.id));
     } else if (tab === "recent") {
@@ -257,12 +261,13 @@ function ModelDropdown() {
           m.label.toLowerCase().includes(q) ||
           m.hint.toLowerCase().includes(q) ||
           m.description.toLowerCase().includes(q) ||
+          m.id.toLowerCase().includes(q) ||
           m.provider.includes(q) ||
           (m.tags?.some((t) => t.includes(q)) ?? false),
       );
     }
     return pool;
-  }, [activeProvider, favoriteIds, recentIds, search, tab]);
+  }, [activeProvider, favoriteIds, recentIds, search, tab, models, selected]);
 
   return (
     <DropdownMenu>
@@ -575,7 +580,10 @@ function ModelRow({
         />
       ) : null}
 
-      <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
+      <div
+        className="flex min-w-0 flex-1 items-baseline gap-1.5"
+        title={[model.id, model.description, model.facts].filter(Boolean).join("\n")}
+      >
         <span className="shrink-0 text-[12px] font-medium leading-none">
           {model.label}
         </span>

@@ -1,82 +1,87 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { resetCatalogForTests, type CatalogCache } from "./catalog/store";
 import {
+  allModels,
+  defaultAutocompleteModel,
+  estimateCost,
+  getModel,
   getModelContextLimit,
-  MODEL_PRICING,
+  getModelPricing,
   modelSupportsTemperature,
   modelUsesReasoningTokens,
-  getModel,
+  pickModel,
+  selectSystemPrompt,
+  SYSTEM_PROMPT,
+  SYSTEM_PROMPT_LITE,
 } from "./config";
 
-describe("current frontier models", () => {
-  it.each([
-    ["gpt-5.6", "openai"],
-    ["gpt-5.6-terra", "openai"],
-    ["gpt-5.6-luna", "openai"],
-    ["claude-fable-5", "anthropic"],
-    ["claude-sonnet-5", "anthropic"],
-    ["grok-4.5", "xai"],
-  ] as const)("resolves %s through %s", (modelId, provider) => {
-    expect(getModel(modelId).provider).toBe(provider);
+// A small, fixed catalog so the tests don't depend on today's model lineup.
+const CATALOG: CatalogCache = {
+  fetchedAt: 1,
+  available: {},
+  catalog: {
+    anthropic: [
+      { id: "claude-big-9", name: "Claude Big 9", release: "2026-11-01", reasoning: true, tools: true, temperature: false, vision: true, context: 1_000_000, cost: [8, 40, 0.8] },
+      { id: "claude-mid-9", name: "Claude Mid 9", release: "2026-10-01", reasoning: true, tools: true, vision: true, context: 1_000_000, cost: [2, 10, 0.2] },
+      { id: "claude-small-9", name: "Claude Small 9", release: "2026-09-01", tools: true, context: 200_000, cost: [0.1, 0.5, 0.01] },
+      { id: "claude-old-1", name: "Claude Old 1", release: "2024-01-01", status: "deprecated", tools: true, cost: [3, 15] },
+    ],
+    openai: [{ id: "gpt-9-mini", name: "GPT-9 mini", release: "2026-12-01", tools: true, context: 400_000, cost: [0.2, 1] }],
+  },
+};
+
+beforeEach(() => resetCatalogForTests(CATALOG));
+
+describe("model catalog", () => {
+  it("lists catalog chat models and the local/custom entries, not deprecated ones", () => {
+    const ids = allModels().map((m) => m.id);
+    expect(ids).toEqual(expect.arrayContaining(["claude-big-9", "claude-mid-9", "claude-small-9", "gpt-9-mini", "ollama-local"]));
+    expect(ids).not.toContain("claude-old-1");
   });
 
-  it.each([
-    ["gpt-5.6", 1_050_000],
-    ["gpt-5.6-terra", 1_050_000],
-    ["gpt-5.6-luna", 1_050_000],
-    ["claude-fable-5", 1_000_000],
-    ["claude-sonnet-5", 1_000_000],
-    ["grok-4.5", 500_000],
-    ["claude-opus-4-7", 1_000_000],
-  ] as const)("uses the published context limit for %s", (modelId, limit) => {
-    expect(getModelContextLimit(modelId)).toBe(limit);
+  it("reads context and price from the catalog", () => {
+    expect(getModelContextLimit("claude-small-9")).toBe(200_000);
+    expect(getModelPricing("claude-mid-9")).toEqual({ input: 2, output: 10, cacheRead: 0.2 });
+    expect(estimateCost("claude-mid-9", { inputTokens: 1_000_000, outputTokens: 0, cachedInputTokens: 0 })).toBe(2);
   });
 
-  it.each([
-    ["gpt-5.6", 5, 30, 0.5],
-    ["gpt-5.6-terra", 2.5, 15, 0.25],
-    ["gpt-5.6-luna", 1, 6, 0.1],
-    ["claude-fable-5", 10, 50, 1],
-    ["claude-sonnet-5", 3, 15, 0.3],
-    ["grok-4.5", 2, 6, 0.5],
-  ] as const)("prices %s", (modelId, input, output, cacheRead) => {
-    expect(MODEL_PRICING[modelId]).toEqual({ input, output, cacheRead });
+  it("resolves ids the catalog no longer lists instead of throwing", () => {
+    const m = getModel("claude-retired-2");
+    expect(m.provider).toBe("anthropic");
+    expect(m.label).toBe("claude-retired-2");
+    expect(getModelContextLimit("claude-retired-2")).toBe(128_000);
+    expect(estimateCost("claude-retired-2", { inputTokens: 5, outputTokens: 5, cachedInputTokens: 0 })).toBeNull();
+  });
+
+  it("picks defaults by role, not by name", () => {
+    expect(pickModel("anthropic", "balanced")?.id).toBe("claude-mid-9");
+    expect(defaultAutocompleteModel("anthropic")).toBe("claude-small-9");
+    expect(defaultAutocompleteModel("ollama")).toBe("");
+  });
+
+  it("follows the catalog's temperature flag", () => {
+    expect(modelSupportsTemperature("anthropic", "claude-big-9")).toBe(false);
+    expect(modelSupportsTemperature("anthropic", "claude-mid-9")).toBe(true);
+    expect(modelSupportsTemperature("openai-compatible", "custom-model")).toBe(true);
+  });
+
+  it("gives reasoning models a reasoning budget", () => {
+    expect(modelUsesReasoningTokens("anthropic", "claude-mid-9")).toBe(true);
+    expect(modelUsesReasoningTokens("anthropic", "claude-small-9")).toBe(false);
+    expect(modelUsesReasoningTokens("groq", "openai/gpt-oss-20b")).toBe(true);
+  });
+
+  it("gives small fast models the short system prompt", () => {
+    expect(selectSystemPrompt("claude-small-9")).toBe(SYSTEM_PROMPT_LITE);
+    expect(selectSystemPrompt("claude-big-9")).toBe(SYSTEM_PROMPT);
   });
 });
 
-describe("modelSupportsTemperature", () => {
-  it.each([
-    ["openai", "gpt-5.4-nano"],
-    ["openai", "gpt-5.6"],
-    ["anthropic", "claude-fable-5"],
-    ["anthropic", "claude-sonnet-5"],
-  ] as const)("omits temperature for %s/%s", (provider, modelId) => {
-    expect(modelSupportsTemperature(provider, modelId)).toBe(false);
-  });
-
-  it("keeps temperature for models that accept sampling params", () => {
-    expect(modelSupportsTemperature("openai", "gpt-4.1-mini")).toBe(true);
-    expect(modelSupportsTemperature("xai", "grok-4.5")).toBe(true);
-  });
-
-  it("defaults unknown models to temperature support", () => {
-    expect(modelSupportsTemperature("openai-compatible", "custom-model")).toBe(
-      true,
-    );
-  });
-});
-
-describe("modelUsesReasoningTokens", () => {
-  it.each([
-    ["openai", "gpt-5.4-nano"],
-    ["openai", "gpt-5.6-luna"],
-    ["anthropic", "claude-sonnet-5"],
-    ["xai", "grok-4.5"],
-    ["groq", "openai/gpt-oss-20b"],
-  ] as const)("allocates a reasoning budget for %s/%s", (provider, modelId) => {
-    expect(modelUsesReasoningTokens(provider, modelId)).toBe(true);
-  });
-
-  it("does not for plain chat models", () => {
-    expect(modelUsesReasoningTokens("openai", "gpt-4.1-mini")).toBe(false);
+describe("bundled snapshot", () => {
+  it("has current models for every catalog provider", () => {
+    resetCatalogForTests();
+    for (const p of ["openai", "anthropic", "google", "xai", "deepseek", "mistral"] as const) {
+      expect(allModels().filter((m) => m.provider === p && m.featured).length).toBeGreaterThan(0);
+    }
   });
 });

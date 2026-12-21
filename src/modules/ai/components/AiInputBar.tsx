@@ -15,7 +15,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
-import { MODELS } from "@/modules/ai/config";
+import { getModel, useModels } from "@/modules/ai/config";
 import { useComposer, type FileAttachment } from "../lib/composer";
 import { useWorkspaceFiles } from "../hooks/useWorkspaceFiles";
 import { SLASH_COMMANDS } from "../lib/slashCommands";
@@ -113,11 +113,11 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isDragOver, setIsDragOver] = useState(false);
 
+  const catalog = useModels();
   const supportsVision = useMemo(
-    () =>
-      (MODELS.find((m) => m.id === selectedModelId) as { tags?: string[] } | undefined)
-        ?.tags?.includes("vision") ?? false,
-    [selectedModelId],
+    () => getModel(selectedModelId).tags?.includes("vision") ?? false,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedModelId, catalog],
   );
   const hasImageAttachment = c.files.some((f) => f.kind === "image");
   const engine = useAcpStore((s) => s.engine);
