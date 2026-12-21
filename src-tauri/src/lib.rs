@@ -307,6 +307,7 @@ pub fn run() {
             modules::browser::browser_devtools,
             modules::browser::browser_close,
             modules::acp::acp_detect,
+            modules::acp::acp_env_vars,
             modules::acp::acp_start,
             modules::acp::acp_send,
             modules::acp::acp_stop,

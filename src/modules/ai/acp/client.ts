@@ -60,12 +60,25 @@ export class AcpClient {
   }
 
   newSession(cwd: string): Promise<NewSessionResult> {
-    return this.request<NewSessionResult>("session/new", { cwd, mcpServers: [] });
+    return this.mcpServers(cwd).then((mcpServers) => this.request<NewSessionResult>("session/new", { cwd, mcpServers }));
+  }
+
+  /** The workspace's MCP servers (.mcp.json), limited to transports the agent supports. */
+  private async mcpServers(cwd: string): Promise<unknown[]> {
+    try {
+      const { acpMcpServers } = await import("../mcp/manager");
+      const http = this.info?.agentCapabilities?.mcpCapabilities?.http === true;
+      return (await acpMcpServers(cwd === "." ? null : cwd)).filter((s) => http || !(s as { type?: string }).type);
+    } catch {
+      return [];
+    }
   }
 
   /** Reopen an earlier session; the agent replays its history as session updates first. */
   loadSession(sessionId: string, cwd: string): Promise<Partial<NewSessionResult> | null> {
-    return this.request<Partial<NewSessionResult> | null>("session/load", { sessionId, cwd, mcpServers: [] });
+    return this.mcpServers(cwd).then((mcpServers) =>
+      this.request<Partial<NewSessionResult> | null>("session/load", { sessionId, cwd, mcpServers }),
+    );
   }
 
   authenticate(methodId: string): Promise<unknown> {

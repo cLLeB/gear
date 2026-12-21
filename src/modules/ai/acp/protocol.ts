@@ -64,7 +64,7 @@ export interface AuthMethod {
 
 export interface InitializeResult {
   protocolVersion: number;
-  agentCapabilities?: { loadSession?: boolean; promptCapabilities?: { image?: boolean; embeddedContext?: boolean } };
+  agentCapabilities?: { loadSession?: boolean; promptCapabilities?: { image?: boolean; embeddedContext?: boolean }; mcpCapabilities?: { http?: boolean; sse?: boolean } };
   authMethods?: AuthMethod[];
   agentInfo?: { name: string; version?: string; title?: string } | null;
 }

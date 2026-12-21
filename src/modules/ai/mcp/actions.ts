@@ -1,0 +1,67 @@
+// Palette commands for MCP servers: see their status, reconnect, edit config.
+
+import { toast } from "sonner";
+import { app } from "@/app/appBridge";
+import { native } from "@/modules/ai/lib/native";
+import { quickPick } from "@/modules/quick-pick";
+import { ensureMcp, restartMcp, useMcpStore } from "./manager";
+
+const STARTER = `{
+  "mcpServers": {
+    "example-local": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-everything"],
+      "disabled": true
+    },
+    "example-remote": {
+      "type": "http",
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer \${EXAMPLE_TOKEN}" },
+      "disabled": true
+    }
+  }
+}
+`;
+
+async function openConfig(root: string): Promise<void> {
+  const path = `${root.replace(/[\\/]+$/, "")}/.mcp.json`;
+  const exists = await native.readFile(path).then(() => true).catch(() => false);
+  if (!exists) await native.writeFile(path, STARTER, "user");
+  app().openFile(path);
+}
+
+export async function showMcpServers(): Promise<void> {
+  const root = app().workspaceRoot();
+  const t = toast.loading("Connecting MCP servers…");
+  await ensureMcp(root).catch(() => {});
+  toast.dismiss(t);
+  const { servers, configFiles } = useMcpStore.getState();
+  const icon = { ready: "●", connecting: "○", failed: "✕", disabled: "–" } as const;
+  const pick = await quickPick<string>(
+    [
+      ...servers.map((s) => ({
+        label: `${icon[s.state]} ${s.name}`,
+        description: s.state === "ready" ? `${s.tools} tool${s.tools === 1 ? "" : "s"}` : s.state,
+        detail: s.error ?? s.source,
+        value: `server:${s.name}`,
+      })),
+      { label: "↻ Reconnect all servers", value: "restart" },
+      ...(root ? [{ label: "✎ Edit this workspace's .mcp.json", description: configFiles.length ? undefined : "creates a starter file", value: "edit" }] : []),
+    ],
+    { title: servers.length ? "MCP servers" : "No MCP servers configured", placeholder: "Servers come from .mcp.json, .gear/mcp.json and ~/.gear/mcp.json" },
+  );
+  if (pick === "restart") {
+    await restartMcp(root);
+    const ready = useMcpStore.getState().servers.filter((s) => s.state === "ready").length;
+    toast.success(`${ready} MCP server${ready === 1 ? "" : "s"} connected`);
+  } else if (pick === "edit" && root) await openConfig(root);
+  else if (pick?.startsWith("server:")) {
+    const s = useMcpStore.getState().servers.find((x) => `server:${x.name}` === pick);
+    if (s?.error) toast.error(`${s.name} failed`, { description: s.error });
+    else if (s) app().openFile(s.source);
+  }
+}
+
+export const MCP_ACTIONS = [
+  { id: "ai.mcpServers", label: "AI: MCP servers…", keywords: ["mcp", "model context protocol", "tools", "servers", "integrations", "ai"], run: showMcpServers },
+];
