@@ -42,6 +42,7 @@ import {
   setOpenaiCompatibleContextLimit,
   setOpenaiCompatibleModelId,
   setOpenrouterModelId,
+  setAgentMaxSteps,
 } from "@/modules/settings/store";
 import {
   Add01Icon,
@@ -420,9 +421,36 @@ function DefaultsBlock({
             />
           </FieldRow>
           <AutocompleteRow keys={keys} configuredIds={configuredIds} t={t} />
+          <StepLimitRow />
         </div>
       )}
     </div>
+  );
+}
+
+/** How many tool steps the agent may take in one turn before pausing to ask. */
+function StepLimitRow() {
+  const steps = usePreferencesStore((s) => s.agentMaxSteps);
+  const [draft, setDraft] = useState(String(steps));
+  useEffect(() => setDraft(String(steps)), [steps]);
+  return (
+    <FieldRow label="Agent steps">
+      <div className="flex flex-1 items-center gap-1.5">
+        <Input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => {
+            const v = parseInt(draft);
+            if (Number.isFinite(v)) void setAgentMaxSteps(v);
+            else setDraft(String(steps));
+          }}
+          spellCheck={false}
+          className="h-8 w-20 font-mono text-[11.5px]"
+          data-agent-steps
+        />
+        <span className="text-[10.5px] text-muted-foreground">tool steps per turn before the agent pauses (5–1000)</span>
+      </div>
+    </FieldRow>
   );
 }
 

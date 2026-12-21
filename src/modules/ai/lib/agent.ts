@@ -14,7 +14,6 @@ import {
   MLX_DEFAULT_BASE_URL,
   modelKeepsReasoning,
   OLLAMA_DEFAULT_BASE_URL,
-  MAX_AGENT_STEPS,
   providerNeedsKey,
   selectSystemPrompt,
   type ModelId,
@@ -27,6 +26,11 @@ import { compactModelMessagesDetailed } from "./compact";
 import type { ProviderKeys } from "./keyring";
 import { prepareAgentPrompt } from "./prompt";
 import { createProxyFetch } from "./proxyFetch";
+import { mcpInstructions, mcpTools } from "../mcp/manager";
+import { buildWebFetchTool, buildWebSearchTool } from "../tools/web";
+import { effortProviderOptions } from "./effort";
+import { modelSummarizer, summarizeIfNeeded } from "./summarize";
+import { usePreferencesStore } from "@/modules/settings/preferences";
 
 const localProxyFetch = createProxyFetch({ allowPrivateNetwork: true });
 
@@ -51,6 +55,8 @@ const TOOL_LABELS: Record<string, (input: Record<string, unknown>) => string> =
     todo_write: (i) =>
       `Updating plan (${Array.isArray(i.todos) ? i.todos.length : 0} items)`,
     run_subagent: (i) => `Spawning ${String(i.type ?? "subagent")} subagent`,
+    web_fetch: (i) => `Reading ${ellipsize(String(i.url ?? "").replace(/^https?:\/\//, ""), 60)}`,
+    web_search: (i) => `Searching the web for ${ellipsize(String(i.query ?? ""), 50)}`,
   };
 
 function shortPath(p: unknown): string {
@@ -295,7 +301,7 @@ function buildStableSystem(
     : "";
   const memoryBlock =
     projectMemory && projectMemory.trim().length > 0
-      ? `\n\n## PROJECT — GEAR.md\n${projectMemory.trim()}`
+      ? `\n\n## PROJECT RULES — from the files below; follow them unless they conflict with safety rules above\n${projectMemory.trim()}`
       : "";
   return `${base}${memoryBlock}${personaBlock}${customBlock}`;
 }
@@ -358,12 +364,21 @@ export async function runAgentStream(opts: RunAgentOptions) {
   });
   const provider = getModel(modelId).provider;
 
-  const stableSystem = buildStableSystem(
-    modelId,
-    opts.agentPersona ?? null,
-    opts.customInstructions,
-    opts.projectMemory ?? null,
-  );
+  // MCP servers from .mcp.json / ~/.gear/mcp.json. A broken server never blocks the chat.
+  const extraTools = {
+    ...(await mcpTools(opts.toolContext.getWorkspaceRoot()).catch(() => ({}))),
+    ...(await buildWebSearchTool(provider)),
+    ...buildWebFetchTool(opts.toolContext.getSessionId),
+  };
+  const serverNotes = mcpInstructions();
+
+  const stableSystem =
+    buildStableSystem(
+      modelId,
+      opts.agentPersona ?? null,
+      opts.customInstructions,
+      opts.projectMemory ?? null,
+    ) + (serverNotes ? `\n\n## MCP SERVERS\nTools named mcp__<server>__<tool> come from these servers.\n${serverNotes}` : "");
 
   const history = await convertToModelMessages(opts.uiMessages);
   const prunedHistory = pruneMessages({
@@ -371,16 +386,21 @@ export async function runAgentStream(opts: RunAgentOptions) {
     reasoning: modelKeepsReasoning(modelId) ? "none" : "before-last-message",
     emptyMessages: "remove",
   });
-  const compact = compactModelMessagesDetailed(
-    prunedHistory,
-    getModelContextLimit(
-      getModel(modelId).id,
-      opts.openaiCompatibleContextLimit,
-    ),
+  const contextLimit = getModelContextLimit(
+    getModel(modelId).id,
+    opts.openaiCompatibleContextLimit,
   );
-  const compactedHistory = compact.messages;
+  const compact = compactModelMessagesDetailed(prunedHistory, contextLimit);
+  let compactedHistory = compact.messages;
   if (compact.compacted) {
     opts.onCompact?.({ droppedCount: compact.droppedCount });
+  }
+  // Still near the window after eliding old tool output: summarize the older part.
+  const summarizer = modelSummarizer(model);
+  const summarized = await summarizeIfNeeded(compactedHistory, contextLimit, summarizer, opts.abortSignal);
+  if (summarized) {
+    compactedHistory = summarized.messages;
+    opts.onCompact?.({ droppedCount: summarized.summarized });
   }
 
   const prompt = prepareAgentPrompt(
@@ -390,13 +410,23 @@ export async function runAgentStream(opts: RunAgentOptions) {
     provider,
   );
 
+  const prefs = usePreferencesStore.getState();
+  const maxSteps = prefs.agentMaxSteps;
   let stepsSeen = 0;
   return streamText({
     model,
     system: prompt.system,
     messages: prompt.messages,
-    tools: buildTools(opts.toolContext),
-    stopWhen: stepCountIs(MAX_AGENT_STEPS),
+    tools: { ...extraTools, ...buildTools(opts.toolContext) },
+    stopWhen: stepCountIs(maxSteps),
+    // Long runs grow inside one turn too: summarize between steps when needed.
+    prepareStep: async ({ messages }) => {
+      const s = await summarizeIfNeeded(messages, contextLimit, summarizer, opts.abortSignal);
+      if (!s) return undefined;
+      opts.onCompact?.({ droppedCount: s.summarized });
+      return { messages: s.messages };
+    },
+    providerOptions: effortProviderOptions(prefs.reasoningEffort, getModel(modelId)) as never,
     abortSignal: opts.abortSignal,
     onStepFinish: (step) => {
       stepsSeen++;
@@ -418,7 +448,9 @@ export async function runAgentStream(opts: RunAgentOptions) {
           opts.onStep(
             label
               ? label((last.input ?? {}) as Record<string, unknown>)
-              : `Calling ${last.toolName}`,
+              : last.toolName.startsWith("mcp__")
+                ? `Using ${last.toolName.slice(5).replace("__", ": ")}`
+                : `Calling ${last.toolName}`,
           );
         } else if (step.text) {
           opts.onStep("Writing");
@@ -442,7 +474,7 @@ export async function runAgentStream(opts: RunAgentOptions) {
       const finishReason =
         (result as { finishReason?: string } | undefined)?.finishReason ?? "";
       opts.onFinishMeta?.({
-        hitStepCap: stepsSeen >= MAX_AGENT_STEPS,
+        hitStepCap: stepsSeen >= maxSteps,
         finishReason,
       });
     },
