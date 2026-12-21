@@ -10,7 +10,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { currentWorkspaceEnv } from "@/modules/workspace";
 import { editTargets, type FileChange, originalFrom, recordWrite } from "./changes";
 import { AcpClient, sliceLines } from "./client";
-import { loadHistory, type SavedConversation, saveHistory, storableChanges, titleFor, upsert } from "./history";
+import { loadHistory, mergeHistory, type SavedConversation, saveHistory, storableChanges, titleFor, upsert } from "./history";
 import { claim, noteBefore, startTurn } from "../lib/checkpoints";
 import { applyUpdate, type AuthMethod, autoAnswer, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest } from "./protocol";
 
@@ -22,6 +22,14 @@ function savedMode(engine: EngineId): string | null {
     return localStorage.getItem(modeKey(engine));
   } catch {
     return null;
+  }
+}
+
+function engineChosen(): boolean {
+  try {
+    return localStorage.getItem(ENGINE_KEY) !== null;
+  } catch {
+    return true;
   }
 }
 
@@ -42,7 +50,18 @@ function savedEngine(): EngineId {
  */
 export async function ensureUsableEngine(hasKeyOrLocal: boolean): Promise<EngineId | null> {
   const current = useAcpStore.getState().engine;
+  if (current === "gear" && hasKeyOrLocal && !engineChosen()) {
+    // Gear AI works here: remember it, so a later launch where keys fail to load keeps it.
+    try {
+      localStorage.setItem(ENGINE_KEY, "gear");
+    } catch {
+      /* storage unavailable */
+    }
+  }
   if (current !== "gear" || hasKeyOrLocal) return current;
+  // First run only: once an engine has been chosen (by the user or by this),
+  // a launch where keys didn't load must not move the user to another one.
+  if (engineChosen()) return current;
   const id = await firstInstalled();
   if (id) useAcpStore.getState().setEngine(id);
   return id;
@@ -460,7 +479,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       set({ changes: [] });
       persist();
     },
-    history: loadHistory(),
+    history: [],
     viewing: null,
     newChat: async () => {
       persist();
@@ -481,6 +500,17 @@ export const useAcpStore = create<AcpState>((set, get) => {
       set({ history, ...(get().viewing === id ? { viewing: null, items: [] } : {}) });
     },
   };
+});
+
+// Load the saved conversations, keeping any started before the load finished,
+// and reopen the one the user was in last so a relaunch picks up where they left off.
+void loadHistory().then(async (saved) => {
+  const s = useAcpStore.getState();
+  const history = mergeHistory(saved, s.history);
+  useAcpStore.setState({ history });
+  saveHistory(history);
+  const last = history[0];
+  if (last && s.engine !== "gear" && s.items.length === 0 && !s.viewing && last.agent === s.engine) await s.openSaved(last.id);
 });
 
 // The Settings window can change the engine too; both windows share storage.
