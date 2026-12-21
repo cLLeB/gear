@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.1.17](https://github.com/cLLeB/gear/compare/v0.1.16...v0.1.17) (2026-12-21)
+
+
+### Features
+
+* **ai:** follow AGENTS.md, CLAUDE.md and personal rules ([a123351](https://github.com/cLLeB/gear/commit/a1233513a8f9e7c67da171b874f8f46f2ea884f0))
+* **ai:** generate the model catalog from models.dev ([ea4dc68](https://github.com/cLLeB/gear/commit/ea4dc68dece7570b1cbc00a163e924695df8cbe1))
+* **ai:** MCP servers from .mcp.json ([8e39687](https://github.com/cLLeB/gear/commit/8e3968767a9b72274f20957027e19424ea732e11))
+* **ai:** model and effort menus in the docked AI panel ([47738a6](https://github.com/cLLeB/gear/commit/47738a60c5ddeb183ceaf6decee6584ede1fb6a8))
+* **ai:** reasoning effort control ([a7bb124](https://github.com/cLLeB/gear/commit/a7bb124cbaa8242a1091b65c7bf1482a99a8eb60))
+* **ai:** run on a live model catalog ([e5e88b3](https://github.com/cLLeB/gear/commit/e5e88b3a0217dd4491c668575e675844117de6ed))
+* **ai:** summarize long chats and allow longer agent runs ([c317729](https://github.com/cLLeB/gear/commit/c317729e7cb85f2d7d3aa245e2ddf4527d79d56d))
+* **ai:** web search and page reading for the agent ([f00eb73](https://github.com/cLLeB/gear/commit/f00eb73487ad4063fb71b7386054a875eefd3045))
+* live model catalog and a major AI upgrade ([5234f11](https://github.com/cLLeB/gear/commit/5234f1120d5819e0fe1e665337a8be4690b6eb54))
+* **settings:** show catalog freshness and list server models ([c5544f4](https://github.com/cLLeB/gear/commit/c5544f4e6428eeca70d2748f69d70bdbcdf00f1d))
+* **templates:** current runtime versions and official .gitignore files ([039de46](https://github.com/cLLeB/gear/commit/039de4651d3d0bc0022e6caeb145820eed4e3540))
+
+
+### Bug Fixes
+
+* **ai:** reliable web_search fallback ([733449a](https://github.com/cLLeB/gear/commit/733449a17f64c97a703a9cc9942dfc43df088a05))
+* **ai:** send cloud provider requests through the backend proxy ([943d210](https://github.com/cLLeB/gear/commit/943d2102aa515be3a1dba743ccba7973ddac5a37))
+* **catalog:** stable key order in the versions snapshot ([666e181](https://github.com/cLLeB/gear/commit/666e1815f09f1b21f80d6737b32c37e116424bde))
+* **extensions:** block network APIs on globalThis too ([a94080c](https://github.com/cLLeB/gear/commit/a94080c999503e3e50cd6e7055f548f876cb17c6))
+* **extensions:** fall back to throwing constructors for blocked network APIs ([1a4e5bb](https://github.com/cLLeB/gear/commit/1a4e5bbef03f88342db283ee8cca9e5d12f60fda))
+
 ## [0.1.16](https://github.com/cLLeB/gear/compare/v0.1.15...v0.1.16) (2026-12-13)
 
 
