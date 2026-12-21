@@ -1,0 +1,21 @@
+{
+  "generatedAt": "2026-12-21",
+  "node": "26",
+  "python": "3.15",
+  "pythonMatrix": [
+    "3.14",
+    "3.15"
+  ],
+  "postgres": "19",
+  "go": "1.27",
+  "java": "25",
+  "debian": "Trixie",
+  "actions": {
+    "actions/checkout": "v7",
+    "actions/setup-node": "v7",
+    "actions/setup-python": "v7",
+    "actions/setup-go": "v7",
+    "actions/setup-java": "v6",
+    "Swatinem/rust-cache": "v2"
+  }
+}

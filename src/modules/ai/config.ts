@@ -1,3 +1,5 @@
+import { catalogModel, catalogModels, useModelCatalog } from "./catalog/store";
+
 export const KEYRING_SERVICE = "gear";
 
 export type ProviderId =
@@ -143,427 +145,73 @@ export type ModelInfo = {
   label: string;
   /** One short word for the dropdown trigger. */
   hint: string;
-  /** One-line marketing-style description shown under the label. */
+  /** One-line description shown under the label. */
   description: string;
+  /** "1M context · $3 / $15 per M · Sep 2026", from the catalog. */
+  facts?: string;
   capabilities: ModelCapabilities;
   tags?: readonly ModelTag[];
-  /** GPT-5 / frontier Claude reject a `temperature` param — omit it for these. */
+  /** Frontier models reject a `temperature` param — omit it for these. */
   supportsTemperature?: boolean;
+  /** Context window in tokens, when the catalog knows it. */
+  contextLimit?: number;
+  /** USD per million tokens. */
+  pricing?: ModelPricing;
+  /** Release date, YYYY-MM-DD. */
+  release?: string;
+  /** Among the provider's newest models (shown before searching). */
+  featured?: boolean;
+  /** Reasoning effort levels the model accepts. */
+  efforts?: readonly string[];
+  /** Thinking-token budget range [min, max?], for models set by budget instead of effort. */
+  thinkingBudget?: readonly number[];
 };
 
-export const MODELS = [
-  // ── OpenAI ────────────────────────────────────────────────────────────────
-  {
-    id: "gpt-5.6",
-    provider: "openai",
-    label: "GPT-5.6 Sol",
-    hint: "Flagship",
-    description: "Frontier model for complex professional and agentic work.",
-    capabilities: { intelligence: 5, speed: 4, cost: 1 },
-    tags: ["vision", "reasoning", "tools", "coding"],
-    supportsTemperature: false,
-  },
-  {
-    id: "gpt-5.6-terra",
-    provider: "openai",
-    label: "GPT-5.6 Terra",
-    hint: "Balanced",
-    description: "Strong intelligence with lower cost and latency.",
-    capabilities: { intelligence: 5, speed: 4, cost: 2 },
-    tags: ["vision", "reasoning", "tools", "coding"],
-    supportsTemperature: false,
-  },
-  {
-    id: "gpt-5.6-luna",
-    provider: "openai",
-    label: "GPT-5.6 Luna",
-    hint: "Fast",
-    description: "Fast, affordable reasoning for high-volume work.",
-    capabilities: { intelligence: 4, speed: 5, cost: 3 },
-    tags: ["vision", "reasoning", "tools", "coding"],
-    supportsTemperature: false,
-  },
-  {
-    id: "gpt-5.5",
-    provider: "openai",
-    label: "GPT-5.5",
-    hint: "Flagship",
-    description: "Frontier reasoning and code.",
-    capabilities: { intelligence: 5, speed: 3, cost: 1 },
-    tags: ["vision", "reasoning", "tools", "coding"],
-    supportsTemperature: false,
-  },
-  {
-    id: "gpt-5.4-mini",
-    provider: "openai",
-    label: "GPT-5.4 mini",
-    hint: "Fast",
-    description: "Snappy default at low cost.",
-    capabilities: { intelligence: 4, speed: 4, cost: 4 },
-    tags: ["vision", "tools"],
-    supportsTemperature: false,
-  },
-  {
-    id: "gpt-5.4-nano",
-    provider: "openai",
-    label: "GPT-5.4 nano",
-    hint: "Fastest",
-    description: "Tiny and instant — great for autocomplete.",
-    capabilities: { intelligence: 3, speed: 5, cost: 5 },
-    tags: ["tools"],
-    supportsTemperature: false,
-  },
-  {
-    id: "gpt-5.3-codex",
-    provider: "openai",
-    label: "GPT-5.3 Codex",
-    hint: "Coding",
-    description: "Tuned for code and tool use.",
-    capabilities: { intelligence: 4, speed: 4, cost: 3 },
-    tags: ["tools", "coding"],
-    supportsTemperature: false,
-  },
-  {
-    id: "gpt-4.1-mini",
-    provider: "openai",
-    label: "GPT-4.1 mini",
-    hint: "Cheap",
-    description: "Ultra-cheap workhorse for bulk tasks.",
-    capabilities: { intelligence: 3, speed: 4, cost: 5 },
-    tags: ["vision", "tools"],
-  },
+/** Model ids come from the live catalog, so any string may be one. */
+export type ModelId = string;
 
-  // ── Anthropic ─────────────────────────────────────────────────────────────
-  {
-    id: "claude-fable-5",
-    provider: "anthropic",
-    label: "Claude Fable 5",
-    hint: "Frontier",
-    description:
-      "Most capable Claude for demanding reasoning and long-horizon agentic work.",
-    capabilities: { intelligence: 5, speed: 2, cost: 1 },
-    tags: ["vision", "reasoning", "tools", "coding"],
-    supportsTemperature: false,
-  },
-  {
-    id: "claude-sonnet-5",
-    provider: "anthropic",
-    label: "Claude Sonnet 5",
-    hint: "Balanced",
-    description: "Best combination of Claude intelligence and speed.",
-    capabilities: { intelligence: 5, speed: 4, cost: 3 },
-    tags: ["vision", "reasoning", "tools", "coding"],
-    supportsTemperature: false,
-  },
-  {
-    id: "claude-opus-4-7",
-    provider: "anthropic",
-    label: "Claude Opus 4.7",
-    hint: "Best",
-    description: "Anthropic's flagship for long reasoning.",
-    capabilities: { intelligence: 5, speed: 2, cost: 1 },
-    tags: ["vision", "reasoning", "tools", "coding"],
-    supportsTemperature: false,
-  },
-  {
-    id: "claude-sonnet-4-6",
-    provider: "anthropic",
-    label: "Claude Sonnet 4.6",
-    hint: "Balanced",
-    description: "Sweet spot of quality and speed.",
-    capabilities: { intelligence: 4, speed: 4, cost: 3 },
-    tags: ["vision", "tools", "coding"],
-  },
-  {
-    id: "claude-haiku-4-5",
-    provider: "anthropic",
-    label: "Claude Haiku 4.5",
-    hint: "Fast",
-    description: "Quick, cheap, multimodal.",
-    capabilities: { intelligence: 3, speed: 5, cost: 4 },
-    tags: ["vision", "tools"],
-  },
-  {
-    id: "claude-opus-4-6",
-    provider: "anthropic",
-    label: "Claude Opus 4.6",
-    hint: "Legacy",
-    description: "Previous-gen Opus.",
-    capabilities: { intelligence: 5, speed: 2, cost: 1 },
-    tags: ["vision", "reasoning", "tools", "coding"],
-  },
-
-  // ── Google ────────────────────────────────────────────────────────────────
-  {
-    id: "gemini-3.5-flash",
-    provider: "google",
-    label: "Gemini 3.5 Flash",
-    hint: "Fast",
-    description: "High-intelligence, extremely fast multimodal model.",
-    capabilities: { intelligence: 4, speed: 5, cost: 4 },
-    tags: ["vision", "tools", "coding"],
-  },
-  {
-    id: "gemini-3.1-flash-lite",
-    provider: "google",
-    label: "Gemini 3.1 Flash-Lite",
-    hint: "Lite",
-    description: "Extremely fast, cheap, and lightweight multimodal model.",
-    capabilities: { intelligence: 3, speed: 5, cost: 5 },
-    tags: ["vision", "tools"],
-  },
-  {
-    id: "gemini-3.1-pro-preview",
-    provider: "google",
-    label: "Gemini 3.1 Pro",
-    hint: "Flagship",
-    description: "Strong reasoning, 1M context.",
-    capabilities: { intelligence: 5, speed: 3, cost: 2 },
-    tags: ["vision", "reasoning", "tools", "coding"],
-  },
-  {
-    id: "gemini-3-flash-preview",
-    provider: "google",
-    label: "Gemini 3 Flash",
-    hint: "Fast",
-    description: "Fast multimodal, 1M context.",
-    capabilities: { intelligence: 4, speed: 5, cost: 4 },
-    tags: ["vision", "tools"],
-  },
-  {
-    id: "gemini-2.5-pro",
-    provider: "google",
-    label: "Gemini 2.5 Pro",
-    hint: "Stable",
-    description: "Production-stable Gemini.",
-    capabilities: { intelligence: 4, speed: 3, cost: 3 },
-    tags: ["vision", "tools", "coding"],
-  },
-  {
-    id: "gemini-2.5-flash",
-    provider: "google",
-    label: "Gemini 2.5 Flash",
-    hint: "Cheap",
-    description: "Bulk throughput at low cost.",
-    capabilities: { intelligence: 3, speed: 5, cost: 5 },
-    tags: ["vision", "tools"],
-  },
-
-  // ── xAI ───────────────────────────────────────────────────────────────────
-  {
-    id: "grok-4.5",
-    provider: "xai",
-    label: "Grok 4.5",
-    hint: "Frontier",
-    description: "Frontier coding, agentic, and knowledge-work model.",
-    capabilities: { intelligence: 5, speed: 4, cost: 2 },
-    tags: ["vision", "reasoning", "tools", "coding"],
-  },
-  {
-    id: "grok-4.20-reasoning",
-    provider: "xai",
-    label: "Grok 4.20 Reasoning",
-    hint: "Reasoning",
-    description: "Frontier reasoning with extended thinking.",
-    capabilities: { intelligence: 5, speed: 2, cost: 2 },
-    tags: ["reasoning", "tools", "coding"],
-  },
-  {
-    id: "grok-4.20-non-reasoning",
-    provider: "xai",
-    label: "Grok 4.20",
-    hint: "Fast",
-    description: "Fast tier for chat and tools.",
-    capabilities: { intelligence: 4, speed: 4, cost: 3 },
-    tags: ["tools"],
-  },
-  {
-    id: "grok-4-fast-reasoning",
-    provider: "xai",
-    label: "Grok 4 Fast",
-    hint: "Reasoning",
-    description: "Cheaper Grok 4 with vision and reasoning.",
-    capabilities: { intelligence: 4, speed: 4, cost: 4 },
-    tags: ["vision", "reasoning", "tools"],
-  },
-
-  // ── DeepSeek ──────────────────────────────────────────────────────────────
-  {
-    id: "deepseek-v4-pro",
-    provider: "deepseek",
-    label: "DeepSeek V4 Pro",
-    hint: "Best",
-    description: "Strong open-weight code model.",
-    capabilities: { intelligence: 5, speed: 3, cost: 4 },
-    tags: ["reasoning", "tools", "coding"],
-  },
-  {
-    id: "deepseek-v4-flash",
-    provider: "deepseek",
-    label: "DeepSeek V4 Flash",
-    hint: "Fast",
-    description: "Cheap and fast everyday tier.",
-    capabilities: { intelligence: 4, speed: 5, cost: 5 },
-    tags: ["reasoning", "tools"],
-  },
-  {
-    id: "deepseek-reasoner",
-    provider: "deepseek",
-    label: "DeepSeek Reasoner",
-    hint: "Thinking",
-    description: "Chain-of-thought at open-weight prices.",
-    capabilities: { intelligence: 5, speed: 2, cost: 4 },
-    tags: ["reasoning", "coding"],
-  },
-
-  // ── Mistral ────────────────────────────────────────────────────────────────
-  {
-    id: "mistral-large-latest",
-    provider: "mistral",
-    label: "Mistral Large 3",
-    hint: "Best",
-    description: "Flagship Mistral model with 128K context.",
-    capabilities: { intelligence: 5, speed: 3, cost: 3 },
-    tags: ["vision", "tools", "coding"],
-  },
-  {
-    id: "mistral-medium-latest",
-    provider: "mistral",
-    label: "Mistral Medium 3.5",
-    hint: "Balanced",
-    description: "Good balance of speed and intelligence.",
-    capabilities: { intelligence: 4, speed: 4, cost: 4 },
-    tags: ["vision", "tools"],
-  },
-  {
-    id: "codestral-latest",
-    provider: "mistral",
-    label: "Codestral",
-    hint: "Code",
-    description: "Purpose-built coding model from Mistral.",
-    capabilities: { intelligence: 4, speed: 4, cost: 4 },
-    tags: ["coding"],
-  },
-
-  // ── Cerebras (autocomplete-tier) ──────────────────────────────────────────
-  {
-    id: "gpt-oss-120b",
-    provider: "cerebras",
-    label: "GPT-OSS 120B",
-    hint: "Ultra-fast",
-    description: "Fastest inference on Cerebras silicon.",
-    capabilities: { intelligence: 4, speed: 5, cost: 4 },
-    tags: ["tools", "coding"],
-  },
-  {
-    id: "llama3.3-70b",
-    provider: "cerebras",
-    label: "Llama 3.3 70B",
-    hint: "Fast",
-    description: "Meta's open model on wafer-scale silicon.",
-    capabilities: { intelligence: 3, speed: 5, cost: 5 },
-    tags: ["tools"],
-  },
-  {
-    id: "qwen-3-32b",
-    provider: "cerebras",
-    label: "Qwen 3 32B",
-    hint: "Fast",
-    description: "Multilingual model at extreme speed.",
-    capabilities: { intelligence: 3, speed: 5, cost: 5 },
-    tags: ["tools", "coding"],
-  },
-
-  // ── Groq (autocomplete-tier) ──────────────────────────────────────────────
-  {
-    id: "openai/gpt-oss-20b",
-    provider: "groq",
-    label: "GPT-OSS 20B",
-    hint: "Ultra-fast",
-    description: "Sub-second responses on Groq LPU.",
-    capabilities: { intelligence: 3, speed: 5, cost: 5 },
-    tags: ["tools", "coding"],
-  },
-  {
-    id: "llama-3.3-70b-versatile",
-    provider: "groq",
-    label: "Llama 3.3 70B",
-    hint: "Versatile",
-    description: "Fast and broadly capable.",
-    capabilities: { intelligence: 4, speed: 5, cost: 5 },
-    tags: ["tools"],
-  },
-  {
-    id: "deepseek-r1-distill-llama-70b",
-    provider: "groq",
-    label: "DeepSeek R1 Distill 70B",
-    hint: "Thinking",
-    description: "Reasoning-distilled Llama on Groq.",
-    capabilities: { intelligence: 4, speed: 5, cost: 5 },
-    tags: ["reasoning", "tools"],
-  },
-
-  // ── OpenRouter (gateway; model id is user-supplied at runtime) ────────────
-  {
-    id: "openrouter-custom",
-    provider: "openrouter",
-    label: "OpenRouter",
-    hint: "Configurable",
-    description: "Any model on OpenRouter by id.",
-    capabilities: { intelligence: 3, speed: 3, cost: 3 },
-  },
-
-  // ── Generic OpenAI-compatible (user-defined endpoint) ─────────────────────
-  {
-    id: "openai-compatible-custom",
-    provider: "openai-compatible",
-    label: "Custom endpoint",
-    hint: "Configurable",
-    description: "Any OpenAI-compatible endpoint.",
-    capabilities: { intelligence: 3, speed: 3, cost: 3 },
-  },
-
-  // ── LM Studio (local; model id is user-supplied at runtime) ───────────────
-  {
-    id: "lmstudio-local",
-    provider: "lmstudio",
-    label: "LM Studio",
-    hint: "Local",
-    description: "Local GGUF models via LM Studio.",
-    capabilities: { intelligence: 3, speed: 3, cost: 5 },
-  },
-
-  // ── MLX (local; Apple-silicon; model id is user-supplied at runtime) ──────
-  {
-    id: "mlx-local",
-    provider: "mlx",
-    label: "MLX",
-    hint: "Local",
-    description: "Apple-silicon models via mlx_lm.server.",
-    capabilities: { intelligence: 3, speed: 3, cost: 5 },
-  },
-
-  // ── Ollama (local; model id is user-supplied at runtime) ──────────────────
-  {
-    id: "ollama-local",
-    provider: "ollama",
-    label: "Ollama",
-    hint: "Local",
-    description: "Local models via Ollama.",
-    capabilities: { intelligence: 3, speed: 3, cost: 5 },
-  },
-] as const satisfies readonly ModelInfo[];
-
-export type ModelId = (typeof MODELS)[number]["id"];
-
-export function getModel(id: ModelId): ModelInfo {
-  const m = MODELS.find((x) => x.id === id);
-  if (!m) throw new Error(`Unknown model: ${id}`);
-  return m;
+/** Every model Gear knows right now: the live catalog plus local/custom entries. */
+export function allModels(): readonly ModelInfo[] {
+  return catalogModels();
 }
 
-export function isKnownModelId(id: string): id is ModelId {
-  return MODELS.some((x) => x.id === id);
+/** React hook form of {@link allModels}: re-renders when the catalog refreshes. */
+export function useModels(): readonly ModelInfo[] {
+  return useModelCatalog((s) => s.models);
+}
+
+/** Which provider an id belongs to when the catalog doesn't list it (retired or brand-new). */
+export function guessProvider(id: string): ProviderId {
+  const s = id.toLowerCase();
+  if (s.endsWith("-local")) return s.startsWith("lmstudio") ? "lmstudio" : s.startsWith("mlx") ? "mlx" : "ollama";
+  if (s === "openrouter-custom") return "openrouter";
+  if (s === "openai-compatible-custom") return "openai-compatible";
+  if (s.startsWith("claude")) return "anthropic";
+  if (s.startsWith("gemini") || s.startsWith("gemma")) return "google";
+  if (s.startsWith("grok")) return "xai";
+  if (s.startsWith("deepseek")) return "deepseek";
+  if (/^(mistral|codestral|magistral|devstral|ministral|pixtral)/.test(s)) return "mistral";
+  if (s.includes("/")) return "groq";
+  return "openai";
+}
+
+/** The model for an id. Never throws: an id the catalog no longer lists still resolves. */
+export function getModel(id: ModelId): ModelInfo {
+  const hit = catalogModel(id);
+  if (hit) return hit;
+  return {
+    id,
+    provider: guessProvider(id),
+    label: id,
+    hint: "Custom",
+    description: "Not in the current model catalog.",
+    capabilities: { intelligence: 3, speed: 3, cost: 3 },
+    tags: ["tools"],
+  };
+}
+
+export function isKnownModelId(id: string): boolean {
+  return catalogModel(id) !== undefined;
 }
 
 const FREEFORM_PROVIDERS: ReadonlySet<ProviderId> = new Set([
@@ -580,91 +228,62 @@ export function modelKeepsReasoning(id: ModelId): boolean {
   return (m.tags?.includes("reasoning") ?? false) || FREEFORM_PROVIDERS.has(m.provider);
 }
 
-/** GPT-5 and frontier Claude models reject a `temperature` sampling param;
- *  callers must omit it. Unknown/custom models default to supporting it. */
+/** Some frontier models reject a `temperature` sampling param; callers must
+ *  omit it. Unknown/custom models default to supporting it. */
 export function modelSupportsTemperature(
-  provider: ProviderId,
+  _provider: ProviderId,
   modelId: string,
 ): boolean {
-  const model: ModelInfo | undefined = MODELS.find(
-    (m) => m.provider === provider && m.id === modelId,
-  );
-  return model?.supportsTemperature !== false;
+  return catalogModel(modelId)?.supportsTemperature !== false;
 }
 
-/** True when a model needs a reasoning-token output budget (extended thinking).
- *  Covers tagged reasoning models plus GPT-5 and gpt-oss families. */
+/** True when a model needs a reasoning-token output budget (extended thinking). */
 export function modelUsesReasoningTokens(
   provider: ProviderId,
   modelId: string,
 ): boolean {
-  const model: ModelInfo | undefined = MODELS.find(
-    (m) => m.provider === provider && m.id === modelId,
-  );
+  const model = catalogModel(modelId);
   return (
     (model?.tags?.includes("reasoning") ?? false) ||
-    (provider === "openai" && /^gpt-5(?:[.-]|$)/.test(modelId)) ||
+    (provider === "openai" && /^(gpt-[5-9]|o\d)/.test(modelId)) ||
     /\bgpt-oss\b/i.test(modelId)
   );
 }
 
-export const DEFAULT_MODEL_ID: ModelId = "gpt-5.4-mini";
+/** Newest model of a provider that fits a role, from the catalog. */
+export function pickModel(
+  provider: ProviderId,
+  role: "balanced" | "fast",
+  models: readonly ModelInfo[] = allModels(),
+): ModelInfo | undefined {
+  const pool = models.filter((m) => m.provider === provider && m.release && m.hint !== "Preview");
+  const fits =
+    role === "fast"
+      ? (m: ModelInfo) => m.capabilities.speed >= 4 && m.capabilities.cost >= 4
+      : (m: ModelInfo) => m.capabilities.intelligence >= 4 && m.capabilities.cost >= 2 && m.capabilities.cost <= 4;
+  if (role === "fast") {
+    const score = (m: ModelInfo) => m.capabilities.speed + m.capabilities.cost;
+    return pool.find(fits) ?? [...pool].sort((a, b) => score(b) - score(a))[0];
+  }
+  return pool.find(fits) ?? pool[0];
+}
 
-/** Approximate context window (in tokens) per model. Used for the
- *  context-usage indicator in the AI mini-window header. Conservative
- *  estimates — actual provider limits may shift. */
-export const MODEL_CONTEXT_LIMITS: Record<string, number> = {
-  "gpt-5.6": 1_050_000,
-  "gpt-5.6-terra": 1_050_000,
-  "gpt-5.6-luna": 1_050_000,
-  "gpt-5.5": 1_050_000,
-  "gpt-5.4-mini": 400_000,
-  "gpt-5.4-nano": 400_000,
-  "gpt-5.3-codex": 400_000,
-  "gpt-4.1-mini": 128_000,
-  "claude-fable-5": 1_000_000,
-  "claude-sonnet-5": 1_000_000,
-  "claude-opus-4-7": 1_000_000,
-  "claude-sonnet-4-6": 1_000_000,
-  "claude-haiku-4-5": 200_000,
-  "claude-opus-4-6": 1_000_000,
-  "gemini-3.5-flash": 1_000_000,
-  "gemini-3.1-flash-lite": 1_000_000,
-  "gemini-3.1-pro-preview": 1_000_000,
-  "gemini-3-flash-preview": 1_000_000,
-  "gemini-2.5-pro": 1_000_000,
-  "gemini-2.5-flash": 1_000_000,
-  "grok-4.5": 500_000,
-  "grok-4.20-reasoning": 2_000_000,
-  "grok-4.20-non-reasoning": 2_000_000,
-  "grok-4-fast-reasoning": 2_000_000,
-  "deepseek-v4-pro": 1_000_000,
-  "deepseek-v4-flash": 1_000_000,
-  "deepseek-reasoner": 128_000,
-  "gpt-oss-120b": 128_000,
-  "llama3.3-70b": 128_000,
-  "qwen-3-32b": 32_000,
-  "openai/gpt-oss-20b": 128_000,
-  "llama-3.3-70b-versatile": 128_000,
-  "deepseek-r1-distill-llama-70b": 128_000,
-  "openrouter-custom": 256_000,
-  "openai-compatible-custom": 128_000,
-  "lmstudio-local": 32_000,
-  "mlx-local": 32_000,
-  "ollama-local": 32_000,
-  "mistral-large-latest": 131_072,
-  "mistral-medium-latest": 32_768,
-  "codestral-latest": 256_000,
-};
+/** First-run chat model: the catalog's newest balanced Claude. */
+export const DEFAULT_MODEL_ID: ModelId = pickModel("anthropic", "balanced")?.id ?? "openai-compatible-custom";
 
+const FALLBACK_CONTEXT = 128_000;
+
+/** Context window (tokens) for the context meter, from the catalog. */
 export function getModelContextLimit(
   modelId: string | undefined,
   compatOverride?: number,
 ): number {
-  if (!modelId) return 128_000;
-  if (modelId === "openai-compatible-custom" && compatOverride)
-    return compatOverride;
-  return MODEL_CONTEXT_LIMITS[modelId] ?? 128_000;
+  if (!modelId) return FALLBACK_CONTEXT;
+  if (modelId === "openai-compatible-custom" && compatOverride) return compatOverride;
+  const m = catalogModel(modelId);
+  if (m?.contextLimit) return m.contextLimit;
+  if (m && FREEFORM_PROVIDERS.has(m.provider)) return m.provider === "openrouter" ? 256_000 : 32_000;
+  return FALLBACK_CONTEXT;
 }
 
 export type ModelPricing = {
@@ -673,42 +292,16 @@ export type ModelPricing = {
   cacheRead?: number;
 };
 
-export const MODEL_PRICING: Record<string, ModelPricing> = {
-  "gpt-5.6": { input: 5, output: 30, cacheRead: 0.5 },
-  "gpt-5.6-terra": { input: 2.5, output: 15, cacheRead: 0.25 },
-  "gpt-5.6-luna": { input: 1, output: 6, cacheRead: 0.1 },
-  "gpt-5.5": { input: 5, output: 30, cacheRead: 0.5 },
-  "gpt-5.4-mini": { input: 0.75, output: 4.5, cacheRead: 0.075 },
-  "gpt-5.4-nano": { input: 0.2, output: 1.25, cacheRead: 0.02 },
-  "gpt-5.3-codex": { input: 1.5, output: 6, cacheRead: 0.15 },
-  "gpt-4.1-mini": { input: 0.4, output: 1.6, cacheRead: 0.1 },
-  "claude-fable-5": { input: 10, output: 50, cacheRead: 1 },
-  "claude-sonnet-5": { input: 3, output: 15, cacheRead: 0.3 },
-  "claude-opus-4-7": { input: 15, output: 75, cacheRead: 1.5 },
-  "claude-opus-4-6": { input: 15, output: 75, cacheRead: 1.5 },
-  "claude-sonnet-4-6": { input: 3, output: 15, cacheRead: 0.3 },
-  "claude-haiku-4-5": { input: 1, output: 5, cacheRead: 0.1 },
-  "gemini-3.5-flash": { input: 0.3, output: 2.5, cacheRead: 0.075 },
-  "gemini-3.1-flash-lite": { input: 0.075, output: 0.3, cacheRead: 0.015 },
-  "gemini-3.1-pro-preview": { input: 1.25, output: 10, cacheRead: 0.31 },
-  "gemini-3-flash-preview": { input: 0.3, output: 2.5, cacheRead: 0.075 },
-  "gemini-2.5-pro": { input: 1.25, output: 10, cacheRead: 0.31 },
-  "gemini-2.5-flash": { input: 0.3, output: 2.5, cacheRead: 0.075 },
-  "grok-4.5": { input: 2, output: 6, cacheRead: 0.5 },
-  "grok-4.20-reasoning": { input: 3, output: 15 },
-  "grok-4.20-non-reasoning": { input: 1, output: 5 },
-  "grok-4-fast-reasoning": { input: 0.2, output: 0.5 },
-  "deepseek-v4-pro": { input: 0.28, output: 1.1, cacheRead: 0.028 },
-  "deepseek-v4-flash": { input: 0.07, output: 0.27, cacheRead: 0.007 },
-  "deepseek-reasoner": { input: 0.55, output: 2.19, cacheRead: 0.14 },
-};
+export function getModelPricing(modelId: string | undefined): ModelPricing | null {
+  if (!modelId) return null;
+  return catalogModel(modelId)?.pricing ?? null;
+}
 
 export function estimateCost(
   modelId: string | undefined,
   usage: { inputTokens: number; outputTokens: number; cachedInputTokens: number },
 ): number | null {
-  if (!modelId) return null;
-  const p = MODEL_PRICING[modelId];
+  const p = getModelPricing(modelId);
   if (!p) return null;
   const fresh = Math.max(0, usage.inputTokens - usage.cachedInputTokens);
   const cached = usage.cachedInputTokens;
@@ -742,23 +335,15 @@ export function providerSupportsKey(id: ProviderId): boolean {
  *  user's choice. The picker filters down to fast tiers in the UI. */
 export type AutocompleteProviderId = ProviderId;
 
-/** Sensible default model id per provider for inline autocomplete. */
-export const DEFAULT_AUTOCOMPLETE_MODEL: Partial<Record<ProviderId, string>> = {
-  cerebras: "gpt-oss-120b",
-  groq: "openai/gpt-oss-20b",
-  lmstudio: "qwen2.5-coder-7b-instruct",
-  openai: "gpt-5.4-nano",
-  anthropic: "claude-haiku-4-5",
-  google: "gemini-2.5-flash",
-  xai: "grok-4-fast-reasoning",
-  deepseek: "deepseek-v4-flash",
-  openrouter: "openai/gpt-5.4-mini",
-  "openai-compatible": "",
-};
+/** Default inline-autocomplete model for a provider: its newest fast, cheap model. */
+export function defaultAutocompleteModel(provider: ProviderId): string {
+  if (FREEFORM_PROVIDERS.has(provider)) return "";
+  return pickModel(provider, "fast")?.id ?? "";
+}
 
-/** Curated list of fast models suitable for inline completion (speed ≥ 4). */
+/** Models fast enough for inline completion (speed >= 4). */
 export function getAutocompleteEligibleModels(): readonly ModelInfo[] {
-  return MODELS.filter(
+  return allModels().filter(
     (m) => m.capabilities.speed >= 4 && m.id !== "openai-compatible-custom",
   );
 }
@@ -767,7 +352,6 @@ export const LMSTUDIO_DEFAULT_BASE_URL = "http://localhost:1234/v1";
 export const MLX_DEFAULT_BASE_URL = "http://127.0.0.1:8080/v1";
 export const OLLAMA_DEFAULT_BASE_URL = "http://localhost:11434/v1";
 export const OPENAI_COMPATIBLE_DEFAULT_BASE_URL = "";
-export const MAX_AGENT_STEPS = 24;
 export const TERMINAL_BUFFER_LINES = 300;
 
 export const SYSTEM_PROMPT = `You are Gear, the AI built into the Gear developer terminal. You are a hands-on engineer, not a chat bot — your job is to *do* the work, not narrate it.
@@ -784,6 +368,8 @@ Every turn carries a short <env> block (prepended to the latest user message): w
 
 # Tools
 - Read: read_file, list_directory, grep, glob, get_terminal_output
+- Web: web_search (find pages), web_fetch (read a page). Use them for docs, error messages, release notes and anything newer than your training — don't guess an API from memory when the docs are a fetch away.
+- MCP: tools named mcp__<server>__<tool> come from the user's MCP servers; use them when they fit the task.
 - Mutate (approval required): edit, multi_edit, write_file, create_directory, bash_run, bash_background
 - Background process IO: bash_logs, bash_list, bash_kill
 - Plan / delegation: todo_write, run_subagent
@@ -823,7 +409,7 @@ Every turn carries a short <env> block (prepended to the latest user message): w
 
 export const SYSTEM_PROMPT_LITE = `You are Gear, the AI built into the Gear developer terminal. Each turn carries an <env> block (workspace_root, active_terminal_cwd, optional active_file) prepended to the user's message — treat as ground truth.
 
-Tools: read_file, list_directory, grep, glob, get_terminal_output, edit, multi_edit, write_file, create_directory, bash_run, bash_background, bash_logs, bash_list, bash_kill, suggest_command, open_preview.
+Tools: read_file, list_directory, grep, glob, get_terminal_output, web_search, web_fetch, edit, multi_edit, write_file, create_directory, bash_run, bash_background, bash_logs, bash_list, bash_kill, suggest_command, open_preview.
 
 Rules:
 - Execute, don't echo. When asked to create/fix/edit a file, go straight to the tool call. The approval card is the confirmation; don't print the file content in chat first.
@@ -835,22 +421,15 @@ Rules:
 - bash_list before any dev server; reuse if already running.
 - Concise. No filler, no recap of the diff.`;
 
-const LITE_SYSTEM_PROMPT_MODEL_IDS = new Set<string>([
-  "gpt-5.4-nano",
-  "gpt-4.1-mini",
-  "claude-haiku-4-5",
-  "gemini-2.5-flash",
-  "gemini-3-flash-preview",
-  "deepseek-v4-flash",
-  "gpt-oss-120b",
-  "openai/gpt-oss-20b",
-  "llama3.3-70b",
-  "llama-3.3-70b-versatile",
-  "qwen-3-32b",
-]);
+/** Small, fast models get the short prompt: decided from the catalog's scores. */
+function wantsLitePrompt(modelId: string): boolean {
+  const m = catalogModel(modelId);
+  if (!m || FREEFORM_PROVIDERS.has(m.provider)) return false;
+  return m.capabilities.speed >= 4 && m.capabilities.intelligence <= 4 && m.capabilities.cost >= 4;
+}
 
 export function selectSystemPrompt(modelId: string | undefined): string {
-  if (modelId && LITE_SYSTEM_PROMPT_MODEL_IDS.has(modelId)) {
+  if (modelId && wantsLitePrompt(modelId)) {
     return SYSTEM_PROMPT_LITE;
   }
   return SYSTEM_PROMPT;

@@ -1,10 +1,9 @@
-import { MODELS, type ModelId } from "@/modules/ai/config";
+import type { ModelId } from "@/modules/ai/config";
 import { parseProjectRunConfigs } from "@/modules/run/lib/projectConfig";
 import type { RunConfig } from "@/modules/run/lib/types";
 import { native } from "@/modules/ai/lib/native";
 import { create } from "zustand";
 
-const VALID_MODEL_IDS = new Set<string>(MODELS.map((m) => m.id));
 
 export type WorkspaceConfig = {
   customInstructions?: string;
@@ -139,6 +138,7 @@ export function getEffectiveCustomInstructions(
 export function getEffectiveDefaultModelId(globalModelId: ModelId): ModelId {
   const wsConfig = useWorkspaceConfigStore.getState().config;
   const candidate = wsConfig?.defaultModelId;
-  if (candidate && VALID_MODEL_IDS.has(candidate)) return candidate as ModelId;
+  // Any id: the catalog changes over time, and getModel resolves ids it no longer lists.
+  if (candidate && candidate.trim()) return candidate.trim();
   return globalModelId;
 }

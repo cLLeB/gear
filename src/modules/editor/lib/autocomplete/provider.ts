@@ -1,5 +1,5 @@
 import {
-  DEFAULT_AUTOCOMPLETE_MODEL,
+  defaultAutocompleteModel,
   LMSTUDIO_DEFAULT_BASE_URL,
   modelSupportsTemperature,
   modelUsesReasoningTokens,
@@ -36,7 +36,7 @@ export async function requestCompletion(
   signal: AbortSignal,
 ): Promise<string> {
   const modelId =
-    deps.modelId.trim() || DEFAULT_AUTOCOMPLETE_MODEL[deps.provider] || "";
+    deps.modelId.trim() || defaultAutocompleteModel(deps.provider);
   if (!modelId) {
     throw new Error(
       `No autocomplete model id set for ${deps.provider}.`,

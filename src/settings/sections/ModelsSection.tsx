@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import {
-  MODELS,
+  useModels,
   PROVIDERS,
   getAutocompleteEligibleModels,
   getModel,
@@ -22,6 +22,8 @@ import {
   type ProviderInfo,
 } from "@/modules/ai/config";
 import { clearKey, getAllKeys, setKey } from "@/modules/ai/lib/keyring";
+import { listServerModels, refreshCatalog } from "@/modules/ai/catalog/refresh";
+import { openrouterCatalog, useModelCatalog } from "@/modules/ai/catalog/store";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import {
   emitKeysChanged,
@@ -40,6 +42,7 @@ import {
   setOpenaiCompatibleContextLimit,
   setOpenaiCompatibleModelId,
   setOpenrouterModelId,
+  setAgentMaxSteps,
 } from "@/modules/settings/store";
 import {
   Add01Icon,
@@ -74,7 +77,7 @@ type LocalMeta = {
 const LOCAL_META: Partial<Record<ProviderId, LocalMeta>> = {
   lmstudio: {
     urlPlaceholder: "http://localhost:1234/v1",
-    modelPlaceholder: "qwen2.5-coder-7b-instruct",
+    modelPlaceholder: "Start the server to list its models",
     description:
       "Run GGUF models via LM Studio's HTTP server (Developer tab → enable).",
     modelHint: (
@@ -86,7 +89,7 @@ const LOCAL_META: Partial<Record<ProviderId, LocalMeta>> = {
   },
   mlx: {
     urlPlaceholder: "http://127.0.0.1:8080/v1",
-    modelPlaceholder: "mlx-community/Qwen2.5-Coder-7B-Instruct-4bit",
+    modelPlaceholder: "The Hugging Face repo you launched",
     description:
       "Apple-silicon inference via mlx_lm.server (pip install mlx-lm).",
     modelHint: (
@@ -95,19 +98,19 @@ const LOCAL_META: Partial<Record<ProviderId, LocalMeta>> = {
   },
   ollama: {
     urlPlaceholder: "http://localhost:11434/v1",
-    modelPlaceholder: "qwen2.5-coder:7b",
+    modelPlaceholder: "Start Ollama to list your pulled models",
     description: "Local models via Ollama's built-in OpenAI-compatible API.",
     modelHint: <>The model name shown in <code>ollama list</code> or <code>ollama pull</code>.</>,
   },
   "openai-compatible": {
     urlPlaceholder: "https://api.example.com/v1",
-    modelPlaceholder: "gpt-4o, qwen3-max, glm-4.6, …",
+    modelPlaceholder: "Set the base URL to list its models",
     description: "Any OpenAI-compatible endpoint — vLLM, Z.AI, Fireworks, etc.",
     modelHint: null,
   },
   openrouter: {
     urlPlaceholder: "",
-    modelPlaceholder: "anthropic/claude-sonnet-5",
+    modelPlaceholder: "provider/model",
     description:
       "Access hundreds of models via OpenRouter's unified API.",
     modelHint: (
@@ -399,7 +402,10 @@ function DefaultsBlock({
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-3">
-      <Label>{t("settings.models.defaults")}</Label>
+      <div className="flex items-center justify-between">
+        <Label>{t("settings.models.defaults")}</Label>
+        <CatalogStatus keys={keys} />
+      </div>
       {configuredIds.size === 0 ? (
         <div className="rounded-lg border border-dashed border-border/60 bg-card/40 px-4 py-4 text-center">
           <p className="text-[11px] text-muted-foreground/70">
@@ -415,9 +421,80 @@ function DefaultsBlock({
             />
           </FieldRow>
           <AutocompleteRow keys={keys} configuredIds={configuredIds} t={t} />
+          <StepLimitRow />
         </div>
       )}
     </div>
+  );
+}
+
+/** How many tool steps the agent may take in one turn before pausing to ask. */
+function StepLimitRow() {
+  const steps = usePreferencesStore((s) => s.agentMaxSteps);
+  const [draft, setDraft] = useState(String(steps));
+  useEffect(() => setDraft(String(steps)), [steps]);
+  return (
+    <FieldRow label="Agent steps">
+      <div className="flex flex-1 items-center gap-1.5">
+        <Input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => {
+            const v = parseInt(draft);
+            if (Number.isFinite(v)) void setAgentMaxSteps(v);
+            else setDraft(String(steps));
+          }}
+          spellCheck={false}
+          className="h-8 w-20 font-mono text-[11.5px]"
+          data-agent-steps
+        />
+        <span className="text-[10.5px] text-muted-foreground">tool steps per turn before the agent pauses (5–1000)</span>
+      </div>
+    </FieldRow>
+  );
+}
+
+function timeAgo(ms: number): string {
+  if (!ms) return "never";
+  const m = Math.round((Date.now() - ms) / 60_000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+}
+
+/** When the model list was last updated, and a button to update it now. */
+function CatalogStatus({ keys }: { keys: KeysMap }) {
+  const status = useModelCatalog((s) => s.status);
+  const error = useModelCatalog((s) => s.error);
+  const fetchedAt = useModelCatalog((s) => s.cache.fetchedAt);
+  const live = useModelCatalog((s) => s.live);
+  const count = useModelCatalog((s) => s.models.length);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  const title = [
+    `${count} models. Catalog: models.dev, updated ${timeAgo(fetchedAt)}.`,
+    live.length ? `Checked against your key: ${live.map((p) => getProvider(p).label).join(", ")}.` : "",
+    error ? `Last refresh: ${error}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return (
+    <button
+      type="button"
+      title={title}
+      disabled={status === "loading"}
+      onClick={() => void refreshCatalog({ keys, force: true })}
+      className="text-[10.5px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-60"
+      data-catalog-refresh
+    >
+      {status === "loading"
+        ? "Updating models…"
+        : `Models updated ${timeAgo(fetchedAt)}${error ? " (some sources failed)" : ""} · Refresh`}
+    </button>
   );
 }
 
@@ -430,6 +507,7 @@ function DefaultModelPicker({
 }) {
   const m = getModel(defaultModel);
   const hasAny = configuredIds.size > 0;
+  const models = useModels();
 
   return (
     <DropdownMenu>
@@ -461,15 +539,15 @@ function DefaultModelPicker({
       >
         <div className="max-h-72 overflow-y-auto overscroll-contain pr-1">
           {PROVIDERS.filter((p) => configuredIds.has(p.id)).map((p) => {
-            const models = MODELS.filter((x) => x.provider === p.id);
-            if (models.length === 0) return null;
+            const list = models.filter((x) => x.provider === p.id && (x.featured || x.id === defaultModel));
+            if (list.length === 0) return null;
             return (
               <div key={p.id} className="px-1 pt-1.5 first:pt-1">
                 <div className="mb-0.5 flex items-center gap-1.5 px-2 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
                   <ProviderIcon provider={p.id} size={11} />
                   <span>{p.label}</span>
                 </div>
-                {models.map((mod) => (
+                {list.map((mod) => (
                   <DropdownMenuItem
                     key={mod.id}
                     onSelect={() => void setDefaultModel(mod.id as ModelId)}
@@ -483,6 +561,9 @@ function DefaultModelPicker({
                       <span className="text-[10px] text-muted-foreground">
                         {mod.description}
                       </span>
+                      {mod.facts ? (
+                        <span className="text-[10px] text-muted-foreground/70">{mod.facts}</span>
+                      ) : null}
                     </span>
                   </DropdownMenuItem>
                 ))}
@@ -508,29 +589,33 @@ function AutocompleteRow({
   const trigger = usePreferencesStore((s) => s.autocompleteTrigger);
   const provider = usePreferencesStore((s) => s.autocompleteProvider);
   const modelId = usePreferencesStore((s) => s.autocompleteModelId);
-  const eligible = useMemo(() => getAutocompleteEligibleModels(), []);
+  const models = useModels();
+  const eligible = useMemo(
+    () => getAutocompleteEligibleModels().filter((m) => m.featured || m.id === modelId),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [models, modelId],
+  );
 
   // Fast cloud tiers + any configured local provider (one model id each).
   const items = useMemo(() => {
     const local = PROVIDERS.filter(
       (p) => isLocalProvider(p.id) && configuredIds.has(p.id),
     ).flatMap((p) => {
-      const m = MODELS.find((x) => x.provider === p.id);
+      const m = models.find((x) => x.provider === p.id);
       return m ? [m] : [];
     });
     return [...eligible, ...local];
-  }, [eligible, configuredIds]);
+  }, [eligible, configuredIds, models]);
 
   const currentModel = useMemo(() => {
     if (isLocalProvider(provider)) {
-      return MODELS.find((m) => m.provider === provider) ?? eligible[0];
+      return models.find((m) => m.provider === provider) ?? eligible[0];
     }
     return (
-      MODELS.find((m) => m.provider === provider && m.id === modelId) ??
-      MODELS.find((m) => m.id === modelId) ??
-      eligible[0]
+      models.find((m) => m.provider === provider && m.id === modelId) ??
+      (modelId ? getModel(modelId) : eligible[0])
     );
-  }, [eligible, provider, modelId]);
+  }, [eligible, provider, modelId, models]);
 
   const setModel = (id: string, providerId: ProviderId) => {
     void setAutocompleteProvider(providerId);
@@ -678,6 +763,23 @@ function LocalProviderCard({
 
   useEffect(() => setUrlDraft(baseURL), [baseURL]);
   useEffect(() => setModelDraft(modelId), [modelId]);
+
+  // What this server (or OpenRouter) actually offers, for the model-id field.
+  const [offered, setOffered] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    if (provider.id === "openrouter") {
+      setOffered(openrouterCatalog().filter((m) => m.tools && m.status !== "deprecated").map((m) => m.id));
+    } else if (baseURL.trim()) {
+      listServerModels(baseURL, compatKey)
+        .then((ids) => alive && setOffered(ids))
+        .catch(() => alive && setOffered([]));
+    } else setOffered([]);
+    return () => {
+      alive = false;
+    };
+  }, [provider.id, baseURL, compatKey]);
+  const datalistId = `models-${provider.id}`;
   useEffect(() => setContextDraft(String(contextLimit ?? "")), [contextLimit]);
 
   const supportsKey =
@@ -766,11 +868,24 @@ function LocalProviderCard({
               const v = modelDraft.trim();
               if (v !== modelId) void setModelId(v);
             }}
-            placeholder={meta.modelPlaceholder}
+            placeholder={offered[0] ?? meta.modelPlaceholder}
             spellCheck={false}
+            list={offered.length ? datalistId : undefined}
             className="h-8 font-mono text-[11.5px]"
           />
+          {offered.length ? (
+            <datalist id={datalistId}>
+              {offered.map((id) => (
+                <option key={id} value={id} />
+              ))}
+            </datalist>
+          ) : null}
         </FieldRow>
+        {offered.length && provider.id !== "openrouter" ? (
+          <p className="pl-19 text-[10.5px] text-muted-foreground">
+            {offered.length} model{offered.length === 1 ? "" : "s"} on this server — pick one from the list.
+          </p>
+        ) : null}
 
         {setContextLimit ? (
           <FieldRow label={t("settings.models.context")}>

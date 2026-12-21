@@ -214,6 +214,8 @@ import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
 import { InlineEditOverlay } from "@/modules/ai/inline/InlineEditOverlay";
 import { AcpNotificationsBridge } from "@/modules/ai/acp/AcpNotificationsBridge";
 import { openInlineEdit } from "@/modules/ai/inline/inlineEdit";
+import { refreshCatalog } from "@/modules/ai/catalog/refresh";
+import { refreshVersions } from "@/lib/versions";
 import { installTerminalFeatures } from "@/modules/terminal/features";
 import { useLastCommandStore } from "@/modules/terminal/features/lastCommandStore";
 
@@ -886,6 +888,14 @@ export default function App() {
 	useEffect(() => {
 		if (keysLoaded) void ensureUsableEngine(hasAnyKey(apiKeys) || hasLocalModel);
 	}, [keysLoaded, apiKeys, hasLocalModel]);
+	// Keep the model catalog current: on start, when keys change, and every few hours.
+	useEffect(() => {
+		if (!keysLoaded) return;
+		void refreshCatalog({ keys: apiKeys });
+		void refreshVersions();
+		const timer = setInterval(() => void refreshCatalog({ keys: useChatStore.getState().apiKeys }), 3 * 60 * 60 * 1000);
+		return () => clearInterval(timer);
+	}, [keysLoaded, apiKeys]);
 	useEffect(() => {
 		let alive = true;
 		const reload = () => {

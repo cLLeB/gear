@@ -16,10 +16,6 @@ vi.mock("@/modules/ai/lib/native", () => ({
   },
 }));
 
-vi.mock("@/modules/ai/config", () => ({
-  MODELS: [{ id: "claude" }],
-}));
-
 import { loadWorkspaceConfig, saveWorkspaceConfig } from "./workspaceConfig";
 
 const ROOT = "/w";

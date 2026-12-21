@@ -47,6 +47,30 @@ struct Running {
 #[derive(Default)]
 pub struct AgentProcesses(Mutex<HashMap<String, Running>>);
 
+/// The values of the named environment variables (the user's login shell
+/// environment first, then Gear's own), for `${VAR}` placeholders in MCP
+/// server configs. Only names that look like variables are answered.
+#[tauri::command]
+pub fn acp_env_vars(names: Vec<String>) -> HashMap<String, String> {
+    let overlay = server_env_overlay();
+    names
+        .into_iter()
+        .take(64)
+        .filter(|n| {
+            !n.is_empty()
+                && n.len() <= 128
+                && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+        .filter_map(|n| {
+            let v = overlay
+                .get(&n)
+                .cloned()
+                .or_else(|| std::env::var(&n).ok())?;
+            Some((n, v))
+        })
+        .collect()
+}
+
 /// Where each program is installed, or null; lets the UI offer only agents that exist.
 #[tauri::command]
 pub async fn acp_detect(programs: Vec<String>) -> HashMap<String, Option<String>> {
