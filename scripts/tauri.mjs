@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 
 const repoRoot = resolve(process.cwd());
 const envPath = resolve(repoRoot, ".env.build");
@@ -21,9 +22,14 @@ if (existsSync(envPath)) {
 const args = process.argv.slice(2);
 const tauriArgs = args.length > 0 ? args : ["build"];
 
-const result = spawnSync("npx", ["tauri", ...tauriArgs], {
+// Run the installed CLI with this Node directly. `npx tauri` broke on Windows
+// with newer npm and pnpm's node_modules layout (it looked for the CLI outside
+// node_modules), and skipping the shell keeps arguments intact on every OS.
+const require = createRequire(resolve(repoRoot, "package.json"));
+const cli = require.resolve("@tauri-apps/cli/tauri.js");
+
+const result = spawnSync(process.execPath, [cli, ...tauriArgs], {
   stdio: "inherit",
-  shell: true,
   env: process.env,
 });
 
