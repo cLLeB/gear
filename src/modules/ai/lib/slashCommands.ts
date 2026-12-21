@@ -31,15 +31,15 @@ You are the orchestrator, not the implementer. Do not write the code yourself.
 Sharpen vague requests into precise engineering instructions; keep each agent prompt focused on one coherent unit of work.`;
 }
 
-const INIT_PROMPT = `Scan this workspace and produce GEAR.md at the workspace root with:
+const INIT_PROMPT = `Scan this workspace and write AGENTS.md at the workspace root — the instruction file coding agents (Gear, Claude Code, Codex, Gemini, Copilot) read. If AGENTS.md, CLAUDE.md or GEAR.md already exists, read it first and improve it rather than starting over. Include:
 
 - One-paragraph project description.
-- Build / test / dev commands.
+- Build / test / lint / dev commands, exactly as they are run.
 - Architecture overview (subsystems, data flow, key dirs).
 - Conventions worth knowing (naming, patterns, gotchas).
 - Paths to entry points.
 
-Use grep/glob/list_directory/read_file to explore. Cap GEAR.md under 200 lines. Use write_file to create it (will go through normal approval).`;
+Use grep/glob/list_directory/read_file to explore. Keep it under 200 lines. Use write_file or edit (both go through normal approval).`;
 
 export type SlashCommandMeta = {
   name: string;

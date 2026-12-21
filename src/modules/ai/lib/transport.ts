@@ -6,31 +6,57 @@ import { formatAiError } from "./errors";
 import { native } from "./native";
 import type { ToolContext } from "../tools/tools";
 
-const Gear_MD_MAX_BYTES = 32 * 1024;
-type MemoryCacheEntry = { content: string | null; mtime: number };
+const RULES_MAX_BYTES = 32 * 1024;
+type MemoryCacheEntry = { content: string | null; at: number };
 const projectMemoryCache = new Map<string, MemoryCacheEntry>();
 
-async function readGearMd(workspaceRoot: string | null): Promise<string | null> {
-  if (!workspaceRoot) return null;
-  const path = `${workspaceRoot.replace(/\/$/, "")}/GEAR.md`;
-  const cached = projectMemoryCache.get(workspaceRoot);
-  if (cached && Date.now() - cached.mtime < 30_000) return cached.content;
+/** Instruction files agents read, in the order they're shown to the model. */
+export const RULE_FILES = ["AGENTS.md", "CLAUDE.md", "GEAR.md", ".github/copilot-instructions.md"];
+
+async function readTextFile(path: string): Promise<string | null> {
   try {
     const r = await native.readFile(path);
-    if (r.kind !== "text") {
-      projectMemoryCache.set(workspaceRoot, { content: null, mtime: Date.now() });
-      return null;
-    }
-    const content =
-      r.content.length > Gear_MD_MAX_BYTES
-        ? r.content.slice(0, Gear_MD_MAX_BYTES)
-        : r.content;
-    projectMemoryCache.set(workspaceRoot, { content, mtime: Date.now() });
-    return content;
+    return r.kind === "text" ? r.content : null;
   } catch {
-    projectMemoryCache.set(workspaceRoot, { content: null, mtime: Date.now() });
     return null;
   }
+}
+
+/**
+ * Combines the project's instruction files (AGENTS.md, CLAUDE.md, GEAR.md,
+ * Copilot instructions) and the user's own ~/.gear/AGENTS.md. Files that only
+ * point at another one ("@AGENTS.md") or repeat it are skipped.
+ */
+export function combineRules(files: { name: string; content: string | null }[], cap = RULES_MAX_BYTES): string | null {
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const f of files) {
+    const text = f.content?.trim();
+    if (!text) continue;
+    if (/^(@\S+\s*)+$/.test(text)) continue;
+    const key = text.replace(/\s+/g, " ");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    parts.push(`### ${f.name}\n${text}`);
+  }
+  if (!parts.length) return null;
+  const all = parts.join("\n\n");
+  return all.length > cap ? `${all.slice(0, cap)}\n[…truncated]` : all;
+}
+
+async function readProjectRules(workspaceRoot: string | null): Promise<string | null> {
+  const key = workspaceRoot ?? "";
+  const cached = projectMemoryCache.get(key);
+  if (cached && Date.now() - cached.at < 30_000) return cached.content;
+  const root = workspaceRoot?.replace(/[\\/]+$/, "");
+  const home = await import("@tauri-apps/api/path").then((m) => m.homeDir()).catch(() => "");
+  const files = [
+    ...(root ? await Promise.all(RULE_FILES.map(async (name) => ({ name, content: await readTextFile(`${root}/${name}`) }))) : []),
+    { name: "~/.gear/AGENTS.md (your personal rules)", content: home ? await readTextFile(`${home.replace(/[\\/]+$/, "")}/.gear/AGENTS.md`) : null },
+  ];
+  const content = combineRules(files);
+  projectMemoryCache.set(key, { content, at: Date.now() });
+  return content;
 }
 
 type LiveSnapshot = {
@@ -73,7 +99,7 @@ type SendOptions = {
 export function createContextAwareTransport(deps: Deps) {
   const run = async (options: SendOptions) => {
     const live = deps.getLive();
-    const projectMemory = await readGearMd(live.workspaceRoot);
+    const projectMemory = await readProjectRules(live.workspaceRoot);
     const envBlock = formatEnvBlock(live);
     const messagesForRun = envBlock
       ? injectEnvIntoLastUser(options.messages, envBlock)
