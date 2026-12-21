@@ -53,6 +53,11 @@ export async function saveMessages(
   await store.set(messagesKey(id), messages);
 }
 
+/** Writes every pending change to disk now instead of on the autosave timer. */
+export async function flushSessionsToDisk(): Promise<void> {
+  await store.save();
+}
+
 export async function deleteSessionData(id: string): Promise<void> {
   await store.delete(messagesKey(id));
 }

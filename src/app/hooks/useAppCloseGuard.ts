@@ -10,6 +10,13 @@ import { usePreferencesStore } from "@/modules/settings/preferences";
 import type { Tab } from "@/modules/tabs";
 import { leafHasForegroundProcess, leafIds } from "@/modules/terminal";
 import { flushScrollbackBeforeQuit, startScrollbackAutosave } from "@/modules/terminal/features/scrollbackPersist";
+import { flushChatsBeforeQuit } from "@/modules/ai/store/chatStore";
+import { flushHistory } from "@/modules/ai/acp/history";
+
+/** Every AI chat (Gear AI and agents) on disk before the window goes away. */
+async function flushChats(): Promise<void> {
+	await Promise.allSettled([flushChatsBeforeQuit(), flushHistory()]);
+}
 
 async function anyTerminalBusy(tabs: Tab[]): Promise<boolean> {
 	// Opted out: skip the per-leaf IPC entirely rather than run it and ignore it.
@@ -75,7 +82,7 @@ export function useAppCloseGuard(tabsRef: RefObject<Tab[]>) {
 					setPendingAppClose({ dirtyEditors, busyTerminal });
 				} else {
 					forceClose.current = true;
-					await flushScrollbackBeforeQuit(tabsRef.current);
+					await Promise.allSettled([flushScrollbackBeforeQuit(tabsRef.current), flushChats()]);
 					forceCloseWindow();
 				}
 			})
@@ -92,10 +99,25 @@ export function useAppCloseGuard(tabsRef: RefObject<Tab[]>) {
 	const confirmAppClose = useCallback(() => {
 		setPendingAppClose(null);
 		forceClose.current = true;
-		void flushScrollbackBeforeQuit(tabsRef.current).finally(forceCloseWindow);
+		void Promise.allSettled([flushScrollbackBeforeQuit(tabsRef.current), flushChats()]).finally(forceCloseWindow);
 	}, [tabsRef]);
 
 	useEffect(() => startScrollbackAutosave(() => tabsRef.current), [tabsRef]);
+
+	// Hidden, minimised or being shut down by the OS: save chats now, since a
+	// quit that doesn't come through the close button never reaches the guard.
+	useEffect(() => {
+		const save = () => void flushChats();
+		const onVisibility = () => document.visibilityState === "hidden" && save();
+		document.addEventListener("visibilitychange", onVisibility);
+		window.addEventListener("pagehide", save);
+		window.addEventListener("beforeunload", save);
+		return () => {
+			document.removeEventListener("visibilitychange", onVisibility);
+			window.removeEventListener("pagehide", save);
+			window.removeEventListener("beforeunload", save);
+		};
+	}, []);
 
 	const cancelAppClose = useCallback(() => setPendingAppClose(null), []);
 
