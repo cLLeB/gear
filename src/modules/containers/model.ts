@@ -3,6 +3,8 @@
 // command lines that build, create and set up the container, and parsers for
 // the docker CLI's `--format '{{json .}}'` output.
 
+import { currentVersions } from "@/lib/versions";
+
 export type LifecycleCommand = string | string[] | Record<string, string | string[]>;
 
 export interface DevContainerConfig {
@@ -556,14 +558,15 @@ export interface Template {
   config: DevContainerConfig;
 }
 
+// Language images use the ":1" tag, which the publisher moves to the newest supported runtime.
 export const TEMPLATES: Template[] = [
-  { id: "node", label: "Node.js & TypeScript", config: { name: "Node.js", image: "mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm", forwardPorts: [3000], postCreateCommand: "npm install", remoteUser: "node" } },
-  { id: "python", label: "Python 3", config: { name: "Python 3", image: "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm", postCreateCommand: "pip3 install --user -r requirements.txt", remoteUser: "vscode" } },
-  { id: "go", label: "Go", config: { name: "Go", image: "mcr.microsoft.com/devcontainers/go:1-1.23-bookworm", postCreateCommand: "go mod download", remoteUser: "vscode" } },
-  { id: "rust", label: "Rust", config: { name: "Rust", image: "mcr.microsoft.com/devcontainers/rust:1-1-bookworm", postCreateCommand: "cargo fetch", remoteUser: "vscode" } },
-  { id: "java", label: "Java", config: { name: "Java", image: "mcr.microsoft.com/devcontainers/java:1-21-bookworm", remoteUser: "vscode" } },
+  { id: "node", label: "Node.js & TypeScript", config: { name: "Node.js", image: "mcr.microsoft.com/devcontainers/typescript-node:1", forwardPorts: [3000], postCreateCommand: "npm install", remoteUser: "node" } },
+  { id: "python", label: "Python 3", config: { name: "Python 3", image: "mcr.microsoft.com/devcontainers/python:1", postCreateCommand: "pip3 install --user -r requirements.txt", remoteUser: "vscode" } },
+  { id: "go", label: "Go", config: { name: "Go", image: "mcr.microsoft.com/devcontainers/go:1", postCreateCommand: "go mod download", remoteUser: "vscode" } },
+  { id: "rust", label: "Rust", config: { name: "Rust", image: "mcr.microsoft.com/devcontainers/rust:1", postCreateCommand: "cargo fetch", remoteUser: "vscode" } },
+  { id: "java", label: "Java", config: { name: "Java", image: "mcr.microsoft.com/devcontainers/java:1", remoteUser: "vscode" } },
   { id: "dockerfile", label: "From a Dockerfile in .devcontainer/", config: { name: "Dev", build: { dockerfile: "Dockerfile", context: ".." } } },
-  { id: "base", label: "Debian (base)", config: { name: "Debian", image: "mcr.microsoft.com/devcontainers/base:bookworm", remoteUser: "vscode" } },
+  { id: "base", label: "Debian (base)", config: { name: "Debian", image: `mcr.microsoft.com/devcontainers/base:${currentVersions().debian.toLowerCase()}`, remoteUser: "vscode" } },
 ];
 
 /** Pick a template from the files at the workspace root. */

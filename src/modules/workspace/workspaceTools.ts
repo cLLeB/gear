@@ -9,7 +9,7 @@ import { confirmPick, inputBox, quickPick } from "@/modules/quick-pick";
 import { currentWorkspaceEnv } from "./env";
 import { parseFindQuery, previewLine, replaceInText } from "./replace";
 import { parseSymbol, SYMBOL_GREP_PATTERN } from "./symbols";
-import { detectTemplates, GITIGNORE_TEMPLATES, LICENSES, mergeGitignore } from "./templates";
+import { detectTemplates, fetchUpstreamBodies, GITIGNORE_TEMPLATES, LICENSES, mergeGitignore } from "./templates";
 
 function requireRoot(): string | null {
   const root = app().workspaceRoot();
@@ -212,7 +212,8 @@ export async function generateGitignore(): Promise<void> {
   if (!chosen.length) return;
   const path = `${root.replace(/[\\/]+$/, "")}/.gitignore`;
   const existing = await native.readFile(path).catch(() => null);
-  const { content, added } = mergeGitignore(existing?.kind === "text" ? existing.content : "", chosen);
+  const bodies = await fetchUpstreamBodies(chosen);
+  const { content, added } = mergeGitignore(existing?.kind === "text" ? existing.content : "", chosen, bodies);
   if (!added) {
     toast.info(".gitignore already has all of those patterns");
     return;
