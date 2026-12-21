@@ -28,6 +28,7 @@ import {
   saveActiveId,
   saveMessages,
   saveSessionsList,
+  flushSessionsToDisk,
   type SessionMeta,
 } from "../lib/sessions";
 import { pushRecentModel } from "../lib/modelPrefs";
@@ -182,6 +183,17 @@ const NOOP_LIVE: Live = {
   readLeafBuffer: () => null,
 };
 
+// Whether the AI panel was open, so a relaunch shows it the same way.
+const PANEL_KEY = "gear.ai.panelState";
+function readPanelState(): { panel: boolean; mini: boolean } {
+  try {
+    const v = JSON.parse(localStorage.getItem(PANEL_KEY) ?? "null") as { panel?: unknown; mini?: unknown } | null;
+    return { panel: v?.panel === true, mini: v?.mini === true };
+  } catch {
+    return { panel: false, mini: false };
+  }
+}
+
 const CHATS_LRU_CAP = 8;
 const chats = new Map<string, Chat<UIMessage>>();
 
@@ -217,6 +229,20 @@ function flushPersistEntry(id: string) {
   clearTimeout(entry.timer);
   pendingPersist.delete(id);
   void saveMessages(id, entry.latest);
+}
+
+/**
+ * Saves every chat that has unsaved messages and writes the store to disk, for
+ * quitting or hiding the app. Nothing waits on the debounce timer.
+ */
+export async function flushChatsBeforeQuit(): Promise<void> {
+  const writes = Array.from(pendingPersist.entries()).map(([id, entry]) => {
+    clearTimeout(entry.timer);
+    pendingPersist.delete(id);
+    return saveMessages(id, entry.latest);
+  });
+  await Promise.allSettled(writes);
+  await flushSessionsToDisk().catch(() => {});
 }
 
 export function flushPersist(id?: string): void {
@@ -351,7 +377,7 @@ export const useChatStore = create<StoreState>((set, get) => ({
     void pushRecentModel(id);
   },
 
-  mini: { open: false },
+  mini: { open: readPanelState().mini },
   dock: readDock(),
   setDock: (dock) => {
     try {
@@ -365,7 +391,7 @@ export const useChatStore = create<StoreState>((set, get) => ({
   closeMini: () => set({ mini: { open: false } }),
   toggleMini: () => set((s) => ({ mini: { open: !s.mini.open } })),
 
-  panelOpen: false,
+  panelOpen: readPanelState().panel,
   openPanel: () => set({ panelOpen: true }),
   closePanel: () => set({ panelOpen: false }),
   togglePanel: () => set((s) => ({ panelOpen: !s.panelOpen })),
@@ -412,11 +438,20 @@ export const useChatStore = create<StoreState>((set, get) => ({
 
   hydrateSessions: async () => {
     if (get().sessionsHydrated) return;
-    const { sessions } = await loadAll();
+    const { sessions, activeId } = await loadAll();
 
-    // Reuse the most recent untitled "New chat" session if one exists from
-    // the previous run — no point stacking empty placeholder sessions every
-    // launch. Otherwise prepend a fresh one.
+    // Reopen exactly where the user left off: the chat that was active,
+    // with its messages, as long as it still exists.
+    const last = activeId ? sessions.find((s) => s.id === activeId) : undefined;
+    if (last) {
+      const m = await loadMessages(last.id).catch(() => null);
+      if (m && m.length > 0 && !chats.has(last.id)) seedMessages.set(last.id, m);
+      set({ sessions, activeSessionId: last.id, sessionsHydrated: true });
+      return;
+    }
+
+    // Nothing to resume: reuse an empty "New chat" from the last run rather
+    // than stacking placeholders, or start one.
     const reusable = sessions[0]?.title === "New chat" ? sessions[0] : null;
     let nextSessions: SessionMeta[];
     let freshId: string;
@@ -596,3 +631,13 @@ export function stop(): void {
   if (!id) return;
   void chats.get(id)?.stop();
 }
+
+// Remember the panel's open state across launches.
+useChatStore.subscribe((s, prev) => {
+  if (s.panelOpen === prev.panelOpen && s.mini.open === prev.mini.open) return;
+  try {
+    localStorage.setItem(PANEL_KEY, JSON.stringify({ panel: s.panelOpen, mini: s.mini.open }));
+  } catch {
+    /* a nicety: the chat itself is saved elsewhere */
+  }
+});

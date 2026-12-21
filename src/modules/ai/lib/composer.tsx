@@ -70,6 +70,8 @@ type ComposerCtx = {
 
 const Ctx = createContext<ComposerCtx | null>(null);
 
+const DRAFT_KEY = "gear.ai.draft";
+
 export function useComposer(): ComposerCtx {
   const ctx = useContext(Ctx);
   if (!ctx)
@@ -89,7 +91,22 @@ export function AiComposerProvider({ children }: ProviderProps) {
   const acpStatus = useAcpStore((s) => s.status);
   const isBusy = engine === "gear" ? status === "thinking" || status === "streaming" : acpStatus === "working" || acpStatus === "starting";
 
-  const [value, setValue] = useState("");
+  // An unsent message survives a restart, like the rest of the chat.
+  const [value, setValue] = useState(() => {
+    try {
+      return localStorage.getItem(DRAFT_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  useEffect(() => {
+    try {
+      if (value) localStorage.setItem(DRAFT_KEY, value);
+      else localStorage.removeItem(DRAFT_KEY);
+    } catch {
+      /* the draft is a nicety */
+    }
+  }, [value]);
   const [files, setFiles] = useState<FileAttachment[]>([]);
   const [pickedSnippets, setPickedSnippets] = useState<Snippet[]>([]);
   const [pickedCommands, setPickedCommands] = useState<SlashCommandMeta[]>([]);
