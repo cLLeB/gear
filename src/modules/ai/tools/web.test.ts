@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 const fetchMock = vi.fn();
 vi.mock("../lib/proxyFetch", () => ({ proxyFetch: (...a: unknown[]) => fetchMock(...a) }));
+const envMock = vi.fn(async () => ({}) as Record<string, string>);
+vi.mock("@tauri-apps/api/core", () => ({ invoke: () => envMock() }));
 
-import { buildWebFetchTool, htmlToText, parseDuckDuckGo } from "./web";
+import { buildWebFetchTool, buildWebSearchTool, htmlToText, parseBingRss, parseDuckDuckGo, relevant } from "./web";
 
 describe("htmlToText", () => {
   it("keeps headings, links and code, drops scripts and navigation", () => {
@@ -35,6 +37,25 @@ describe("parseDuckDuckGo", () => {
   });
 });
 
+describe("relevant", () => {
+  it("drops filler results that share no word with the query", () => {
+    const r = [
+      { title: "MSN", snippet: "Free online games", url: "https://msn.com" },
+      { title: "Window state plugin", snippet: "", url: "https://v2.tauri.app/plugin/window-state/" },
+    ];
+    expect(relevant("how to save tauri window state", r).map((x) => x.title)).toEqual(["Window state plugin"]);
+  });
+});
+
+describe("parseBingRss", () => {
+  it("reads items and skips ones without a web link", () => {
+    const xml = `<rss><channel><title>Bing</title>
+      <item><title>Tauri &amp; windows</title><link>https://v2.tauri.app/plugin/window-state/</link><description>Save window size.</description></item>
+      <item><title>Bad</title><link>javascript:x</link><description></description></item></channel></rss>`;
+    expect(parseBingRss(xml)).toEqual([{ title: "Tauri & windows", url: "https://v2.tauri.app/plugin/window-state/", snippet: "Save window size." }]);
+  });
+});
+
 describe("web_fetch", () => {
   const opts = { toolCallId: "t", messages: [] } as never;
 
@@ -62,5 +83,26 @@ describe("web_fetch", () => {
     const { web_fetch } = buildWebFetchTool(() => "s3");
     fetchMock.mockResolvedValueOnce(new Response("%PDF", { headers: { "content-type": "application/pdf" } }));
     expect(await web_fetch.execute!({ url: "https://t.test/a.pdf" }, opts)).toMatchObject({ error: expect.stringMatching(/not a text page/) });
+  });
+});
+
+describe("web_search without a provider search tool", () => {
+  const opts = { toolCallId: "t", messages: [] } as never;
+
+  it("uses Brave Search when BRAVE_API_KEY is set", async () => {
+    envMock.mockResolvedValueOnce({ BRAVE_API_KEY: "k" });
+    fetchMock.mockResolvedValueOnce(Response.json({ web: { results: [{ title: "<b>Vitest</b> mocking", url: "https://vitest.dev/guide/mocking", description: "vi.mock" }] } }));
+    const { web_search } = await buildWebSearchTool("mistral");
+    const out = await web_search.execute!({ query: "vitest mock" }, opts);
+    expect(out).toEqual({ query: "vitest mock", source: "Brave Search", results: [{ title: "Vitest mocking", url: "https://vitest.dev/guide/mocking", snippet: "vi.mock" }] });
+    expect(String(fetchMock.mock.calls[fetchMock.mock.calls.length - 1]?.[0])).toContain("api.search.brave.com");
+  });
+
+  it("falls back to keyless sources and explains an empty result", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("<rss></rss>")).mockResolvedValueOnce(new Response("", { status: 202 }));
+    const { web_search } = await buildWebSearchTool("mistral");
+    const out = (await web_search.execute!({ query: "nothing here" }, opts)) as { results: unknown[]; note: string };
+    expect(out.results).toEqual([]);
+    expect(out.note).toMatch(/BRAVE_API_KEY/);
   });
 });

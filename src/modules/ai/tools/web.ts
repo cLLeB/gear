@@ -1,7 +1,9 @@
 // Web access for the agent: read a page (web_fetch) and search (web_search).
 // Claude and OpenAI models search with their provider's own server-side tool;
-// other models get a keyless search backed by DuckDuckGo's HTML results.
+// other models use Brave or Tavily when BRAVE_API_KEY / TAVILY_API_KEY is set,
+// else a best-effort keyless search (Bing's RSS output, then DuckDuckGo).
 
+import { invoke } from "@tauri-apps/api/core";
 import { tool, type Tool } from "ai";
 import { z } from "zod";
 import type { ProviderId } from "../config";
@@ -78,6 +80,32 @@ export function parseDuckDuckGo(html: string): { title: string; url: string; sni
   return out;
 }
 
+const STOP = new Set(["the", "a", "an", "of", "to", "in", "for", "and", "or", "how", "what", "is", "with", "on", "do", "i", "my"]);
+
+/** Drops results that share no meaningful word with the query (keyless engines sometimes answer with filler). */
+export function relevant<T extends { title: string; snippet: string; url: string }>(query: string, results: T[]): T[] {
+  const words = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !STOP.has(w));
+  if (!words.length) return results;
+  return results.filter((r) => {
+    const hay = `${r.title} ${r.snippet} ${r.url}`.toLowerCase();
+    return words.some((w) => hay.includes(w));
+  });
+}
+
+/** Bing's RSS search output → [{ title, url, snippet }]. */
+export function parseBingRss(xml: string): { title: string; url: string; snippet: string }[] {
+  const out: { title: string; url: string; snippet: string }[] = [];
+  const field = (item: string, tag: string) =>
+    decodeEntities(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(item)?.[1]?.replace(/<!\[CDATA\[|\]\]>/g, "") ?? "").trim();
+  for (const item of xml.match(/<item>[\s\S]*?<\/item>/g) ?? []) {
+    const url = field(item, "link");
+    if (!/^https?:/.test(url)) continue;
+    out.push({ title: field(item, "title"), url, snippet: field(item, "description") });
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
 /** Hosts the user already let the agent read this session (keyed by chat session). */
 const approvedHosts = new Map<string, Set<string>>();
 
@@ -136,19 +164,75 @@ export function buildWebFetchTool(getSessionId: () => string | null) {
   };
 }
 
+type Hit = { title: string; url: string; snippet: string };
+
+/** Search APIs used when their key is in the environment (the variable names other agent tools use). */
+async function apiSearch(query: string): Promise<{ results: Hit[]; source: string } | null> {
+  const env = await invoke<Record<string, string>>("acp_env_vars", { names: ["BRAVE_API_KEY", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY"] }).catch(
+    () => ({}) as Record<string, string>,
+  );
+  const brave = env.BRAVE_API_KEY || env.BRAVE_SEARCH_API_KEY;
+  if (brave) {
+    const res = await proxyFetch(`https://api.search.brave.com/res/v1/web/search?count=10&q=${encodeURIComponent(query)}`, {
+      headers: { accept: "application/json", "x-subscription-token": brave },
+    });
+    if (res.ok) {
+      const body = (await res.json()) as { web?: { results?: { title?: string; url?: string; description?: string }[] } };
+      const strip = (t?: string) => decodeEntities((t ?? "").replace(/<[^>]+>/g, ""));
+      return { source: "Brave Search", results: (body.web?.results ?? []).map((r) => ({ title: strip(r.title), url: r.url ?? "", snippet: strip(r.description) })) };
+    }
+  }
+  if (env.TAVILY_API_KEY) {
+    const res = await proxyFetch("https://api.tavily.com/search", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${env.TAVILY_API_KEY}` },
+      body: JSON.stringify({ query, max_results: 10 }),
+    });
+    if (res.ok) {
+      const body = (await res.json()) as { results?: { title?: string; url?: string; content?: string }[] };
+      return { source: "Tavily", results: (body.results ?? []).map((r) => ({ title: r.title ?? "", url: r.url ?? "", snippet: (r.content ?? "").slice(0, 400) })) };
+    }
+  }
+  return null;
+}
+
 const keylessSearch = () =>
   tool({
     description: "Search the web. Returns up to 10 results (title, url, snippet); read the promising ones with web_fetch.",
     inputSchema: z.object({ query: z.string().min(1) }),
     execute: async ({ query }) => {
       try {
-        const res = await proxyFetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, { headers: { "user-agent": UA } });
-        if (!res.ok) return { error: `search failed: HTTP ${res.status}` };
-        const results = parseDuckDuckGo(await res.text());
-        return results.length ? { query, results } : { query, results, note: "no results; try different words" };
-      } catch (e) {
-        return { error: e instanceof Error ? e.message : String(e) };
+        const api = await apiSearch(query);
+        if (api?.results.length) return { query, source: api.source, results: api.results };
+      } catch {
+        /* fall back to the keyless sources */
       }
+      const q = encodeURIComponent(query);
+      // Two keyless sources: if one is rate-limiting or challenging, use the other.
+      const sources: [string, (t: string) => Hit[]][] = [
+        [`https://www.bing.com/search?format=rss&q=${q}`, parseBingRss],
+        [`https://html.duckduckgo.com/html/?q=${q}`, parseDuckDuckGo],
+      ];
+      const problems: string[] = [];
+      for (const [url, parse] of sources) {
+        try {
+          const res = await proxyFetch(url, { headers: { "user-agent": UA } });
+          if (res.status !== 200) {
+            problems.push(`${new URL(url).host}: HTTP ${res.status}`);
+            continue;
+          }
+          const results = relevant(query, parse(await res.text()));
+          if (results.length) return { query, results };
+          problems.push(`${new URL(url).host}: no results`);
+        } catch (e) {
+          problems.push(e instanceof Error ? e.message : String(e));
+        }
+      }
+      return {
+        query,
+        results: [],
+        note: `no results (${problems.join("; ")}). Keyless search is best-effort: try other words, or fetch a known docs URL with web_fetch. Setting BRAVE_API_KEY or TAVILY_API_KEY makes search reliable.`,
+      };
     },
   });
 
