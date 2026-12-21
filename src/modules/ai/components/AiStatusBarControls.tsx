@@ -219,7 +219,7 @@ const EFFORT_HINT: Record<EffortLevel, string> = {
 };
 
 /** How hard the model thinks: shown only for models with a reasoning setting. */
-function EffortDropdown() {
+export function EffortDropdown() {
   const selected = useChatStore((s) => s.selectedModelId);
   const level = usePreferencesStore((s) => s.reasoningEffort);
   useModels();
@@ -273,7 +273,7 @@ function EffortDropdown() {
 
 type Tab = "all" | "favorites" | "recent";
 
-function ModelDropdown() {
+export function ModelDropdown() {
   const selected = useChatStore((s) => s.selectedModelId);
   const apiKeys = useChatStore((s) => s.apiKeys);
   const setSelected = useChatStore((s) => s.setSelectedModelId);

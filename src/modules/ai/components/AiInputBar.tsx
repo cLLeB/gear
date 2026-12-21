@@ -28,6 +28,7 @@ import { EngineSwitcher, engineLabel } from "../acp/EngineSwitcher";
 import { AgentSwitcher } from "./AgentSwitcher";
 import { AttachMenu } from "./AttachMenu";
 import { ModePicker } from "../acp/ModePicker";
+import { EffortDropdown, ModelDropdown } from "./AiStatusBarControls";
 import { matchCommands } from "../acp/commandMatch";
 import { FilePickerContent } from "./FilePicker";
 import { SnippetPickerContent, type PickerItem } from "./SnippetPicker";
@@ -433,6 +434,8 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                 <div className="flex items-center gap-1">
                   <AttachMenu />
                   <ModePicker />
+                  {engine === "gear" && <ModelDropdown />}
+                  {engine === "gear" && <EffortDropdown />}
                   <div className="flex-1" />
                   {c.isBusy && (
                     <Button type="button" size="icon" variant="secondary" onClick={c.stop} className="size-7 shrink-0 rounded-lg" aria-label="Stop" title="Stop">
