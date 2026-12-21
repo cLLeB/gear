@@ -1,7 +1,8 @@
-// Conversations with Claude Code / Codex / Gemini CLI, kept on this machine so
-// "New chat" doesn't throw the last one away. The agent's own session can't be
-// resumed reliably, so past conversations open read-only.
+// Conversations with Claude Code / Codex / Gemini CLI, kept in a file in
+// Gear's app data until the user deletes them (no cap). Reopening one and
+// sending a message resumes the agent's own session where it supports that.
 
+import { LazyStore } from "@tauri-apps/plugin-store";
 import type { EngineId } from "./agents";
 import type { FileChange } from "./changes";
 import type { Item } from "./protocol";
@@ -33,10 +34,15 @@ export function storableChanges(changes: FileChange[], maxChars = 300_000): File
   return out;
 }
 
-const KEY = "gear.ai.agentHistory";
-const MAX_CONVERSATIONS = 30;
-/** Per conversation, so a few huge diffs can't fill the storage quota. */
-const MAX_CHARS = 400_000;
+/** Where these lived before (localStorage, capped): migrated once, then removed. */
+const LEGACY_KEY = "gear.ai.agentHistory";
+const STORE_PATH = "gear-agent-history.json";
+const KEY_CONVERSATIONS = "conversations";
+/** Per conversation, before tool output is trimmed (messages are never dropped). */
+const MAX_CHARS = 2_000_000;
+
+const store = new LazyStore(STORE_PATH, { defaults: {}, autoSave: 200 });
+let loaded = false;
 
 /** The first thing the user asked, minus the open-file note, as a one-line title. */
 export function titleFor(items: Item[]): string {
@@ -47,23 +53,22 @@ export function titleFor(items: Item[]): string {
   return line.length > 80 ? `${line.slice(0, 79)}…` : line || "New conversation";
 }
 
-/** Large tool output and diffs are trimmed first; the conversation stays readable. */
-export function compact(items: Item[]): Item[] {
-  let size = JSON.stringify(items).length;
-  if (size <= MAX_CHARS) return items;
+/** Huge tool output and diffs are trimmed; every message is kept. */
+export function compact(items: Item[], maxChars = MAX_CHARS): Item[] {
+  if (JSON.stringify(items).length <= maxChars) return items;
   const out = items.map((i) => (i.kind === "tool" ? { ...i, text: i.text.slice(0, 2000), diffs: i.diffs.slice(0, 3) } : i));
-  size = JSON.stringify(out).length;
-  return size <= MAX_CHARS ? out : out.slice(-200);
+  if (JSON.stringify(out).length <= maxChars) return out;
+  return out.map((i) => (i.kind === "tool" ? { ...i, text: i.text.slice(0, 200), diffs: [] } : i));
 }
 
 export function upsert(list: SavedConversation[], conv: SavedConversation): SavedConversation[] {
   const rest = list.filter((c) => c.id !== conv.id);
-  return [{ ...conv, items: compact(conv.items) }, ...rest].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_CONVERSATIONS);
+  return [{ ...conv, items: compact(conv.items) }, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export function loadHistory(): SavedConversation[] {
+function readLegacy(): SavedConversation[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = globalThis.localStorage?.getItem(LEGACY_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? (parsed as SavedConversation[]) : [];
   } catch {
@@ -71,17 +76,44 @@ export function loadHistory(): SavedConversation[] {
   }
 }
 
-export function saveHistory(list: SavedConversation[]): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(list));
-  } catch {
-    // Quota: drop the oldest half and try once more; history is a convenience.
-    try {
-      localStorage.setItem(KEY, JSON.stringify(list.slice(0, Math.ceil(list.length / 2))));
-    } catch {
-      /* give up quietly */
+/** Every saved conversation, newest first. The first load moves the old capped list over. */
+export async function loadHistory(): Promise<SavedConversation[]> {
+  let list = await store.get<SavedConversation[]>(KEY_CONVERSATIONS).catch(() => undefined);
+  if (!Array.isArray(list)) {
+    list = readLegacy();
+    if (list.length) {
+      await store.set(KEY_CONVERSATIONS, list);
+      await store.save();
     }
   }
+  try {
+    globalThis.localStorage?.removeItem(LEGACY_KEY);
+  } catch {
+    /* nothing to clean up */
+  }
+  loaded = true;
+  return list;
+}
+
+/** Old and new lists together, by id (the newer copy of a conversation wins). */
+export function mergeHistory(a: SavedConversation[], b: SavedConversation[]): SavedConversation[] {
+  const byId = new Map<string, SavedConversation>();
+  for (const c of [...a, ...b]) {
+    const prev = byId.get(c.id);
+    if (!prev || c.updatedAt >= prev.updatedAt) byId.set(c.id, c);
+  }
+  return [...byId.values()].sort((x, y) => y.updatedAt - x.updatedAt);
+}
+
+/** Saves the list. Ignored until it has been loaded, so an early save can't overwrite the file. */
+export function saveHistory(list: SavedConversation[]): void {
+  if (!loaded) return;
+  void store.set(KEY_CONVERSATIONS, list).catch(() => {});
+}
+
+/** Writes pending changes to disk now, for quitting. */
+export async function flushHistory(): Promise<void> {
+  if (loaded) await store.save().catch(() => {});
 }
 
 /** "just now", "5 min ago", "yesterday", or a date. */

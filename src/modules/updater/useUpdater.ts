@@ -1,6 +1,8 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { flushChatsBeforeQuit } from "@/modules/ai/store/chatStore";
+import { flushHistory } from "@/modules/ai/acp/history";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { useCallback, useEffect } from "react";
 import { IS_LINUX } from "@/lib/platform";
@@ -142,6 +144,8 @@ export function useUpdater({ autoCheck = true }: HookOptions = {}) {
     let downloaded = 0;
     setStatus({ kind: "downloading", downloaded: 0, contentLength: null });
     try {
+      // The installer closes Gear without the close guard: save every chat first.
+      await Promise.allSettled([flushChatsBeforeQuit(), flushHistory()]);
       await update.downloadAndInstall((event) => {
         if (event.event === "Started") {
           total = event.data.contentLength ?? null;
