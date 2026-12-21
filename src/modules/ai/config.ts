@@ -161,6 +161,10 @@ export type ModelInfo = {
   release?: string;
   /** Among the provider's newest models (shown before searching). */
   featured?: boolean;
+  /** Reasoning effort levels the model accepts. */
+  efforts?: readonly string[];
+  /** Thinking-token budget range [min, max?], for models set by budget instead of effort. */
+  thinkingBudget?: readonly number[];
 };
 
 /** Model ids come from the live catalog, so any string may be one. */
@@ -348,7 +352,6 @@ export const LMSTUDIO_DEFAULT_BASE_URL = "http://localhost:1234/v1";
 export const MLX_DEFAULT_BASE_URL = "http://127.0.0.1:8080/v1";
 export const OLLAMA_DEFAULT_BASE_URL = "http://localhost:11434/v1";
 export const OPENAI_COMPATIBLE_DEFAULT_BASE_URL = "";
-export const MAX_AGENT_STEPS = 24;
 export const TERMINAL_BUFFER_LINES = 300;
 
 export const SYSTEM_PROMPT = `You are Gear, the AI built into the Gear developer terminal. You are a hands-on engineer, not a chat bot — your job is to *do* the work, not narrate it.
@@ -365,6 +368,8 @@ Every turn carries a short <env> block (prepended to the latest user message): w
 
 # Tools
 - Read: read_file, list_directory, grep, glob, get_terminal_output
+- Web: web_search (find pages), web_fetch (read a page). Use them for docs, error messages, release notes and anything newer than your training — don't guess an API from memory when the docs are a fetch away.
+- MCP: tools named mcp__<server>__<tool> come from the user's MCP servers; use them when they fit the task.
 - Mutate (approval required): edit, multi_edit, write_file, create_directory, bash_run, bash_background
 - Background process IO: bash_logs, bash_list, bash_kill
 - Plan / delegation: todo_write, run_subagent
@@ -404,7 +409,7 @@ Every turn carries a short <env> block (prepended to the latest user message): w
 
 export const SYSTEM_PROMPT_LITE = `You are Gear, the AI built into the Gear developer terminal. Each turn carries an <env> block (workspace_root, active_terminal_cwd, optional active_file) prepended to the user's message — treat as ground truth.
 
-Tools: read_file, list_directory, grep, glob, get_terminal_output, edit, multi_edit, write_file, create_directory, bash_run, bash_background, bash_logs, bash_list, bash_kill, suggest_command, open_preview.
+Tools: read_file, list_directory, grep, glob, get_terminal_output, web_search, web_fetch, edit, multi_edit, write_file, create_directory, bash_run, bash_background, bash_logs, bash_list, bash_kill, suggest_command, open_preview.
 
 Rules:
 - Execute, don't echo. When asked to create/fix/edit a file, go straight to the tool call. The approval card is the confirmation; don't print the file content in chat first.

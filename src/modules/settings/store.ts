@@ -23,6 +23,7 @@ import {
   type FeatureKey,
   type FeatureValues,
 } from "./featureSettings";
+import type { EffortLevel } from "@/modules/ai/lib/effort";
 
 export type ThemePref = "system" | "light" | "dark";
 
@@ -117,6 +118,10 @@ export type Preferences = {
   favoriteModelIds: string[];
   recentModelIds: string[];
   openrouterModelId: string;
+  /** Reasoning effort for the chat agent; "auto" leaves the provider default. */
+  reasoningEffort: EffortLevel;
+  /** Most tool steps the agent takes in one turn before pausing. */
+  agentMaxSteps: number;
   vimMode: boolean;
   showHidden: boolean;
   terminalWebglEnabled: boolean;
@@ -205,6 +210,8 @@ const KEY_OPENAI_COMPAT_BASE_URL = "openaiCompatibleBaseURL";
 const KEY_OPENAI_COMPAT_MODEL_ID = "openaiCompatibleModelId";
 const KEY_OPENAI_COMPAT_CONTEXT_LIMIT = "openaiCompatibleContextLimit";
 const KEY_OPENROUTER_MODEL_ID = "openrouterModelId";
+const KEY_REASONING_EFFORT = "reasoningEffort";
+const KEY_AGENT_MAX_STEPS = "agentMaxSteps";
 const KEY_FAVORITE_MODELS = "favoriteModelIds";
 const KEY_RECENT_MODELS = "recentModelIds";
 const KEY_VIM_MODE = "vimMode";
@@ -301,6 +308,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   openaiCompatibleModelId: "",
   openaiCompatibleContextLimit: 128_000,
   openrouterModelId: "",
+  reasoningEffort: "auto",
+  agentMaxSteps: 150,
   favoriteModelIds: [],
   recentModelIds: [],
   vimMode: false,
@@ -420,6 +429,10 @@ export async function loadPreferences(): Promise<Preferences> {
     openrouterModelId:
       get<string>(KEY_OPENROUTER_MODEL_ID) ??
       DEFAULT_PREFERENCES.openrouterModelId,
+    reasoningEffort:
+      get<EffortLevel>(KEY_REASONING_EFFORT) ?? DEFAULT_PREFERENCES.reasoningEffort,
+    agentMaxSteps:
+      get<number>(KEY_AGENT_MAX_STEPS) ?? DEFAULT_PREFERENCES.agentMaxSteps,
     favoriteModelIds:
       get<string[]>(KEY_FAVORITE_MODELS) ??
       DEFAULT_PREFERENCES.favoriteModelIds,
@@ -673,6 +686,14 @@ export async function setOpenaiCompatibleModelId(value: string): Promise<void> {
 
 export async function setOpenrouterModelId(value: string): Promise<void> {
   await writePref(KEY_OPENROUTER_MODEL_ID, value.trim());
+}
+
+export async function setReasoningEffort(value: EffortLevel): Promise<void> {
+  await writePref(KEY_REASONING_EFFORT, value);
+}
+
+export async function setAgentMaxSteps(value: number): Promise<void> {
+  await writePref(KEY_AGENT_MAX_STEPS, Math.max(5, Math.min(1000, Math.round(value) || 150)));
 }
 
 export async function setOpenaiCompatibleContextLimit(
@@ -953,6 +974,8 @@ export async function onPreferencesChange(
     [KEY_OPENAI_COMPAT_MODEL_ID]: "openaiCompatibleModelId",
     [KEY_OPENAI_COMPAT_CONTEXT_LIMIT]: "openaiCompatibleContextLimit",
     [KEY_OPENROUTER_MODEL_ID]: "openrouterModelId",
+    [KEY_REASONING_EFFORT]: "reasoningEffort",
+    [KEY_AGENT_MAX_STEPS]: "agentMaxSteps",
     [KEY_FAVORITE_MODELS]: "favoriteModelIds",
     [KEY_RECENT_MODELS]: "recentModelIds",
     [KEY_VIM_MODE]: "vimMode",

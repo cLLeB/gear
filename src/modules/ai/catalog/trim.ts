@@ -33,6 +33,7 @@ interface ApiModel {
   modalities?: { input?: string[]; output?: string[] };
   limit?: { context?: number; output?: number };
   cost?: { input?: number; output?: number; cache_read?: number };
+  reasoning_options?: { type: string; values?: string[]; min?: number; max?: number }[];
 }
 
 type Api = Record<string, { models?: Record<string, ApiModel> } | undefined>;
@@ -49,6 +50,10 @@ export function trimModel(m: ApiModel): RawModel {
   if (m.attachment || (m.modalities?.input ?? []).includes("image")) out.vision = true;
   if (m.limit?.context) out.context = m.limit.context;
   if (m.limit?.output) out.output = m.limit.output;
+  for (const o of m.reasoning_options ?? []) {
+    if (o.type === "effort" && o.values?.length) out.effort = o.values;
+    if (o.type === "budget_tokens") out.budget = [o.min ?? 1024, ...(o.max ? [o.max] : [])];
+  }
   if (m.cost && typeof m.cost.input === "number") {
     out.cost = [m.cost.input, m.cost.output ?? 0];
     if (typeof m.cost.cache_read === "number") out.cost.push(m.cost.cache_read);

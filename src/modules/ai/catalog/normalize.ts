@@ -22,6 +22,10 @@ export interface RawModel {
   output?: number;
   /** USD per million tokens: [input, output, cacheRead?]. */
   cost?: number[];
+  /** Reasoning effort levels the model accepts, e.g. ["low", "medium", "high"]. */
+  effort?: string[];
+  /** Thinking-token budget range: [min, max?]. */
+  budget?: number[];
 }
 
 export type CatalogProviders = Partial<Record<ProviderId, RawModel[]>>;
@@ -136,6 +140,8 @@ export function toModelInfo(m: RawModel, provider: ProviderId): ModelInfo {
     contextLimit: m.context,
     pricing: m.cost && m.cost.length >= 2 ? { input: m.cost[0], output: m.cost[1], cacheRead: m.cost[2] } : undefined,
     release: m.release,
+    efforts: m.effort,
+    thinkingBudget: m.budget,
   };
 }
 

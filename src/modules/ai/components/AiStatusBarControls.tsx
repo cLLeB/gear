@@ -56,6 +56,8 @@ import {
 } from "../config";
 import { ACCEPTED_FILES, useComposer } from "../lib/composer";
 import { toggleFavoriteModel } from "../lib/modelPrefs";
+import { EFFORT_LEVELS, resolveBudget, resolveEffort, supportsEffort, type EffortLevel } from "../lib/effort";
+import { setReasoningEffort } from "@/modules/settings/store";
 import { useChatStore } from "../store/chatStore";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 
@@ -156,6 +158,7 @@ export function AiStatusBarControls() {
 
       {/* Subscription agents choose their own model. */}
       {engine === "gear" && <ModelDropdown />}
+      {engine === "gear" && <EffortDropdown />}
 
       <span className="mx-1 h-8 w-px bg-border" aria-hidden />
       <Button
@@ -203,6 +206,68 @@ export function AiStatusBarControls() {
         </Button>
       )}
     </div>
+  );
+}
+
+const EFFORT_LABEL: Record<EffortLevel, string> = { auto: "Auto", low: "Low", medium: "Medium", high: "High", max: "Max" };
+const EFFORT_HINT: Record<EffortLevel, string> = {
+  auto: "The model's default",
+  low: "Quick answers, fewest thinking tokens",
+  medium: "Balanced",
+  high: "Thinks longer on hard problems",
+  max: "Deepest reasoning, slowest and costliest",
+};
+
+/** How hard the model thinks: shown only for models with a reasoning setting. */
+function EffortDropdown() {
+  const selected = useChatStore((s) => s.selectedModelId);
+  const level = usePreferencesStore((s) => s.reasoningEffort);
+  useModels();
+  const model = getModel(selected);
+  if (!supportsEffort(model)) return null;
+  const valueFor = (l: EffortLevel) => {
+    const e = resolveEffort(l, model);
+    if (e) return e;
+    const b = resolveBudget(l, model);
+    return b ? `${Math.round(b / 1000)}K thinking tokens` : null;
+  };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-5.5 my-1 gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+          title={`Reasoning effort: ${EFFORT_LABEL[level]}${valueFor(level) ? ` (${valueFor(level)})` : ""}`}
+          data-effort-trigger
+        >
+          {level === "auto" ? "Effort" : EFFORT_LABEL[level]}
+          <HugeiconsIcon icon={ArrowDown01Icon} size={11} strokeWidth={2} className="opacity-70" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60 p-1">
+        {EFFORT_LEVELS.map((l) => {
+          const v = valueFor(l);
+          const usable = l === "auto" || v !== null;
+          return (
+            <DropdownMenuItem
+              key={l}
+              disabled={!usable}
+              onSelect={() => void setReasoningEffort(l)}
+              className={cn("flex flex-col items-start gap-0 text-[12px]", l === level && "bg-accent/50")}
+              data-effort={l}
+            >
+              <span className="flex w-full items-center justify-between">
+                <span>{EFFORT_LABEL[l]}</span>
+                {v ? <span className="font-mono text-[10px] text-muted-foreground">{v}</span> : null}
+              </span>
+              <span className="text-[10px] text-muted-foreground">{usable ? EFFORT_HINT[l] : "Not offered by this model"}</span>
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
