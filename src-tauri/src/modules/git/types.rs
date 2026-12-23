@@ -5,6 +5,8 @@ pub(crate) const NETWORK_TIMEOUT_SECS: u64 = 120;
 pub(crate) const MAX_TIMEOUT_SECS: u64 = 180;
 pub(crate) const MAX_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
 pub(crate) const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
+/// Images are shown as they are, so they may be larger than text to compare.
+pub(crate) const MAX_BLOB_BYTES: usize = 20 * 1024 * 1024;
 pub(crate) const MIN_GIT_VERSION: &str = "2.23";
 
 #[derive(Serialize)]
@@ -61,6 +63,37 @@ pub struct DiscardEntry {
 pub struct GitDiffResult {
     pub diff_text: String,
     pub truncated: bool,
+}
+
+/// Which two versions of a file to compare.
+pub struct BlobDiffTarget<'a> {
+    pub path: &'a str,
+    pub original_path: Option<&'a str>,
+    /// Compare HEAD with the index rather than the index with the working file.
+    pub staged: bool,
+    /// Compare this commit with its first parent instead.
+    pub sha: Option<&'a str>,
+}
+
+/// One version of a file, as bytes.
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum GitBlob {
+    Missing,
+    /// Too large to send, with its size when known.
+    Large {
+        size: Option<u64>,
+    },
+    Data {
+        base64: String,
+        size: u64,
+    },
+}
+
+#[derive(Debug, Serialize)]
+pub struct GitBlobDiffResult {
+    pub before: GitBlob,
+    pub after: GitBlob,
 }
 
 #[derive(Serialize)]

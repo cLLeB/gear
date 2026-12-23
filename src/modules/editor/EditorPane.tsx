@@ -96,6 +96,7 @@ import {
 } from "./lib/autocomplete/inlineExtension";
 import { nextEdit } from "./lib/autocomplete/nextEdit";
 import { linkedTags } from "./lib/linkedTags";
+import { isImagePath } from "./lib/imageDiff";
 import { getKey } from "@/modules/ai/lib/keyring";
 import { onKeysChanged } from "@/modules/settings/store";
 
@@ -146,10 +147,6 @@ type Props = {
 // Only formats the WebView2 (Chromium) engine can actually decode — so we never
 // show a broken preview. TIFF/HEIC images and MKV/AVI video are intentionally
 // excluded (the engine can't render them).
-const IMAGE_EXTS = new Set([
-  "png", "jpg", "jpeg", "jfif", "pjpeg", "gif", "webp", "svg", "ico", "bmp",
-  "avif", "apng",
-]);
 const VIDEO_EXTS = new Set(["mp4", "webm", "ogv", "mov", "m4v"]);
 const AUDIO_EXTS = new Set([
   "mp3", "wav", "flac", "aac", "m4a", "ogg", "oga", "opus", "weba",
@@ -746,7 +743,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
     // Media preview by extension — independent of how the reader classified the
     // file, so it works whether the file comes back binary, too-large, or text.
     const mediaExt = path.split(".").pop()?.toLowerCase() ?? "";
-    const isImage = IMAGE_EXTS.has(mediaExt);
+    const isImage = isImagePath(path);
     const isVideo = VIDEO_EXTS.has(mediaExt);
     const isAudio = AUDIO_EXTS.has(mediaExt);
     const isPdf = mediaExt === "pdf";

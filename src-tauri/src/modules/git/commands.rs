@@ -2,9 +2,9 @@ use tauri::{AppHandle, Manager};
 
 use crate::modules::git::operations;
 use crate::modules::git::types::{
-    DiscardEntry, GitBlameResult, GitCommitFileChange, GitCommitResult, GitDiffContentResult,
-    GitDiffResult, GitLogEntry, GitPanelSnapshot, GitPushResult, GitRepoInfo, GitStashEntry,
-    GitStatusSnapshot,
+    BlobDiffTarget, DiscardEntry, GitBlameResult, GitBlobDiffResult, GitCommitFileChange,
+    GitCommitResult, GitDiffContentResult, GitDiffResult, GitLogEntry, GitPanelSnapshot,
+    GitPushResult, GitRepoInfo, GitStashEntry, GitStatusSnapshot,
 };
 
 use crate::modules::workspace::{WorkspaceEnv, WorkspaceRegistry};
@@ -96,6 +96,29 @@ pub async fn git_diff_content(
             &workspace,
         )
         .map_err(Into::into)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn git_blob_diff(
+    repo_root: String,
+    path: String,
+    staged: bool,
+    sha: Option<String>,
+    original_path: Option<String>,
+    workspace: Option<WorkspaceEnv>,
+    app: AppHandle,
+) -> Result<GitBlobDiffResult, String> {
+    let workspace = WorkspaceEnv::from_option(workspace);
+    blocking(app, move |r| {
+        let target = BlobDiffTarget {
+            path: &path,
+            original_path: original_path.as_deref(),
+            staged,
+            sha: sha.as_deref(),
+        };
+        operations::blob_diff(r, &repo_root, &target, &workspace).map_err(Into::into)
     })
     .await
 }

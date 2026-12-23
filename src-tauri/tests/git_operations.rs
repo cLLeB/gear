@@ -4,7 +4,7 @@ use common::{git_available, GitRepoFixture};
 use gear_lib::modules::fs::to_canon;
 use gear_lib::modules::git::errors::GitError;
 use gear_lib::modules::git::operations;
-use gear_lib::modules::git::types::DiscardEntry;
+use gear_lib::modules::git::types::{BlobDiffTarget, DiscardEntry, GitBlob};
 use gear_lib::modules::workspace::{WorkspaceEnv, WorkspaceRegistry};
 use tempfile::TempDir;
 
@@ -324,4 +324,43 @@ fn unauthorized_path_is_rejected() {
         Err(other) => panic!("expected PathOutsideWorkspace, got {other}"),
         Ok(_) => panic!("expected error for unauthorized dir"),
     }
+}
+
+#[test]
+fn blob_diff_returns_both_versions_of_an_image() {
+    if skip_if_no_git() {
+        return;
+    }
+    let fx = GitRepoFixture::new();
+    fx.write_file("a.png", "\u{0}one");
+    fx.run_git(&["add", "a.png"]);
+    fx.run_git(&["commit", "-q", "-m", "first"]);
+    fx.write_file("a.png", "\u{0}two");
+    fx.run_git(&["add", "a.png"]);
+    fx.write_file("a.png", "\u{0}three");
+
+    let sizes = |staged: bool, sha: Option<&str>| {
+        let target = BlobDiffTarget {
+            path: "a.png",
+            original_path: None,
+            staged,
+            sha,
+        };
+        let res = operations::blob_diff(&fx.registry, &fx.repo_str(), &target, &fx.workspace)
+            .expect("blob diff");
+        [res.before, res.after].map(|b| match b {
+            GitBlob::Data { base64, size } => (base64, size),
+            GitBlob::Missing => ("missing".into(), 0),
+            GitBlob::Large { .. } => ("large".into(), 0),
+        })
+    };
+    assert_eq!(sizes(false, None).map(|s| s.1), [4, 6]);
+    assert_eq!(
+        sizes(true, None),
+        [("AG9uZQ==".into(), 4), ("AHR3bw==".into(), 4)]
+    );
+    // The first commit has no parent, so there is nothing before it.
+    let log = operations::log(&fx.registry, &fx.repo_str(), 1, None, &fx.workspace).expect("log");
+    let first = sizes(false, Some(&log[0].sha));
+    assert_eq!(first, [("missing".into(), 0), ("AG9uZQ==".into(), 4)]);
 }

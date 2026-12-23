@@ -21,6 +21,8 @@ import {
 } from "./lib/diffCache";
 import { resolveLanguage, resolveLanguageSync } from "./lib/languageResolver";
 import { EDITOR_THEME_EXT } from "./lib/themes";
+import { ImageDiff } from "./ImageDiff";
+import { isImagePath } from "./lib/imageDiff";
 
 type WorkingSource = {
   kind: "working";
@@ -199,6 +201,11 @@ export function GitDiffPane({ source, chipLabel, active }: Props) {
   }, [active, key, source, nonce]);
 
   const path = source.path;
+  const isImage = isImagePath(path);
+  // An SVG is both: a picture first, and text to read or stage by the line.
+  const canShowText = /\.svg$/i.test(path);
+  const [asText, setAsText] = useState(false);
+  const picture = isImage && !(canShowText && asText);
   const repoRoot = source.repoRoot;
   const mode = source.kind === "working" ? source.mode : "+";
   const loaded = state.kind === "loaded" ? state : null;
@@ -292,7 +299,7 @@ export function GitDiffPane({ source, chipLabel, active }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [useFallback, path, initialLang, state.kind]);
+  }, [useFallback, path, initialLang, state.kind, picture]);
 
   const stats = useMemo(
     () => (useFallback ? countDiffLines(fallbackPatch) : { added: 0, removed: 0 }),
@@ -309,7 +316,12 @@ export function GitDiffPane({ source, chipLabel, active }: Props) {
           >
             {chipLabel ?? mode}
           </Badge>
-          {isBinary ? (
+          {canShowText && (
+            <button type="button" onClick={() => setAsText(!asText)} className="shrink-0 rounded border border-border/60 px-1.5 py-0.5 text-[10.5px] text-muted-foreground hover:bg-muted" data-diff-as-text>
+              {asText ? "Show image" : "Show code"}
+            </button>
+          )}
+          {picture ? null : isBinary ? (
             <Badge variant="secondary" className="text-[10px]">
               Binary / patch fallback
             </Badge>
@@ -326,7 +338,7 @@ export function GitDiffPane({ source, chipLabel, active }: Props) {
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-3 text-[10.5px] tabular-nums text-muted-foreground">
-          {hunkActions.length && !useFallback && state.kind === "loaded" ? (
+          {hunkActions.length && !picture && !useFallback && state.kind === "loaded" ? (
             <div className="flex items-center gap-1">
               {hunkActions.map((a) => (
                 <button
@@ -343,7 +355,7 @@ export function GitDiffPane({ source, chipLabel, active }: Props) {
             </div>
           ) : null}
           <span className="truncate max-w-80 font-mono">{repoRoot}</span>
-          {useFallback ? (
+          {useFallback && !picture ? (
             <>
               <span className="text-emerald-600 dark:text-emerald-400">
                 +{stats.added}
@@ -357,7 +369,9 @@ export function GitDiffPane({ source, chipLabel, active }: Props) {
       </div>
 
       <div className="min-h-0 flex-1 overflow-hidden">
-        {state.kind === "loading" || state.kind === "idle" ? (
+        {picture ? (
+          <ImageDiff source={source} version={nonce} />
+        ) : state.kind === "loading" || state.kind === "idle" ? (
           <div className="flex h-full items-center justify-center gap-2 text-[11px] text-muted-foreground">
             <Spinner className="size-3" />
             Loading diff…

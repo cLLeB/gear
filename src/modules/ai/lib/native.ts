@@ -90,6 +90,10 @@ export type GitDiffResult = {
   truncated: boolean;
 };
 
+export type GitBlob = { kind: "missing" } | { kind: "large"; size: number | null } | { kind: "data"; base64: string; size: number };
+
+export type GitBlobDiff = { before: GitBlob; after: GitBlob };
+
 export type GitDiffContentResult = {
   originalContent: string;
   modifiedContent: string;
@@ -330,6 +334,8 @@ export const native = {
       originalPath: originalPath ?? null,
       workspace: currentWorkspaceEnv(),
     }),
+  gitBlobDiff: (repoRoot: string, path: string, of: { staged?: boolean; sha?: string; originalPath?: string | null }) =>
+    invoke<GitBlobDiff>("git_blob_diff", { repoRoot, path, staged: of.staged ?? false, sha: of.sha ?? null, originalPath: of.originalPath ?? null, workspace: currentWorkspaceEnv() }),
   gitStage: (repoRoot: string, paths: string[]) =>
     invoke<void>("git_stage", {
       repoRoot,

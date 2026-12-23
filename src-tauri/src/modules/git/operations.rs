@@ -5,14 +5,14 @@ use std::path::Path;
 use crate::modules::git::errors::{GitError, Result};
 use crate::modules::git::parser::parse_porcelain_v2;
 use crate::modules::git::process::{
-    ensure_git_available, ensure_success, git_show_text, git_stdout_line_opt, git_stdout_lines,
-    read_text_file, run_git,
+    ensure_git_available, ensure_success, git_show_blob, git_show_text, git_stdout_line_opt,
+    git_stdout_lines, read_blob_file, read_text_file, run_git,
 };
 use crate::modules::git::types::{
-    DiscardEntry, GitBlameCommit, GitBlameResult, GitCommitFileChange, GitCommitResult,
-    GitDiffContentResult, GitDiffResult, GitLogEntry, GitOutput, GitPanelSnapshot, GitPushResult,
-    GitRepoInfo, GitStashEntry, GitStatusSnapshot, TextSource, DEFAULT_TIMEOUT_SECS,
-    NETWORK_TIMEOUT_SECS,
+    BlobDiffTarget, DiscardEntry, GitBlameCommit, GitBlameResult, GitBlobDiffResult,
+    GitCommitFileChange, GitCommitResult, GitDiffContentResult, GitDiffResult, GitLogEntry,
+    GitOutput, GitPanelSnapshot, GitPushResult, GitRepoInfo, GitStashEntry, GitStatusSnapshot,
+    TextSource, DEFAULT_TIMEOUT_SECS, NETWORK_TIMEOUT_SECS,
 };
 use crate::modules::git::utils::{
     authorized_repo_root, canonical_dir, resolve_within_repo, split_upstream, ResolvedGitDirectory,
@@ -260,6 +260,41 @@ pub fn diff_content(
         fallback_patch: patch.diff_text,
         truncated: patch.truncated,
     })
+}
+
+/// Both versions of a file as bytes, for comparing images.
+pub fn blob_diff(
+    registry: &WorkspaceRegistry,
+    repo_root: &str,
+    target: &BlobDiffTarget,
+    workspace: &WorkspaceEnv,
+) -> Result<GitBlobDiffResult> {
+    let repo = authorized_repo_root(registry, repo_root, workspace)?;
+    ensure_git_available(&repo.workspace)?;
+    let worktree_path = resolve_within_repo(&repo.local_path, target.path)?;
+    let rel = pathspec(&repo.local_path, &worktree_path);
+    let original = match target.original_path {
+        Some(orig) if !orig.is_empty() => pathspec(
+            &repo.local_path,
+            &resolve_within_repo(&repo.local_path, orig)?,
+        ),
+        _ => rel.clone(),
+    };
+    let show = |spec: String| git_show_blob(&repo.workspace, &repo.git_path, &spec);
+
+    let (before, after) = match target.sha {
+        Some(sha) if !sha_is_safe(sha) => {
+            return Err(GitError::command("git show", "invalid commit sha"));
+        }
+        // A commit without a parent has no such path, which reads as missing.
+        Some(sha) => (
+            show(format!("{sha}^:{original}"))?,
+            show(format!("{sha}:{rel}"))?,
+        ),
+        None if target.staged => (show(format!("HEAD:{original}"))?, show(format!(":{rel}"))?),
+        None => (show(format!(":{rel}"))?, read_blob_file(&worktree_path)?),
+    };
+    Ok(GitBlobDiffResult { before, after })
 }
 
 pub fn stage(

@@ -14,8 +14,8 @@ use shared_child::SharedChild;
 
 use crate::modules::git::errors::{GitError, Result};
 use crate::modules::git::types::{
-    GitOutput, TextSource, DEFAULT_TIMEOUT_SECS, MAX_FILE_BYTES, MAX_OUTPUT_BYTES,
-    MAX_TIMEOUT_SECS, MIN_GIT_VERSION,
+    GitBlob, GitOutput, TextSource, DEFAULT_TIMEOUT_SECS, MAX_BLOB_BYTES, MAX_FILE_BYTES,
+    MAX_OUTPUT_BYTES, MAX_TIMEOUT_SECS, MIN_GIT_VERSION,
 };
 #[cfg(windows)]
 use crate::modules::workspace::validate_wsl_distro_name;
@@ -93,7 +93,7 @@ pub fn ensure_git_available(workspace: &WorkspaceEnv) -> Result<()> {
 }
 
 fn check_git_availability(workspace: &WorkspaceEnv) -> Availability {
-    let output = match run_git_uncached(workspace, None, ["--version"], 10) {
+    let output = match run_git_uncached(workspace, None, ["--version"], 10, MAX_OUTPUT_BYTES) {
         Ok(o) => o,
         Err(_) => return Availability::NotInstalled,
     };
@@ -152,6 +152,56 @@ pub fn git_show_text(workspace: &WorkspaceEnv, repo_root: &str, spec: &str) -> R
         return Ok(TextSource::Missing);
     }
     Ok(decode_text(output.stdout))
+}
+
+/// A file as stored in git, for showing rather than comparing as text.
+pub fn git_show_blob(workspace: &WorkspaceEnv, repo_root: &str, spec: &str) -> Result<GitBlob> {
+    let args = ["show", "--no-textconv", spec];
+    let output = run_git_uncached(
+        workspace,
+        Some(repo_root),
+        args,
+        DEFAULT_TIMEOUT_SECS,
+        MAX_BLOB_BYTES,
+    )?;
+    if output.timed_out {
+        return Err(GitError::TimedOut("git show"));
+    }
+    if output.exit_code != Some(0) {
+        return Ok(GitBlob::Missing);
+    }
+    if output.truncated {
+        return Ok(GitBlob::Large { size: None });
+    }
+    Ok(blob_data(&output.stdout))
+}
+
+fn blob_data(bytes: &[u8]) -> GitBlob {
+    GitBlob::Data {
+        base64: crate::modules::fs::bytes::base64_encode(bytes),
+        size: bytes.len() as u64,
+    }
+}
+
+/// The working copy of a file, for showing rather than comparing as text.
+pub fn read_blob_file(path: &Path) -> Result<GitBlob> {
+    let meta = match std::fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(GitBlob::Missing),
+        Err(e) => return Err(GitError::Io(e)),
+    };
+    if meta.file_type().is_symlink() {
+        return Err(GitError::SymlinkRejected(path.to_path_buf()));
+    }
+    if !meta.is_file() {
+        return Ok(GitBlob::Missing);
+    }
+    if meta.len() > MAX_BLOB_BYTES as u64 {
+        return Ok(GitBlob::Large {
+            size: Some(meta.len()),
+        });
+    }
+    Ok(blob_data(&std::fs::read(path)?))
 }
 
 pub fn git_stdout_line_opt<I, S>(
@@ -233,7 +283,7 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    run_git_uncached(workspace, cwd, args, timeout_secs)
+    run_git_uncached(workspace, cwd, args, timeout_secs, MAX_OUTPUT_BYTES)
 }
 
 fn run_git_uncached<I, S>(
@@ -241,6 +291,7 @@ fn run_git_uncached<I, S>(
     cwd: Option<&str>,
     args: I,
     timeout_secs: u64,
+    max_output: usize,
 ) -> Result<GitOutput>
 where
     I: IntoIterator<Item = S>,
@@ -274,8 +325,8 @@ where
         .take_stderr()
         .ok_or_else(|| GitError::Spawn("no stderr pipe".into()))?;
 
-    let stdout_handle = thread::spawn(move || drain(&mut stdout_pipe, 64 * 1024));
-    let stderr_handle = thread::spawn(move || drain(&mut stderr_pipe, 4 * 1024));
+    let stdout_handle = thread::spawn(move || drain(&mut stdout_pipe, 64 * 1024, max_output));
+    let stderr_handle = thread::spawn(move || drain(&mut stderr_pipe, 4 * 1024, MAX_OUTPUT_BYTES));
 
     let (tx, rx) = mpsc::channel();
     let waiter = Arc::clone(&child);
@@ -389,19 +440,19 @@ fn decode_text(bytes: Vec<u8>) -> TextSource {
     }
 }
 
-fn drain<R: Read>(reader: &mut R, prealloc: usize) -> (Vec<u8>, bool) {
-    let mut out: Vec<u8> = Vec::with_capacity(prealloc.min(MAX_OUTPUT_BYTES));
+fn drain<R: Read>(reader: &mut R, prealloc: usize, max: usize) -> (Vec<u8>, bool) {
+    let mut out: Vec<u8> = Vec::with_capacity(prealloc.min(max));
     let mut buf = [0u8; 16 * 1024];
     let mut truncated = false;
     loop {
         match reader.read(&mut buf) {
             Ok(0) => break,
             Ok(n) => {
-                if out.len() >= MAX_OUTPUT_BYTES {
+                if out.len() >= max {
                     truncated = true;
                     continue;
                 }
-                let take = (MAX_OUTPUT_BYTES - out.len()).min(n);
+                let take = (max - out.len()).min(n);
                 out.extend_from_slice(&buf[..take]);
                 if take < n {
                     truncated = true;
