@@ -327,7 +327,7 @@ function PreviewBlock({
       </div>
     );
   }
-  if (toolName === "create_directory") {
+  if (toolName === "create_directory" || toolName === "delete_path") {
     return (
       <div className="font-mono text-[11px] text-muted-foreground">
         {String(input.path ?? "")}

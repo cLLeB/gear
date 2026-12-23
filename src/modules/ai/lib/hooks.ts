@@ -57,6 +57,8 @@ export function parseSettings(text: string, file: string): { deny: string[]; ask
       for (const h of Array.isArray(g.hooks) ? g.hooks.map(table) : []) {
         // "prompt", "http" and other kinds need Claude Code itself.
         if ((h.type ?? "command") !== "command" || typeof h.command !== "string" || !h.command.trim()) continue;
+        // Gear's own, for Claude Code in a terminal: it tells this very window what goes on.
+        if (/ __gear_notify /.test(h.command)) continue;
         const args = strings(h.args);
         hooks.push({
           event,

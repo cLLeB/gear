@@ -9,6 +9,8 @@ export interface QuickPickItem<T = unknown> {
   description?: string;
   /** Second line under the label; not searched. */
   detail?: string;
+  /** Shows all of `detail`, over several lines when it is long: what someone agrees to must be readable. */
+  wrap?: boolean;
   keywords?: readonly string[];
   value: T;
   /** Items with the same group render under one heading, in first-seen order. */

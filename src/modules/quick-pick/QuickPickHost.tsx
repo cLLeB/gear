@@ -140,7 +140,7 @@ function PickDialog({
                           ) : null}
                         </div>
                         {r.item.detail ? (
-                          <span className="truncate text-[11px] font-normal text-muted-foreground">
+                          <span className={`${r.item.wrap ? "whitespace-pre-wrap wrap-anywhere" : "truncate"} text-[11px] font-normal text-muted-foreground`}>
                             {r.item.detail}
                           </span>
                         ) : null}

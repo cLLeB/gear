@@ -89,7 +89,7 @@ async function prepare(repo: string, folder: string): Promise<void> {
   const commands = setupCommands(await read(`${repo}/.gear/settings.json`), await read(`${repo}/.cursor/worktrees.json`), /^[a-z]:/i.test(repo));
   if (!commands.length) return;
   if (!isTrusted("setup", repo, commands)) {
-    if (!(await confirmPick("This project prepares new copies with these commands", "Run them, now and next time", commands.join("  ·  ").slice(0, 300)))) return;
+    if (!(await confirmPick("This project prepares new copies with these commands", "Run them, now and next time", commands.join("\n")))) return;
     trust("setup", repo, commands);
   }
   const t = toast.loading("Preparing the agent's copy…", { description: commands[0].slice(0, 100) });

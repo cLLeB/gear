@@ -154,49 +154,51 @@ function Changes({ changes, busy, by, undoChange, undoAll, keep }: { changes: Fi
   };
   return (
     <div className="mx-2 mb-2 overflow-hidden rounded-xl border border-border/60 bg-card/70" data-acp-changes>
-      <div className="flex items-center gap-2 px-2.5 py-1.5">
-        <button type="button" onClick={() => setOpen((v) => !v)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11.5px]" aria-expanded={open}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5">
+        <button type="button" onClick={() => setOpen((v) => !v)} className="flex min-w-fit flex-1 items-center gap-1.5 text-left text-[11.5px]" aria-expanded={open}>
           <HugeiconsIcon icon={open ? ArrowDown01Icon : ArrowUp01Icon} size={12} className="shrink-0 text-muted-foreground" />
           <span className="shrink-0 font-medium">
             {t.files} {t.files === 1 ? "file" : "files"}
           </span>
           <Stat added={t.added} removed={t.removed} />
         </button>
-        <button
-          type="button"
-          disabled={busy}
-          title={busy ? "Wait for the agent to finish" : "Put every file back as it was"}
-          onClick={async () => {
-            if (!(await confirmPick(`Undo the AI's changes to ${t.files} ${t.files === 1 ? "file" : "files"}?`, "Undo all changes", "Files it created are deleted"))) return;
-            if (await confirmUndo(changes)) await run(undoAll, "Changes undone");
-          }}
-          className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-        >
-          Undo all
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          title={busy ? "Wait for the agent to finish" : "Go through each edited file in the editor, keeping or undoing its changes"}
-          onClick={() => reviewAll(changes, by)}
-          className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-          data-acp-review-all
-        >
-          Review
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          title={busy ? "Wait for the agent to finish" : "Commit just these files, with a drafted message"}
-          onClick={() => void commitAgentChanges(changes).then((done) => done && keep())}
-          className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-          data-acp-commit
-        >
-          Commit…
-        </button>
-        <button type="button" onClick={keep} title="Keep the changes and stop tracking them" className="shrink-0 rounded-md bg-primary/12 px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/20">
-          Keep
-        </button>
+        <div className="ml-auto flex items-center gap-1">
+          <button
+            type="button"
+            disabled={busy}
+            title={busy ? "Wait for the agent to finish" : "Put every file back as it was"}
+            onClick={async () => {
+              if (!(await confirmPick(`Undo the AI's changes to ${t.files} ${t.files === 1 ? "file" : "files"}?`, "Undo all changes", "Files it created are deleted"))) return;
+              if (await confirmUndo(changes)) await run(undoAll, "Changes undone");
+            }}
+            className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+          >
+            Undo all
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            title={busy ? "Wait for the agent to finish" : "Go through each edited file in the editor, keeping or undoing its changes"}
+            onClick={() => reviewAll(changes, by)}
+            className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+            data-acp-review-all
+          >
+            Review
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            title={busy ? "Wait for the agent to finish" : "Commit just these files, with a drafted message"}
+            onClick={() => void commitAgentChanges(changes).then((done) => done && keep())}
+            className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+            data-acp-commit
+          >
+            Commit…
+          </button>
+          <button type="button" onClick={keep} title="Keep the changes and stop tracking them" className="shrink-0 rounded-md bg-primary/12 px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/20">
+            Keep
+          </button>
+        </div>
       </div>
       {open && (
         <div className="max-h-48 overflow-y-auto border-t border-border/50 py-1">

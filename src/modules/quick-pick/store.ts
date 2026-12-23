@@ -141,7 +141,7 @@ export async function confirmPick(
 ): Promise<boolean> {
   const choice = await quickPick(
     [
-      { label: confirmLabel, value: true, detail },
+      { label: confirmLabel, value: true, detail, wrap: true },
       { label: "Cancel", value: false },
     ],
     { title, placeholder: title },

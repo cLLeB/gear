@@ -4,7 +4,7 @@
 import { toast } from "sonner";
 import { app } from "@/app/appBridge";
 import { quickPick } from "@/modules/quick-pick";
-import { approveHooks, type Hook, hookLines, loadAgentSettings } from "./hooks";
+import { approveHooks, type Hook, loadAgentSettings } from "./hooks";
 import { native } from "./native";
 
 const STARTER = `{
@@ -30,7 +30,7 @@ export async function reviewHooks(): Promise<void> {
         { label: `Let ${w.hooks.length === 1 ? "this command" : `these ${w.hooks.length} commands`} run`, description: "whenever the AI gets to that moment", value: "yes" },
         { label: "Leave them off", value: "no" },
         { label: "Open the file", value: "open" },
-        ...hookLines(w.hooks).map((line, i) => ({ label: line, value: `h${i}`, group: "They would run" })),
+        ...w.hooks.map((h, i) => ({ label: h.event, description: h.matcher || "every one", detail: h.command, wrap: true, value: `h${i}`, group: "They would run" })),
       ],
       { title: `Hooks in ${short}`, placeholder: "Only allow commands you understand" },
     );
