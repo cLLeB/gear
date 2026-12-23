@@ -236,8 +236,8 @@ jobs:
       - name: Commit and push
         working-directory: tap
         run: |
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name  "cLLeB"
+          git config user.email "kyereboatengcaleb@gmail.com"
           git add Casks/gear.rb
           if git diff --cached --quiet; then echo "Already published ${VERSION} — nothing to commit"; exit 0; fi
           git commit -m "chore: bump gear to ${VERSION}"
@@ -313,8 +313,8 @@ jobs:
       - name: Commit and push
         working-directory: pkgs
         run: |
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name  "cLLeB"
+          git config user.email "kyereboatengcaleb@gmail.com"
           git add apt/
           if git diff --cached --quiet; then echo "Already published ${VERSION} — nothing to commit"; exit 0; fi
           git commit -m "apt: release gear ${VERSION}"
@@ -395,8 +395,8 @@ jobs:
       - name: Commit and push to AUR
         working-directory: aur-pkg
         run: |
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name  "cLLeB"
+          git config user.email "kyereboatengcaleb@gmail.com"
           git add PKGBUILD .SRCINFO
           if git diff --cached --quiet; then echo "Already published ${VERSION} — nothing to commit"; exit 0; fi
           git commit -m "upgrade: ${VERSION}"
@@ -447,8 +447,8 @@ jobs:
       - name: Commit and push
         working-directory: pkgs
         run: |
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name  "cLLeB"
+          git config user.email "kyereboatengcaleb@gmail.com"
           # Stage + commit before rebasing: createrepo_c and the downloaded rpm
           # leave a dirty tree, and `git pull --rebase` aborts on unstaged changes.
           git add rpm/

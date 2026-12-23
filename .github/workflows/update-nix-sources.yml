@@ -83,8 +83,8 @@ jobs:
             echo "nix/sources.json already matches $TAG."
             exit 0
           fi
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name  "cLLeB"
+          git config user.email "kyereboatengcaleb@gmail.com"
           git add nix/sources.json
           git commit -m "chore: point the Nix package at $TAG"
           # sync-lockfile may have pushed to main since the checkout.
