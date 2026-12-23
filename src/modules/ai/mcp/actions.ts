@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { app } from "@/app/appBridge";
 import { memoryFile } from "@/modules/ai/lib/memory";
 import { native } from "@/modules/ai/lib/native";
+import { openChatLibrary } from "@/modules/ai/library/ChatLibrary";
 import { quickPick } from "@/modules/quick-pick";
 import { ensureMcp, restartMcp, useMcpStore } from "./manager";
 
@@ -75,6 +76,7 @@ export async function editMemory(): Promise<void> {
 }
 
 export const MCP_ACTIONS = [
+  { id: "ai.chats", label: "AI: Search all chats…", keywords: ["history", "conversations", "find", "sessions", "resume", "continue", "rename", "pin"], run: async () => openChatLibrary() },
   { id: "ai.memory", label: "AI: Edit what Gear remembers about me…", keywords: ["memory", "remember", "preferences", "rules", "personal", "instructions"], run: editMemory },
   { id: "ai.mcpServers", label: "AI: MCP servers…", keywords: ["mcp", "model context protocol", "tools", "servers", "integrations", "ai"], run: showMcpServers },
 ];

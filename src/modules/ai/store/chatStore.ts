@@ -170,6 +170,7 @@ type StoreState = {
   /** A new chat that starts with these messages; the current one stays as it is. */
   forkSession: (messages: UIMessage[]) => string;
   renameSession: (id: string, title: string) => void;
+  pinSession: (id: string, pinned: boolean) => void;
   /** Persist messages of a session and bump its updatedAt + auto-title. */
   persistMessages: (id: string, messages: UIMessage[]) => void;
 };
@@ -561,6 +562,12 @@ export const useChatStore = create<StoreState>((set, get) => ({
     set({ sessions: remaining, activeSessionId: nextActive });
     void saveSessionsList(remaining);
     if (wasActive) void saveActiveId(nextActive);
+  },
+
+  pinSession: (id, pinned) => {
+    const next = get().sessions.map((s) => (s.id === id ? { ...s, pinned } : s));
+    set({ sessions: next });
+    void saveSessionsList(next);
   },
 
   renameSession: (id, title) => {

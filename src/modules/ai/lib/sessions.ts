@@ -6,6 +6,7 @@ export type SessionMeta = {
   title: string;
   createdAt: number;
   updatedAt: number;
+  pinned?: boolean;
 };
 
 const STORE_PATH = "gear-sessions.json";
@@ -36,6 +37,13 @@ export async function loadAll(): Promise<LoadedSessions> {
 
 export async function loadMessages(id: string): Promise<UIMessage[] | null> {
   return (await store.get<UIMessage[]>(messagesKey(id))) ?? null;
+}
+
+/** Messages of every chat, for searching. */
+export async function loadAllMessages(): Promise<Map<string, UIMessage[]>> {
+  const out = new Map<string, UIMessage[]>();
+  for (const [k, v] of await store.entries()) if (k.startsWith("messages:")) out.set(k.slice("messages:".length), v as UIMessage[]);
+  return out;
 }
 
 export async function saveSessionsList(sessions: SessionMeta[]): Promise<void> {

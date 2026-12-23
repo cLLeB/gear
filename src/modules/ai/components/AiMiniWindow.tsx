@@ -23,6 +23,7 @@ import {
   Cancel01Icon,
   Delete02Icon,
   Download01Icon,
+  Search01Icon,
   LayoutBottomIcon,
   LayoutRightIcon,
 } from "@hugeicons/core-free-icons";
@@ -42,6 +43,7 @@ import { PanelEmptyState } from "./panelParts";
 import { exportConversationAsMarkdown } from "../lib/exportConversation";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { GearQueuedMessages } from "../acp/QueuedMessages";
+import { openChatLibrary } from "../library/ChatLibrary";
 import { usePlanStore } from "../store/planStore";
 import { AgentSwitcher } from "./AgentSwitcher";
 import { AiChatView } from "./AiChat";
@@ -554,6 +556,10 @@ function SessionPicker({ messages }: { messages?: UIMessage[] }) {
         >
           <HugeiconsIcon icon={Add01Icon} size={12} strokeWidth={1.75} />
           New session
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={openChatLibrary} className="gap-2 text-xs" data-open-library>
+          <HugeiconsIcon icon={Search01Icon} size={12} strokeWidth={1.75} />
+          Search all chats…
         </DropdownMenuItem>
         {messages && messages.length > 0 && (
           <DropdownMenuItem

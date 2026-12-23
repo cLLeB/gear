@@ -109,6 +109,8 @@ interface AcpState {
   newChat: () => Promise<void>;
   /** Show a saved conversation (read-only; sending starts a new chat). */
   openSaved: (id: string) => Promise<void>;
+  /** Rename or pin a saved conversation. */
+  updateSaved: (id: string, patch: Pick<SavedConversation, "title" | "renamed"> | Pick<SavedConversation, "pinned">) => void;
   deleteSaved: (id: string) => void;
   /** Files the agent wrote in the live conversation, with their content from before. */
   changes: FileChange[];
@@ -493,6 +495,11 @@ export const useAcpStore = create<AcpState>((set, get) => {
       await stopClient();
       startFresh();
       set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id, changes: saved.changes ?? [] });
+    },
+    updateSaved: (id, patch) => {
+      const history = get().history.map((c) => (c.id === id ? { ...c, ...patch } : c));
+      saveHistory(history);
+      set({ history });
     },
     deleteSaved: (id) => {
       const history = get().history.filter((c) => c.id !== id);
