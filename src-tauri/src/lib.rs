@@ -194,6 +194,7 @@ pub fn run() {
         })
         .manage(pty::PtyState::default())
         .manage(modules::acp::AgentProcesses::default())
+        .manage(modules::voice::VoiceState::default())
         .manage(control_state)
         .manage(chronicle::ChronicleState::default())
         .manage(lsp::LspState::default())
@@ -308,6 +309,10 @@ pub fn run() {
             modules::browser::browser_close,
             modules::acp::acp_detect,
             modules::acp::acp_env_vars,
+            modules::voice::voice_system_info,
+            modules::voice::voice_system_start,
+            modules::voice::voice_system_stop,
+            modules::voice::voice_open_settings,
             modules::acp::acp_start,
             modules::acp::acp_send,
             modules::acp::acp_stop,

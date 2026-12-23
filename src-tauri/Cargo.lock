@@ -1815,6 +1815,7 @@ dependencies = [
  "webpki-roots 0.26.11",
  "which",
  "window-vibrancy",
+ "windows",
  "windows-sys 0.61.2",
  "zstd",
 ]

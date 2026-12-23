@@ -4,3 +4,9 @@ packages:
 allowBuilds:
   esbuild: true
   msw: true
+
+# The local Whisper engine runs in the webview: leave out the native builds the
+# library lists for Node. (Also in package.json, where older pnpm looks.)
+overrides:
+  "@huggingface/transformers>onnxruntime-node": "-"
+  "@huggingface/transformers>sharp": "-"

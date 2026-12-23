@@ -1,16 +1,28 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import path from "node:path";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 const host = process.env.TAURI_DEV_HOST;
 // `__dirname` is undefined once Vite loads this TS config natively instead of
 // bundling it to CJS first, which breaks every alias below.
 const rootDir = import.meta.dirname;
 
+// The opt-in local Whisper engine downloads its 27 MB runtime when the user asks
+// for it (src/modules/voice/whisper.worker.ts), so keep it out of the installer.
+const dropWhisperRuntime = (): Plugin => ({
+  name: "drop-whisper-runtime",
+  generateBundle(_options, bundle) {
+    for (const file of Object.keys(bundle)) {
+      if (/ort-wasm[^/]*\.wasm$/.test(file)) delete bundle[file];
+    }
+  },
+});
+
 // https://vite.dev/config/
 export default defineConfig(async ({ mode }) => ({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), dropWhisperRuntime()],
+  worker: { format: "es", plugins: () => [dropWhisperRuntime()] },
   resolve: {
     alias: {
       "@": path.resolve(rootDir, "./src"),

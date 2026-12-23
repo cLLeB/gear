@@ -5,6 +5,8 @@
 	<key>NSCameraUsageDescription</key>
 	<string>A program running within Gear would like to use the camera.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>A program running within Gear would like to use your microphone.</string>
+	<string>Gear uses the microphone for voice input, and programs running within Gear may ask for it.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Gear turns your speech into text when you use voice input in the AI panel.</string>
 </dict>
 </plist>

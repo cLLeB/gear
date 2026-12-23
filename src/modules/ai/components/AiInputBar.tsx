@@ -1,6 +1,5 @@
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor } from "@/components/ui/popover";
-import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import {
   ArrowUp02Icon,
@@ -27,6 +26,7 @@ import { useAcpStore } from "../acp/store";
 import { EngineSwitcher, engineLabel } from "../acp/EngineSwitcher";
 import { AgentSwitcher } from "./AgentSwitcher";
 import { AttachMenu } from "./AttachMenu";
+import { VoiceButton, VoiceStatus } from "@/modules/voice/VoiceButton";
 import { ModePicker } from "../acp/ModePicker";
 import { EffortDropdown, ModelDropdown } from "./AiStatusBarControls";
 import { matchCommands } from "../acp/commandMatch";
@@ -262,12 +262,6 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
     if (it) onPickItem(it);
   };
 
-  const voiceLabel = c.voice.recording
-    ? "Listening…"
-    : c.voice.transcribing
-      ? "Transcribing…"
-      : null;
-
   return (
     <div
       className={cn(
@@ -431,12 +425,13 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
               {/* In the docked panel the header has the switcher already. */}
               {!inPanel && (engine === "gear" ? <AgentSwitcher /> : <EngineSwitcher />)}
               {inPanel && (
-                <div className="flex items-center gap-1">
+                <div className="flex min-w-0 items-center gap-1">
                   <AttachMenu />
                   <ModePicker />
                   {engine === "gear" && <ModelDropdown />}
                   {engine === "gear" && <EffortDropdown />}
                   <div className="flex-1" />
+                  <VoiceButton voice={c.voice} />
                   {c.isBusy && (
                     <Button type="button" size="icon" variant="secondary" onClick={c.stop} className="size-7 shrink-0 rounded-lg" aria-label="Stop" title="Stop">
                       <HugeiconsIcon icon={StopIcon} size={13} />
@@ -472,25 +467,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
           )}
         </Popover>
 
-        <AnimatePresence initial={false}>
-          {voiceLabel && (
-            <motion.div
-              key={voiceLabel}
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.12 }}
-              className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground"
-            >
-              {c.voice.recording ? (
-                <span className="size-1.5 animate-pulse rounded-full bg-destructive" />
-              ) : (
-                <Spinner className="size-3" />
-              )}
-              <span className="truncate">{voiceLabel}</span>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <VoiceStatus voice={c.voice} />
       </div>
     </div>
   );
