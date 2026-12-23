@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { currentWorkspaceEnv } from "@/modules/workspace";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { recallExpansion, rememberExpansion } from "./expansionMemory";
+import { importsNote, withImports } from "@/modules/lsp/lib/fileMoves";
 import { listenFsChanged, parentDir, watchAdd, watchRemove } from "./watch";
 
 export type DirEntry = {
@@ -325,16 +326,22 @@ export function useFileTree(rootPath: string | null, options?: Options) {
       }
       const to = joinPath(parent, trimmed);
       try {
-        await invoke("fs_rename", {
-          from: renaming,
-          to,
-          workspace: currentWorkspaceEnv(),
-        });
-        options?.onPathRenamed?.(renaming, to);
-        await fetchChildren(parent);
+        const rename = async (a: string, b: string) => {
+          const { imports } = await withImports([{ from: a, to: b }], () => invoke("fs_rename", { from: a, to: b, workspace: currentWorkspaceEnv() }));
+          options?.onPathRenamed?.(a, b);
+          await fetchChildren(parent);
+          return imports;
+        };
+        setRenaming(null);
+        const imports = await rename(renaming, to);
+        const note = importsNote(imports);
+        if (note)
+          (imports.problem ? toast.warning : toast.success)(`Renamed to ${trimmed}`, {
+            description: note,
+            action: { label: "Undo", onClick: () => void rename(to, renaming).catch((e) => toast.error("Undo failed", { description: String(e) })) },
+          });
       } catch (e) {
-        console.error("fs_rename failed:", e);
-      } finally {
+        toast.error(`Couldn't rename ${oldName}`, { description: String(e) });
         setRenaming(null);
       }
     },

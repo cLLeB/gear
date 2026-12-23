@@ -9,6 +9,7 @@ import { native } from "@/modules/ai/lib/native";
 import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
 import { extractLinks, headingAnchors } from "@/modules/editor/lib/textTools/prose";
 import { inputBox, quickPick } from "@/modules/quick-pick";
+import { importsNote, withImports } from "@/modules/lsp/lib/fileMoves";
 import { currentWorkspaceEnv } from "./env";
 import { envToJson } from "@/modules/tools/formats";
 import { dependencyReport, envVarsUsed, importCandidates, importSpecifiers, licenseRisk, packageOf, planRenames, pythonModuleCandidates } from "./projectTools2";
@@ -215,16 +216,20 @@ export async function bulkRename(): Promise<void> {
     { title: "Preview" },
   );
   if (pick !== "__go") return;
-  let ok = 0;
-  for (const p of plans) {
-    try {
-      await invoke("fs_rename", { from: p.from, to: p.to, workspace: currentWorkspaceEnv() });
-      ok++;
-    } catch {
-      /* counted below */
+  const { result: ok, imports } = await withImports(plans, async () => {
+    let done = 0;
+    for (const p of plans) {
+      try {
+        await invoke("fs_rename", { from: p.from, to: p.to, workspace: currentWorkspaceEnv() });
+        done++;
+      } catch {
+        /* counted below */
+      }
     }
-  }
-  toast.success(`Renamed ${ok} of ${plans.length} file(s)`);
+    if (!done) throw new Error("No file could be renamed");
+    return done;
+  });
+  toast.success(`Renamed ${ok} of ${plans.length} file(s)`, { description: importsNote(imports) });
 }
 
 export async function goToImportedFile(): Promise<void> {

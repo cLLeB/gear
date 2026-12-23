@@ -440,6 +440,7 @@ export class GearLspClient extends LanguageServerClient {
       ...params.capabilities.workspace,
       applyEdit: true,
       workspaceEdit: { documentChanges: true, resourceOperations: ["create"] },
+      fileOperations: { willRename: true, didRename: true },
     };
     return params;
   }
@@ -478,6 +479,21 @@ export class GearLspClient extends LanguageServerClient {
 
   async completionResolve(item: LspCompletionItem): Promise<LspCompletionItem | null> {
     return (await this.raw.request("completionItem/resolve", item, 8000)) as LspCompletionItem | null;
+  }
+
+  /** What has to change in other files (their imports, mostly) before these move; null when the server doesn't do that. */
+  async willRenameFiles(files: { oldUri: string; newUri: string }[]): Promise<unknown> {
+    const ops = (this.capabilities as { workspace?: { fileOperations?: { willRename?: unknown } } } | undefined)?.workspace?.fileOperations;
+    return ops?.willRename ? this.raw.request("workspace/willRenameFiles", { files }, 20_000) : null;
+  }
+
+  didRenameFiles(files: { oldUri: string; newUri: string }[]): void {
+    const ops = (this.capabilities as { workspace?: { fileOperations?: { didRename?: unknown } } } | undefined)?.workspace?.fileOperations;
+    if (ops?.didRename) void this.raw.notify("workspace/didRenameFiles", { files });
+  }
+
+  textDocumentOpen(uri: string, languageId: string, text: string): void {
+    void this.raw.notify("textDocument/didOpen", { textDocument: { uri, languageId, version: 0, text } });
   }
 
   async signatureHelp(params: { textDocument: { uri: string }; position: LspPos }): Promise<LspSignatureHelp | null> {

@@ -1440,8 +1440,10 @@ export default function App() {
 
 	const handlePathRenamed = useCallback(
 		(from: string, to: string) => {
-			for (const t of tabs) {
-				if (t.kind !== "editor") continue;
+			// The tabs as they are now: an Undo keeps this function from before
+			// the move it takes back.
+			for (const t of tabsRef.current) {
+				if (t.kind !== "editor" && t.kind !== "markdown") continue;
 				if (t.path === from) {
 					const i = to.lastIndexOf("/");
 					updateTab(t.id, { path: to, title: i === -1 ? to : to.slice(i + 1) });
@@ -1456,7 +1458,7 @@ export default function App() {
 				}
 			}
 		},
-		[tabs, updateTab],
+		[updateTab],
 	);
 
 	const confirmDeleteClose = useCallback(() => {

@@ -79,18 +79,20 @@ const putBack = (p: { path: string; before: string | null }) => (p.before === nu
 const name = (p: string) => p.split(/[\\/]/).pop() ?? p;
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+export type EditOutcome =
+  | { kind: "none" }
+  | { kind: "failed"; why: string }
+  /** `justHere`: only the one open editor changed, and nothing was saved. */
+  | { kind: "done"; paths: string[]; unsaved: string[]; justHere: boolean; undo: () => Promise<string[]> };
+
 /**
  * Apply an edit everywhere it reaches. Every file is read and worked out
  * before the first is changed, so a problem leaves the project as it was.
- * False only when there was nothing to change; failures say so themselves.
  */
-export async function applyWorkspaceEdit(raw: unknown, what: string): Promise<boolean> {
+export async function applyEditQuietly(raw: unknown, opts: { save?: boolean } = {}): Promise<EditOutcome> {
   const { files, fileOperations } = editsByFile((raw ?? {}) as LspWorkspaceEdit);
-  if (fileOperations) {
-    toast.error(`${what}: the language server also wants to move or delete files, which Gear can't do for it`, { description: "Nothing was changed." });
-    return true;
-  }
-  if (!files.length) return false;
+  if (fileOperations) return { kind: "failed", why: "The language server also wants to move or delete files, which Gear can't do for it. Nothing was changed." };
+  if (!files.length) return { kind: "none" };
   const plan: Planned[] = [];
   try {
     for (const f of files) {
@@ -109,8 +111,7 @@ export async function applyWorkspaceEdit(raw: unknown, what: string): Promise<bo
       plan.push({ path: f.path, view: null, before: r.content, after: applyChanges(r.content, toChanges(r.content, f.edits)) });
     }
   } catch (e) {
-    toast.error(`${what} failed`, { description: `${why(e)}. Nothing was changed.` });
-    return true;
+    return { kind: "failed", why: `${why(e)}. Nothing was changed.` };
   }
   const written: Extract<Planned, { view: null }>[] = [];
   try {
@@ -121,25 +122,43 @@ export async function applyWorkspaceEdit(raw: unknown, what: string): Promise<bo
     }
   } catch (e) {
     for (const p of written) await putBack(p).catch(() => {});
-    toast.error(`${what} failed`, { description: `${why(e)}. The other files were put back.` });
-    return true;
+    return { kind: "failed", why: `${why(e)}. The other files were put back.` };
   }
   const open = plan.flatMap((p) => (p.view ? [p] : []));
   for (const p of open) p.view.dispatch({ changes: p.changes, userEvent: "input.lsp" });
   const docs = open.map((p) => p.view.state.doc);
-  if (plan.length === 1 && open.length === 1) return true; // undo with Ctrl+Z, saved when the user saves
+  const justHere = plan.length === 1 && open.length === 1 && !opts.save; // undo with Ctrl+Z, saved when the user saves
   // The files on disk are changed already: save the open ones that had nothing unsaved, so the project isn't half done.
-  const unsaved = open.filter((p) => !p.wasClean);
-  for (const p of open) if (p.wasClean) await editorFile(p.view)?.save().catch(() => {});
-  toast.success(`${what}: ${plan.length} files changed`, {
-    description: unsaved.length ? `${unsaved.map((p) => name(p.path)).join(", ")} had unsaved changes: save ${unsaved.length === 1 ? "it" : "them"} to finish.` : plan.map((p) => name(p.path)).slice(0, 6).join(", ") + (plan.length > 6 ? "…" : ""),
+  if (!justHere) for (const p of open) if (p.wasClean) await editorFile(p.view)?.save().catch(() => {});
+  return { kind: "done", paths: plan.map((p) => p.path), unsaved: open.filter((p) => !p.wasClean).map((p) => p.path), justHere, undo: () => undoEdit(written, open, docs) };
+}
+
+/** The same with its result said to the user. False only when there was nothing to change. */
+export async function applyWorkspaceEdit(raw: unknown, what: string): Promise<boolean> {
+  const r = await applyEditQuietly(raw);
+  if (r.kind === "none") return false;
+  if (r.kind === "failed") {
+    toast.error(`${what} failed`, { description: r.why });
+    return true;
+  }
+  if (r.justHere) return true;
+  toast.success(`${what}: ${r.paths.length} files changed`, {
+    description: r.unsaved.length ? `${r.unsaved.map(name).join(", ")} had unsaved changes: save ${r.unsaved.length === 1 ? "it" : "them"} to finish.` : r.paths.map(name).slice(0, 6).join(", ") + (r.paths.length > 6 ? "…" : ""),
     duration: 10_000,
-    action: { label: "Undo", onClick: () => void undoEdit(written, open, docs) },
+    action: {
+      label: "Undo",
+      onClick: () =>
+        void r.undo().then((left) => {
+          if (left.length) toast.warning(`Not undone, because they changed since: ${left.map(name).join(", ")}`);
+          else toast.success("Undone");
+        }),
+    },
   });
   return true;
 }
 
-async function undoEdit(written: Extract<Planned, { view: null }>[], open: Extract<Planned, { view: EditorView }>[], docs: readonly unknown[]): Promise<void> {
+/** Puts everything back; the files it had to leave, because they changed since. */
+async function undoEdit(written: Extract<Planned, { view: null }>[], open: Extract<Planned, { view: EditorView }>[], docs: readonly unknown[]): Promise<string[]> {
   const left: string[] = [];
   for (const p of written) {
     // The user may have opened or changed it since.
@@ -155,6 +174,5 @@ async function undoEdit(written: Extract<Planned, { view: null }>[], open: Extra
     undo(p.view);
     if (p.wasClean) await editorFile(p.view)?.save().catch(() => {});
   }
-  if (left.length) toast.warning(`Not undone, because they changed since: ${left.map(name).join(", ")}`);
-  else toast.success("Undone");
+  return left;
 }

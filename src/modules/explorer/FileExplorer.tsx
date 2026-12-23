@@ -31,9 +31,10 @@ import { EntryRow, PendingRow, StatusRow } from "./TreeRow";
 import { InlineInput } from "./InlineInput";
 import { toast } from "sonner";
 import { useExplorerClipboard } from "./lib/clipboard";
+import { importsNote, withImports } from "@/modules/lsp/lib/fileMoves";
 import { copyToClipboard, revealInFinder } from "./lib/contextActions";
 import { pasteInto } from "./lib/pasteRunner";
-import { baseName, type MoveOps, parentDir, planDragMove, runDragMove, undoGroups } from "./lib/dragMove";
+import { baseName, type MoveOps, type MoveOutcome, parentDir, planDragMove, runDragMove, undoGroups } from "./lib/dragMove";
 import { dragHasFsPaths, readFsPaths } from "@/lib/pathDrag";
 import { invoke } from "@tauri-apps/api/core";
 import { IS_MAC, IS_WINDOWS, REVEAL_LABEL } from "@/lib/platform";
@@ -422,6 +423,11 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(
           }
           // A cut is spent once pasted; a copy stays available to paste again.
           if (result.op === "move") useExplorerClipboard.getState().clear();
+          for (const m of result.moved ?? []) {
+            onPathRenamed?.(m.from, m.to);
+            tree.refresh(parentDir(m.from));
+          }
+          if (result.note) toast.success(`Moved to ${baseName(target)}`, { description: result.note });
           tree.refresh(target);
           if (result.written.length > 0) {
             tree.expand(target);
@@ -430,7 +436,7 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(
           }
         });
       },
-      [getCreateParent, getSelectedPaths, tree],
+      [getCreateParent, getSelectedPaths, tree, onPathRenamed],
     );
 
     /** Drag a selection onto a folder: move it, asking about name clashes, with undo. */
@@ -470,15 +476,22 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(
           rename: (from, to) => invoke("fs_rename", { from, to, workspace }),
           remove: (path) => invoke("fs_delete", { path, workspace }),
         };
-        const { moved, failed, stranded } = await runDragMove(
-          toMove,
-          new Set(replace),
-          destDir,
-          existing.map((e) => e.name),
-          ops,
-          Date.now().toString(36),
-          IS_WINDOWS || IS_MAC,
-        );
+        // A copy kept under a new name isn't where its imports could point yet.
+        const known = replace.length ? toMove : plan.moves;
+        const {
+          result: { moved, failed, stranded },
+          imports,
+        } = await withImports(
+          known.map((from) => ({ from, to: `${destDir}/${baseName(from)}` })),
+          async () => {
+            const out = await runDragMove(toMove, new Set(replace), destDir, existing.map((e) => e.name), ops, Date.now().toString(36), IS_WINDOWS || IS_MAC);
+            if (!out.moved.length && out.failed.length) throw out;
+            return out;
+          },
+        ).catch((e) => {
+          if (e && typeof e === "object" && "failed" in e) return { result: e as MoveOutcome, imports: null };
+          throw e;
+        });
         const written = moved.map((m) => m.to);
         for (const m of moved) onPathRenamed?.(m.from, m.to);
         for (const dir of new Set([destDir, ...toMove.map(parentDir)])) tree.refresh(dir);
@@ -492,6 +505,7 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(
         setSelectedPaths(new Set(written));
         setAnchorPath(written[0] ?? null);
         toast.success(`Moved ${written.length === 1 ? baseName(written[0]) : `${written.length} items`} to ${baseName(destDir)}`, {
+          description: imports ? importsNote(imports) : undefined,
           action: replace.length
             ? undefined
             : {
@@ -499,7 +513,10 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(
                 onClick: () => {
                   void (async () => {
                     for (const [dir, items] of undoGroups(moved)) {
-                      const back = await invoke<string[]>("fs_move", { sources: items, destDir: dir, workspace });
+                      const { result: back } = await withImports(
+                        items.map((from) => ({ from, to: `${dir}/${baseName(from)}` })),
+                        () => invoke<string[]>("fs_move", { sources: items, destDir: dir, workspace }),
+                      );
                       items.forEach((to, i) => onPathRenamed?.(to, back[i]));
                       tree.refresh(dir);
                     }

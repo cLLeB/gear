@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { currentWorkspaceEnv } from "@/modules/workspace";
+import { native } from "@/modules/ai/lib/native";
+import { importsNote, withImports } from "@/modules/lsp/lib/fileMoves";
 import type { ClipboardEntry } from "./clipboard";
+import { baseName } from "./dragMove";
 import { type ClipboardContents, type PastePlan, planPaste } from "./paste";
 
 /** Image types worth writing straight to disk, mapped to their extension. */
@@ -66,7 +69,7 @@ export async function readClipboardContents(
 }
 
 export type PasteResult =
-  | { ok: true; written: string[]; op: PastePlan["op"] }
+  | { ok: true; written: string[]; op: PastePlan["op"]; /** What moving them did to the imports pointing there. */ note?: string; moved?: { from: string; to: string }[] }
   | { ok: false; reason: string };
 
 /** Carries out a plan. Pure decision-making already happened in `planPaste`. */
@@ -83,12 +86,14 @@ export async function executePaste(plan: PastePlan): Promise<PasteResult> {
         return { ok: true, written, op: "copy" };
       }
       case "move": {
-        const written = await invoke<string[]>("fs_move", {
-          sources: plan.sources,
-          destDir: plan.destDir,
-          workspace,
-        });
-        return { ok: true, written, op: "move" };
+        // One that gets a new name because of a clash isn't where imports could point yet.
+        const taken = new Set((await native.readDirAll(plan.destDir).catch(() => [])).map((e) => e.name.toLowerCase()));
+        const known = plan.sources.filter((p) => !taken.has(baseName(p).toLowerCase()));
+        const { result: written, imports } = await withImports(
+          known.map((from) => ({ from, to: `${plan.destDir}/${baseName(from)}` })),
+          () => invoke<string[]>("fs_move", { sources: plan.sources, destDir: plan.destDir, workspace }),
+        );
+        return { ok: true, written, op: "move", note: importsNote(imports), moved: written.length === plan.sources.length ? plan.sources.map((from, i) => ({ from, to: written[i] })) : [] };
       }
       case "write": {
         const path = await invoke<string>("fs_write_new", {

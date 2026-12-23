@@ -69,6 +69,7 @@ export const FEATURE_DEFAULTS = {
   "editor.renderWhitespace": false,
   "editor.highlightTrailingWhitespace": false,
   "editor.gitGutter": true,
+  "explorer.updateImports": true,
   "editor.inlayHints": true,
   "git.commitLint": "conventional",
   "debug.pythonPath": "",
@@ -153,6 +154,11 @@ export const FEATURE_META: Record<FeatureKey, Meta> = {
       { value: "basic", label: "Basic hygiene only" },
       { value: "off", label: "Off" },
     ],
+  },
+  "explorer.updateImports": {
+    label: "Update imports when files move",
+    description: "Renaming or moving a file or folder in the explorer changes the imports that point to it, when its language server is on.",
+    section: "Editor",
   },
   "editor.gitGutter": {
     label: "Git change markers",

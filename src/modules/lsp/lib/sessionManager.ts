@@ -13,7 +13,7 @@ import { setOverride, snippetSource } from "@/modules/editor/lib/snippets/librar
 import { useLspRuntimeStore } from "./runtimeStore";
 import type { TauriLspTransport } from "./transport";
 import { clearServerProblems } from "@/modules/problems/store";
-import { fileUriToPath, pathToFileUri } from "./uri";
+import { fileUriToPath, pathToFileUri, uriKey } from "./uri";
 
 const IDLE_SHUTDOWN_MS = 3 * 60 * 1000;
 const CRASH_WINDOW_MS = 5 * 60 * 1000;
@@ -114,6 +114,36 @@ async function sessionFor(path: string, langId: string): Promise<Managed | null>
   }
 
   return sessions.get(key) ?? getOrCreateSession(key, preset, root);
+}
+
+const under = (path: string, dir: string) => {
+  const norm = (p: string) => uriKey(pathToFileUri(p)).replace(/\/+$/, "");
+  return norm(path) === norm(dir) || norm(path).startsWith(`${norm(dir)}/`);
+};
+
+/**
+ * Do something with every server that knows about these files, with one of
+ * the files open in it (a server may not load a project before that).
+ */
+export async function withServersOf<T>(paths: readonly string[], sample: { path: string; langId: string; text: string } | null, run: (client: GearLspClient) => Promise<T>): Promise<T[]> {
+  if (currentWorkspaceEnv().kind !== "local") return [];
+  const own = sample ? await sessionFor(sample.path, sample.langId) : null;
+  const all = [...sessions.values()].filter((m) => !m.closing && (m === own || (m.refs.size > 0 && paths.some((p) => under(p, m.root)))));
+  const out = await Promise.all(
+    all.map(async (m) => {
+      await m.client.initializePromise;
+      const uri = sample ? pathToFileUri(sample.path) : "";
+      const open = m === own && sample && !m.refs.has(uri);
+      if (open) m.client.textDocumentOpen(uri, m.preset.languages[sample.langId] ?? sample.langId, sample.text);
+      if (m === own) addRef(m, uri);
+      try {
+        return await run(m.client);
+      } finally {
+        if (m === own) releaseRef(m, uri);
+      }
+    }),
+  );
+  return out;
 }
 
 export async function acquireDocExtension(
