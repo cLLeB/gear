@@ -48,7 +48,9 @@ function getWorker(): Worker {
   worker.onmessage = (e: MessageEvent<WhisperReply>) => {
     const m = e.data;
     if (m.type === "progress") {
-      if (useWhisper.getState().status === "downloading") useWhisper.setState({ progress: m.total ? m.loaded / m.total : 0 });
+      // Against the known total: files announce their size one by one, which
+      // would make the bar jump back.
+      if (useWhisper.getState().status === "downloading") useWhisper.setState({ progress: Math.min(0.99, m.loaded / (WHISPER_DOWNLOAD_MB * 1e6)) });
       return;
     }
     const w = waiting.get(m.id);

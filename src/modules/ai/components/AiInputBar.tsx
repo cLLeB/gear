@@ -425,7 +425,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
               {/* In the docked panel the header has the switcher already. */}
               {!inPanel && (engine === "gear" ? <AgentSwitcher /> : <EngineSwitcher />)}
               {inPanel && (
-                <div className="flex items-center gap-1">
+                <div className="flex min-w-0 items-center gap-1">
                   <AttachMenu />
                   <ModePicker />
                   {engine === "gear" && <ModelDropdown />}

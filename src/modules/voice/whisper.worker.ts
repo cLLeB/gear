@@ -16,13 +16,13 @@ export type WhisperRequest =
   | { id: number; type: "load" }
   | { id: number; type: "transcribe"; samples: Float32Array; language: string };
 export type WhisperReply =
-  | { id: number; type: "progress"; loaded: number; total: number }
+  | { id: number; type: "progress"; loaded: number }
   | { id: number; type: "done"; text: string }
   | { id: number; type: "error"; message: string };
 
 const post = (m: WhisperReply) => (self as unknown as Worker).postMessage(m);
 
-type Report = (file: string, loaded: number, total: number) => void;
+type Report = (file: string, loaded: number) => void;
 
 async function sha256(data: ArrayBuffer): Promise<string> {
   const d = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
@@ -37,7 +37,6 @@ async function loadRuntime(report: Report): Promise<ArrayBuffer> {
   if (hit) return hit.arrayBuffer();
   const res = await fetch(url);
   if (!res.ok || !res.body) throw new Error(`Downloading the speech engine failed (HTTP ${res.status}).`);
-  const total = Number(res.headers.get("content-length")) || 27_000_000;
   const parts: Uint8Array<ArrayBuffer>[] = [];
   let loaded = 0;
   const reader = res.body.getReader();
@@ -46,7 +45,7 @@ async function loadRuntime(report: Report): Promise<ArrayBuffer> {
     if (done) break;
     parts.push(value);
     loaded += value.length;
-    report(RUNTIME_FILE, loaded, Math.max(total, loaded));
+    report(RUNTIME_FILE, loaded);
   }
   const data = await new Blob(parts).arrayBuffer();
   if ((await sha256(data)) !== RUNTIME_SHA256) throw new Error("The downloaded speech engine isn't the expected file, so it was not used.");
@@ -60,7 +59,15 @@ async function load(report: Report): Promise<AutomaticSpeechRecognitionPipeline>
   env.allowLocalModels = false;
   env.useBrowserCache = false;
   env.useCustomCache = true;
-  env.customCache = await caches.open(CACHE);
+  const cache = await caches.open(CACHE);
+  env.customCache = cache;
+  // The library looks up one file on the "main" branch whatever revision it is
+  // given. Keep every request on the pinned one, and answer from the download
+  // when it's there, so nothing goes online after the first time.
+  env.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input).replace(`${MODEL}/resolve/main/`, `${MODEL}/resolve/${REVISION}/`);
+    return (await cache.match(url)) ?? fetch(url, init);
+  };
   env.useWasmCache = false;
   const wasm = env.backends.onnx.wasm!;
   // Non-empty, so the library doesn't load its own script from a CDN.
@@ -72,23 +79,19 @@ async function load(report: Report): Promise<AutomaticSpeechRecognitionPipeline>
     device: "wasm",
     dtype: "q8",
     progress_callback: (p) => {
-      if (p.status === "progress") report(p.file, p.loaded, p.total);
+      if (p.status === "progress") report(p.file, p.loaded);
     },
   });
 }
 
 function ensure(id: number) {
   ready ??= (() => {
-    const files = new Map<string, [number, number]>();
-    return load((file, loaded, total) => {
-      files.set(file, [loaded, total]);
-      let l = 0;
-      let t = 0;
-      for (const [a, b] of files.values()) {
-        l += a;
-        t += b;
-      }
-      post({ id, type: "progress", loaded: l, total: t });
+    const files = new Map<string, number>();
+    return load((file, loaded) => {
+      files.set(file, loaded);
+      let sum = 0;
+      for (const n of files.values()) sum += n;
+      post({ id, type: "progress", loaded: sum });
     });
   })().catch((e) => {
     ready = null; // a failed download can be retried
