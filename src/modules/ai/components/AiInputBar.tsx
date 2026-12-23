@@ -13,7 +13,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getModel, useModels } from "@/modules/ai/config";
 import type { FileAttachment } from "../lib/attachments";
 import { useComposer } from "../lib/composer";
@@ -145,9 +145,22 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
     return () => window.clearTimeout(t);
   }, [fileTrigger]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     autoresize(c.textareaRef.current);
-  }, [c.value, c.textareaRef]);
+  }, [c.value, c.textareaRef, inPanel]);
+  // A narrower or wider panel wraps the text differently.
+  useEffect(() => {
+    const el = c.textareaRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let width = el.clientWidth;
+    const seen = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      autoresize(el);
+    });
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [c.textareaRef, inPanel]);
 
   const updateTrigger = () => {
     const el = c.textareaRef.current;
@@ -489,7 +502,9 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                 }
                 rows={1}
                 className={cn(
-                  "max-h-40 flex-1 resize-none bg-transparent text-[13px] leading-relaxed outline-none",
+                  // In the panel's column, flex-1 would size the box from its one row and ignore the height set for its text.
+                  inPanel ? "w-full shrink-0" : "flex-1",
+                  "max-h-[40vh] resize-none bg-transparent text-[13px] leading-relaxed outline-none",
                   "placeholder:text-muted-foreground/60",
                 )}
               />
@@ -683,7 +698,8 @@ function extOf(name: string): string {
 function autoresize(el: HTMLTextAreaElement | null) {
   if (!el) return;
   el.style.height = "auto";
-  el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  // The class caps it at part of the window; past that it scrolls.
+  el.style.height = `${el.scrollHeight}px`;
 }
 
 export type AiInputBarProps = { tabId: number };
