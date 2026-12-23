@@ -2,7 +2,7 @@ import { PopoverContent } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { fileIconUrl } from "@/modules/explorer/lib/iconResolver";
-import { Alert02Icon, Folder01Icon, GitBranchIcon, GitCompareIcon, Globe02Icon, PlayIcon, TerminalIcon } from "@hugeicons/core-free-icons";
+import { Alert02Icon, Folder01Icon, GitBranchIcon, GitCompareIcon, Globe02Icon, PlayIcon, Plug01Icon, TerminalIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type ComponentProps, useEffect, useRef } from "react";
 import type { Mention } from "../lib/mentions";
@@ -17,6 +17,7 @@ const MENTION_ICON: Record<Mention["icon"], ComponentProps<typeof HugeiconsIcon>
   branch: GitBranchIcon,
   folder: Folder01Icon,
   web: Globe02Icon,
+  server: Plug01Icon,
 };
 
 type Props = {

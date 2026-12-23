@@ -8,28 +8,8 @@ import { z } from "zod";
 import type { ProviderId } from "../config";
 import { currentView, expectAgentPage, hostOf, inPage, isLocalHost, opened, screenshot, settled, shotOf } from "@/modules/preview/lib/agentBrowser";
 import { browser } from "@/modules/preview/lib/nativeBrowser";
+import { keepPicture, pictureOf, seesToolPictures } from "../lib/toolPictures";
 import { asksFirst, type ToolContext } from "./context";
-
-/** Pictures of this run, by id: the chat keeps the id, not the picture. */
-const shots = new Map<string, string>();
-const KEEP_SHOTS = 4;
-let shotSeq = 0;
-
-export const shotUrl = (id: string): string | null => (shots.has(id) ? `data:image/jpeg;base64,${shots.get(id)}` : null);
-
-export function keepShot(data: string): string {
-  const id = `shot-${Date.now().toString(36)}-${++shotSeq}`;
-  shots.set(id, data);
-  // Map keeps insertion order: drop the oldest.
-  for (const old of shots.keys()) {
-    if (shots.size <= KEEP_SHOTS) break;
-    shots.delete(old);
-  }
-  return id;
-}
-
-/** Providers whose API takes pictures in a tool's answer. */
-const SEES_TOOL_IMAGES = new Set<ProviderId>(["anthropic", "openai", "google"]);
 
 const NO_PAGE = { error: "no page is open; use browser_open first" };
 
@@ -147,16 +127,16 @@ export function buildBrowserTools(ctx: ToolContext, provider: ProviderId) {
           const p = await inPage(t.key, { do: "shot", ref, full: full_page, host: t.host });
           if (p.error) return { error: p.error };
           const data = await screenshot(t.key, shotOf(p as unknown as Parameters<typeof shotOf>[0]));
-          return { shot: keepShot(data), url: p.url, title: p.title };
+          return { shot: keepPicture(data), url: p.url, title: p.title };
         } catch (e) {
           return { error: String(e) };
         }
       },
       toModelOutput: ({ output }) => {
         const o = output as { shot?: string; url?: string; error?: string };
-        const data = o.shot ? shots.get(o.shot) : undefined;
+        const data = o.shot ? pictureOf(o.shot)?.data : undefined;
         if (!o.shot) return { type: "json", value: { error: o.error ?? "no picture" } };
-        if (!SEES_TOOL_IMAGES.has(provider)) return { type: "text", value: "The picture was shown to the user, but this model can't see pictures from tools. Use browser_read instead." };
+        if (!seesToolPictures(provider)) return { type: "text", value: "The picture was shown to the user, but this model can't see pictures from tools. Use browser_read instead." };
         if (!data) return { type: "text", value: "(an earlier picture of the page, no longer kept)" };
         return {
           type: "content",

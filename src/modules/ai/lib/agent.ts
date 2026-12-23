@@ -78,6 +78,7 @@ const TOOL_LABELS: Record<string, (input: Record<string, unknown>) => string> =
     browser_act: (i) => `${String(i.action ?? "Acting")} in the browser`,
     browser_screenshot: () => "Looking at the page",
     browser_console: () => "Checking the page for errors",
+    read_mcp_resource: (i) => `Reading ${ellipsize(String(i.uri ?? ""), 60)}`,
     remember: () => "Remembering that",
     ask_user: () => "Waiting for your answer",
     web_fetch: (i) => `Reading ${ellipsize(String(i.url ?? "").replace(/^https?:\/\//, ""), 60)}`,
@@ -418,7 +419,7 @@ export async function runAgentStream(opts: RunAgentOptions) {
   const library = await loadLibrary(opts.toolContext.getWorkspaceRoot()).catch(() => null);
   const extraTools = {
     ...buildSkillTools(),
-    ...(await mcpTools(opts.toolContext.getWorkspaceRoot()).catch(() => ({}))),
+    ...(await mcpTools(opts.toolContext.getWorkspaceRoot(), provider).catch(() => ({}))),
     ...(await buildWebSearchTool(provider)),
     ...buildWebFetchTool(opts.toolContext.getSessionId),
     ...buildBrowserTools(opts.toolContext, provider),

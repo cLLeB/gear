@@ -314,7 +314,7 @@ export function AiComposerProvider({ children }: ProviderProps) {
     }
   };
 
-  const submit = () => {
+  const submit = (fetched?: { prompt: string; commandName?: string }) => {
     const trimmed = value.trim();
     if (
       !trimmed &&
@@ -329,7 +329,7 @@ export function AiComposerProvider({ children }: ProviderProps) {
       if (engine !== "gear") return void toast.error("This agent opens PDFs from disk", { description: "Remove it and attach the file with @, or write its path." });
       if (!readsPdf(model.provider)) return void toast.error(`${model.label} can't read PDFs`, { description: "Claude, OpenAI and Gemini models can. Switch the model or remove the PDF." });
     }
-    rememberPrompt(value);
+    if (!fetched) rememberPrompt(value);
 
     // Slash-command interception. `/plan` toggles plan mode; `/init` rewrites
     // the prompt to the AGENTS.md scan template before sending.
@@ -340,12 +340,26 @@ export function AiComposerProvider({ children }: ProviderProps) {
       commandSource = `#${pickedCommands[0].name} ${trimmed}`.trim();
     }
     // Agents (Claude Code, Codex, Gemini) have their own slash commands; pass those through.
-    if (engine === "gear" && (commandSource.startsWith("/") || commandSource.startsWith("#"))) {
+    if (fetched) {
+      effectiveText = fetched.prompt;
+      if (fetched.commandName) commandMarker = `<Gear-command name="${fetched.commandName}" />`;
+    } else if (engine === "gear" && (commandSource.startsWith("/") || commandSource.startsWith("#"))) {
       const outcome = tryRunSlashCommand(commandSource);
       if (outcome.kind === "handled") {
         setValue("");
         setPickedCommands([]);
         if (outcome.toast) toast.info(outcome.toast);
+        return;
+      }
+      if (outcome.kind === "later") {
+        const t = toast.loading(outcome.label);
+        void outcome
+          .get()
+          .then((r) => {
+            toast.dismiss(t);
+            if (r) submit(r);
+          })
+          .catch((e) => toast.error(`Couldn't run ${trimmed.split(/\s/)[0]}`, { id: t, description: e instanceof Error ? e.message : String(e) }));
         return;
       }
       if (outcome.kind === "send-prompt") {

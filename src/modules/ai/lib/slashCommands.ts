@@ -21,6 +21,7 @@ import {
   ClaudeIcon,
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
+import { runPrompt, useMcpStore } from "../mcp/manager";
 import { usePlanStore } from "../store/planStore";
 
 /**
@@ -28,11 +29,14 @@ import { usePlanStore } from "../store/planStore";
  *
  * - `"handled"`: command ran; the composer should NOT send a chat message.
  * - `"send-prompt"`: replace the user's text with `prompt` and send normally.
+ * - `"later"`: like send-prompt, once `get` has the text.
  * - `"none"`: not a slash command; let the composer behave as usual.
  */
 export type SlashOutcome =
   | { kind: "handled"; toast?: string }
   | { kind: "send-prompt"; prompt: string; commandName?: string }
+  /** Has to be fetched first; null when the user stopped it. */
+  | { kind: "later"; label: string; get: () => Promise<{ prompt: string; commandName?: string } | null> }
   | { kind: "none" };
 
 function claudeCodeDirective(request: string): string {
@@ -208,6 +212,16 @@ export function tryRunSlashCommand(input: string): SlashOutcome {
     default: {
       // The user's own commands and skills (.claude/commands, skills, …).
       const custom = lead === "/" ? useLibrary.getState().commands.find((c) => c.forUser && c.name === head) : undefined;
+      const server = lead === "/" && !custom ? useMcpStore.getState().prompts.find((p) => p.command === head) : undefined;
+      if (server)
+        return {
+          kind: "later",
+          label: `Getting /${head} from ${server.server}…`,
+          get: async () => {
+            const text = await runPrompt(server, trimmed.slice(1 + head.length).trim());
+            return text === null ? null : { prompt: `<snippet name="${head}">\n${text}\n</snippet>\n\n${tail || `Follow the ${head} instructions.`}`, commandName: head };
+          },
+        };
       if (!custom) return { kind: "none" };
       // Quotes and line breaks in the arguments are kept as typed.
       return { kind: "send-prompt", prompt: customPrompt(custom, trimmed.slice(1 + head.length).trim()), commandName: custom.name };

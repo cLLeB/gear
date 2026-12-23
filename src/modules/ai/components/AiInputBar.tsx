@@ -34,7 +34,8 @@ import { ModePicker } from "../acp/ModePicker";
 import { EffortDropdown, ModelDropdown } from "./AiStatusBarControls";
 import { matchCommands } from "../acp/commandMatch";
 import { FilePickerContent, type PickerEntry } from "./FilePicker";
-import { matchMentions } from "../lib/mentions";
+import { matchMentions, resourceMention } from "../lib/mentions";
+import { ensureMcp, useMcpStore } from "../mcp/manager";
 import { isLongPaste, pasteName } from "../lib/pasted";
 import { isRecalling, recallPrompt } from "../lib/promptHistory";
 import { toast } from "sonner";
@@ -178,9 +179,13 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
   useEffect(updateTrigger, [c.value, c.textareaRef]);
 
   const custom = useLibrary((s) => s.commands);
+  const serverPrompts = useMcpStore((s) => s.prompts);
+  const serverResources = useMcpStore((s) => s.resources);
   const slashOpen = trigger?.char === "/" && engine === "gear";
   useEffect(() => {
-    if (slashOpen) void loadLibrary(workspaceRoot);
+    if (!slashOpen) return;
+    void loadLibrary(workspaceRoot);
+    void ensureMcp(workspaceRoot).catch(() => {});
   }, [slashOpen, workspaceRoot]);
 
   const filteredItems = useMemo<PickerItem[]>(() => {
@@ -205,7 +210,13 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
             .sort((a, b) => Number(b.name.startsWith(q)) - Number(a.name.startsWith(q)))
             .map((x) => ({ kind: "agent", name: x.name, description: x.description, hint: x.hint, agent: "Your" }))
         : [];
-    if (trigger.char === "/") return [...agentItems, ...own, ...cmdItems];
+    const fromServers: PickerItem[] =
+      engine === "gear"
+        ? serverPrompts
+            .filter((p) => !custom.some((x) => x.name === p.command) && (!q || p.command.includes(q) || (p.description ?? "").toLowerCase().includes(q)))
+            .map((p) => ({ kind: "agent", name: p.command, description: p.description ?? p.title ?? "", hint: p.arguments?.map((a) => (a.required ? `<${a.name}>` : `[${a.name}]`)).join(" "), agent: "Your" }))
+        : [];
+    if (trigger.char === "/") return [...agentItems, ...own, ...fromServers, ...cmdItems];
     const snipItems: PickerItem[] = snippets
       .filter(
         (s) =>
@@ -216,7 +227,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
       )
       .map((snippet) => ({ kind: "snippet", snippet }));
     return [...cmdItems, ...snipItems];
-  }, [trigger, snippets, engine, agentCommands, custom]);
+  }, [trigger, snippets, engine, agentCommands, custom, serverPrompts]);
 
   const FILE_PICKER_CAP = 30;
   const filteredFiles = useMemo<string[]>(() => {
@@ -237,8 +248,12 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
   const attachEntries = useMemo<PickerEntry[]>(() => {
     if (!fileTrigger) return [];
     const mentions = matchMentions(fileQuery, workspaceFiles.files).map((mention) => ({ kind: "mention" as const, mention }));
-    return [...mentions.filter((m) => m.mention.icon !== "folder"), ...filteredFiles.map((path) => ({ kind: "file" as const, path })), ...mentions.filter((m) => m.mention.icon === "folder")];
-  }, [fileTrigger, fileQuery, workspaceFiles.files, filteredFiles]);
+    const offered = serverResources
+      .filter((r) => !fileQuery || `${r.name} ${r.title ?? ""} ${r.uri}`.toLowerCase().includes(fileQuery.toLowerCase()))
+      .slice(0, 12)
+      .map((r) => ({ kind: "mention" as const, mention: resourceMention(r) }));
+    return [...mentions.filter((m) => m.mention.icon !== "folder"), ...offered, ...filteredFiles.map((path) => ({ kind: "file" as const, path })), ...mentions.filter((m) => m.mention.icon === "folder")];
+  }, [fileTrigger, fileQuery, workspaceFiles.files, filteredFiles, serverResources]);
 
   const fileTriggerOpen = fileTrigger !== null;
   const snippetTriggerOpen = trigger !== null;

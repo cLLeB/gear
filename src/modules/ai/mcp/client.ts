@@ -5,6 +5,7 @@
 
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { createProxyFetch } from "../lib/proxyFetch";
+import { keepPicture } from "../lib/toolPictures";
 import { accessToken, type Challenge, parseChallenge } from "./auth";
 import type { McpServerConfig } from "./config";
 
@@ -24,7 +25,22 @@ export interface McpContent {
   text?: string;
   mimeType?: string;
   data?: string;
-  resource?: { uri?: string; text?: string };
+  resource?: { uri?: string; text?: string; mimeType?: string; blob?: string };
+}
+
+export interface McpPrompt {
+  name: string;
+  title?: string;
+  description?: string;
+  arguments?: { name: string; description?: string; required?: boolean }[];
+}
+
+export interface McpResource {
+  uri: string;
+  name: string;
+  title?: string;
+  description?: string;
+  mimeType?: string;
 }
 
 export interface McpCallResult {
@@ -36,6 +52,8 @@ export interface McpCallResult {
 type JsonRpc = { jsonrpc: "2.0"; id?: number | string; method?: string; params?: unknown; result?: unknown; error?: { code: number; message: string } };
 
 interface Transport {
+  /** Something the server says without being asked. */
+  onNotice?: (method: string) => void;
   send(msg: JsonRpc): Promise<JsonRpc | null>;
   close(): Promise<void>;
 }
@@ -57,8 +75,16 @@ const withTimeout = <T,>(p: Promise<T>, what: string): Promise<T> =>
 
 let seq = 0;
 
+/** A folder as the protocol names it. */
+export function rootOf(path: string): { uri: string; name: string } {
+  const p = path.replace(/\\/g, "/").replace(/\/+$/, "");
+  return { uri: `file://${p.startsWith("/") ? "" : "/"}${p.split("/").map(encodeURIComponent).join("/").replace(/^([A-Za-z])%3A/, "$1:")}`, name: p.split("/").pop() ?? p };
+}
+
 /** A local server process speaking newline-delimited JSON-RPC on stdio. */
 class StdioTransport implements Transport {
+  onNotice?: (method: string) => void;
+  private root: string | null = null;
   private readonly id = `mcp-${Date.now().toString(36)}-${++seq}`;
   private pending = new Map<number | string, (m: JsonRpc) => void>();
   private exited: string | null = null;
@@ -67,6 +93,7 @@ class StdioTransport implements Transport {
   constructor(private readonly cfg: Extract<McpServerConfig, { type: "stdio" }>) {}
 
   async start(cwd: string | null): Promise<void> {
+    this.root = cwd;
     const ch = new Channel<{ kind: "message"; line: string } | { kind: "log"; line: string } | { kind: "exit"; code: number | null; stderr: string[] }>();
     ch.onmessage = (m) => {
       if (m.kind === "log") this.stderr = [...this.stderr.slice(-19), m.line];
@@ -85,9 +112,11 @@ class StdioTransport implements Transport {
           this.pending.get(msg.id)?.(msg);
           this.pending.delete(msg.id);
         } else if (msg.method && msg.id !== undefined) {
-          // Server-to-client requests (sampling, roots…) aren't offered: say so.
-          void invoke("acp_send", { id: this.id, line: JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "not supported by Gear" } }) });
-        }
+          // Where the work is, and that Gear is alive; the rest (sampling…) isn't offered.
+          const reply =
+            msg.method === "ping" ? { result: {} } : msg.method === "roots/list" ? { result: { roots: this.root ? [rootOf(this.root)] : [] } } : { error: { code: -32601, message: "not supported by Gear" } };
+          void invoke("acp_send", { id: this.id, line: JSON.stringify({ jsonrpc: "2.0", id: msg.id, ...reply }) });
+        } else if (msg.method) this.onNotice?.(msg.method);
       }
     };
     await invoke("acp_start", { id: this.id, program: this.cfg.command, args: this.cfg.args, cwd: this.cfg.cwd ?? cwd, env: this.cfg.env, onOutput: ch });
@@ -150,6 +179,7 @@ export async function readRpcResponse(res: Response, id: number | string | undef
 
 /** A remote server over streamable HTTP. */
 class HttpTransport implements Transport {
+  onNotice?: (method: string) => void;
   private session: string | null = null;
   protocol = MCP_PROTOCOL_VERSION;
 
@@ -192,6 +222,9 @@ class HttpTransport implements Transport {
 export class McpConnection {
   private nextId = 1;
   serverName = "";
+  /** The server said its tools, prompts or resources changed. */
+  changed = false;
+  private offers: { tools?: unknown; prompts?: unknown; resources?: unknown } = {};
   instructions = "";
 
   private constructor(
@@ -208,14 +241,18 @@ export class McpConnection {
     } else transport = new HttpTransport(config);
     const conn = new McpConnection(config, transport);
     try {
-      const init = await conn.request<{ protocolVersion?: string; serverInfo?: { name?: string }; instructions?: string }>("initialize", {
+      const init = await conn.request<{ protocolVersion?: string; serverInfo?: { name?: string }; instructions?: string; capabilities?: McpConnection["offers"] }>("initialize", {
         protocolVersion: MCP_PROTOCOL_VERSION,
-        capabilities: {},
+        capabilities: config.type === "stdio" ? { roots: {} } : {},
         clientInfo: { name: "gear", title: "Gear", version: "1" },
       });
       if (transport instanceof HttpTransport && init.protocolVersion) transport.protocol = init.protocolVersion;
       conn.serverName = init.serverInfo?.name ?? config.name;
       conn.instructions = init.instructions ?? "";
+      conn.offers = init.capabilities ?? {};
+      transport.onNotice = (m) => {
+        if (/^notifications\/(tools|prompts|resources)\/list_changed$/.test(m)) conn.changed = true;
+      };
       await transport.send({ jsonrpc: "2.0", method: "notifications/initialized" });
       return conn;
     } catch (e) {
@@ -243,6 +280,29 @@ export class McpConnection {
     return tools;
   }
 
+  private async listAll<T>(method: string, field: string): Promise<T[]> {
+    const out: T[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await this.request<Record<string, unknown> & { nextCursor?: string }>(method, cursor ? { cursor } : {});
+      out.push(...((page[field] as T[] | undefined) ?? []));
+      cursor = page.nextCursor;
+    } while (cursor && out.length < 500);
+    return out;
+  }
+
+  /** Extras: a server that offers them badly still has working tools. */
+  listPrompts = (): Promise<McpPrompt[]> => (this.offers.prompts ? this.listAll<McpPrompt>("prompts/list", "prompts").catch(() => []) : Promise.resolve([]));
+  listResources = (): Promise<McpResource[]> => (this.offers.resources ? this.listAll<McpResource>("resources/list", "resources").catch(() => []) : Promise.resolve([]));
+
+  getPrompt(name: string, args: Record<string, string>): Promise<{ messages?: { role: string; content: McpContent | McpContent[] }[] }> {
+    return this.request("prompts/get", { name, arguments: args });
+  }
+
+  readResource(uri: string): Promise<{ contents?: { uri?: string; mimeType?: string; text?: string; blob?: string }[] }> {
+    return this.request("resources/read", { uri });
+  }
+
   callTool(name: string, args: unknown): Promise<McpCallResult> {
     return this.request<McpCallResult>("tools/call", { name, arguments: args ?? {} });
   }
@@ -253,15 +313,26 @@ export class McpConnection {
 }
 
 /** Flattens a tool result into what the model reads. */
-export function resultToModel(r: McpCallResult): { error?: string; content: string } {
+/** Keeps the pictures of a result for this run; the chat stores only their ids. */
+function pictures(r: McpCallResult): string[] {
+  const found = (r.content ?? []).flatMap((c) => {
+    const data = c.data ?? c.resource?.blob;
+    const type = c.mimeType ?? c.resource?.mimeType ?? "";
+    return data && /^image\/(png|jpe?g|gif|webp)$/.test(type) && data.length < 7_000_000 ? [keepPicture(data, type)] : [];
+  });
+  return found.slice(0, 4);
+}
+
+export function resultToModel(r: McpCallResult): { error?: string; content: string; pictures?: string[] } {
   const parts: string[] = [];
+  const shown = pictures(r);
   for (const c of r.content ?? []) {
     if (c.type === "text" && c.text) parts.push(c.text);
     else if (c.type === "resource" && c.resource) parts.push(c.resource.text ?? `[resource ${c.resource.uri ?? ""}]`);
-    else if (c.type === "image") parts.push(`[image ${c.mimeType ?? ""} omitted]`);
+    else if (c.type === "image" && !shown.length) parts.push(`[image ${c.mimeType ?? ""} omitted]`);
     else if (c.type === "resource_link") parts.push(`[resource ${(c as { uri?: string }).uri ?? ""}]`);
   }
   if (!parts.length && r.structuredContent !== undefined) parts.push(JSON.stringify(r.structuredContent));
   const content = parts.join("\n\n").slice(0, 100_000);
-  return r.isError ? { error: content || "the tool reported an error", content } : { content };
+  return { ...(r.isError ? { error: content || "the tool reported an error" } : {}), content, ...(shown.length ? { pictures: shown } : {}) };
 }

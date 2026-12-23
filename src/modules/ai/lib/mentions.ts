@@ -3,6 +3,7 @@
 
 import { currentRepoRoot, git } from "@/modules/git-actions/gitCli";
 import { type Attachment, editorProblems, lastTerminalOutput, runPanelOutput, tail, uncommittedDiff } from "./attachSources";
+import type { ServerResource } from "../mcp/manager";
 import { proxyFetch } from "./proxyFetch";
 import { htmlToText } from "../tools/web";
 
@@ -10,7 +11,7 @@ export interface Mention {
   id: string;
   label: string;
   detail: string;
-  icon: "terminal" | "run" | "problems" | "changes" | "branch" | "folder" | "web";
+  icon: "terminal" | "run" | "problems" | "changes" | "branch" | "folder" | "web" | "server";
   /** Words that find it, besides the label. */
   keywords?: string;
   /** Shown when there is nothing to attach. */
@@ -86,6 +87,15 @@ export function webMention(raw: string): Mention | null {
       return text.trim() ? { name: title || new URL(raw).host, text: `${raw}\n\n${text.slice(0, 60_000)}` } : null;
     },
   };
+}
+
+/** Something an MCP server offers to read. */
+export function resourceMention(r: ServerResource): Mention {
+  const label = r.title ?? r.name;
+  return { id: `mcp:${r.server}:${r.uri}`, label, detail: `${r.server} · ${r.uri}`, icon: "server", empty: "The server returned nothing", get: async () => {
+    const text = await (await import("../mcp/manager")).resourceText(r.server, r.uri);
+    return text.trim() ? { name: label, text: `${r.uri}\n\n${tail(text, 60_000)}` } : null;
+  } };
 }
 
 /** What "@query" offers above the matching files. */

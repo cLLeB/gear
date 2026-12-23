@@ -25,7 +25,7 @@ import {
   ToolsIcon,
 } from "@hugeicons/core-free-icons";
 import { useChatStore } from "@/modules/ai/store/chatStore";
-import { shotUrl } from "@/modules/ai/tools/browser";
+import { pictureUrl } from "@/modules/ai/lib/toolPictures";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { DynamicToolUIPart, ToolUIPart } from "ai";
 import type { ComponentProps, ReactNode } from "react";
@@ -68,6 +68,7 @@ const TOOL_META: Record<string, { label: string; icon: typeof File01Icon }> = {
   browser_console: { label: "Page errors", icon: Globe02Icon },
   run_subagent: { label: "Subagent", icon: RobotIcon },
   todo_write: { label: "Todos", icon: CheckListIcon },
+  read_mcp_resource: { label: "Read", icon: File01Icon },
   remember: { label: "Remember", icon: SparklesIcon },
   use_skill: { label: "Skill", icon: SparklesIcon },
   web_fetch: { label: "Read page", icon: Globe02Icon },
@@ -137,6 +138,8 @@ function deriveSummary(toolName: string, input: unknown): string | null {
       return str("pattern");
     case "web_fetch":
       return str("url");
+    case "read_mcp_resource":
+      return str("uri");
     case "remember":
       return str("note");
     case "use_skill":
@@ -416,11 +419,23 @@ function renderToolOutput(toolName: string, output: unknown): ReactNode | null {
   const o = output as Record<string, unknown>;
 
   if (toolName === "browser_screenshot" && typeof o.shot === "string") {
-    const url = shotUrl(o.shot);
+    const url = pictureUrl(o.shot);
     return url ? (
       <img src={url} alt={`The page at ${String(o.url ?? "")}`} className="max-h-72 max-w-full rounded-md border border-border/60 object-contain object-top" data-browser-shot />
     ) : (
       <div className="text-[11px] italic text-muted-foreground">This picture is no longer kept.</div>
+    );
+  }
+
+  if (toolName.startsWith("mcp__") && Array.isArray(o.pictures)) {
+    return (
+      <div className="space-y-1.5">
+        {typeof o.content === "string" && o.content && <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-muted/40 p-2 font-mono text-[11px]">{o.content}</pre>}
+        {(o.pictures as string[]).map((id) => {
+          const url = pictureUrl(id);
+          return url ? <img key={id} src={url} alt="From the tool" className="max-h-72 max-w-full rounded-md border border-border/60 object-contain" /> : <div key={id} className="text-[11px] italic text-muted-foreground">This picture is no longer kept.</div>;
+        })}
+      </div>
     );
   }
 

@@ -9,6 +9,7 @@ import { chooseCheck } from "@/modules/ai/components/CheckStrip";
 import { openUsage } from "@/modules/ai/components/UsageDialog";
 import { quickPick } from "@/modules/quick-pick";
 import { forgetTokens, loadTokens } from "./auth";
+import { importMcpServers } from "./importServers";
 import { ensureMcp, restartMcp, serverUrl, signInTo, useMcpStore } from "./manager";
 
 const STARTER = `{
@@ -51,10 +52,12 @@ export async function showMcpServers(): Promise<void> {
         value: `server:${s.name}`,
       })),
       { label: "↻ Reconnect all servers", value: "restart" },
+      { label: "⇩ Import servers from other apps…", description: "Claude, Cursor, VS Code, Codex, Gemini…", value: "import" },
       ...(root ? [{ label: "✎ Edit this workspace's .mcp.json", description: configFiles.length ? undefined : "creates a starter file", value: "edit" }] : []),
     ],
     { title: servers.length ? "MCP servers" : "No MCP servers configured", placeholder: "Servers come from .mcp.json, .gear/mcp.json and ~/.gear/mcp.json" },
   );
+  if (pick === "import") return importMcpServers();
   if (pick === "restart") {
     await restartMcp(root);
     const ready = useMcpStore.getState().servers.filter((s) => s.state === "ready").length;
@@ -95,4 +98,5 @@ export const MCP_ACTIONS = [
   { id: "ai.chats", label: "AI: Search all chats…", keywords: ["history", "conversations", "find", "sessions", "resume", "continue", "rename", "pin"], run: async () => openChatLibrary() },
   { id: "ai.memory", label: "AI: Edit what Gear remembers about me…", keywords: ["memory", "remember", "preferences", "rules", "personal", "instructions"], run: editMemory },
   { id: "ai.mcpServers", label: "AI: MCP servers…", keywords: ["mcp", "model context protocol", "tools", "servers", "integrations", "ai"], run: showMcpServers },
+  { id: "ai.mcpImport", label: "AI: Import MCP servers from other apps…", keywords: ["mcp", "import", "claude", "cursor", "codex", "gemini", "windsurf", "vs code", "zed"], run: importMcpServers },
 ];
