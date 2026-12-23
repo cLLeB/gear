@@ -1,3 +1,4 @@
+import type { UIMessage } from "@ai-sdk/react";
 import { toast } from "sonner";
 import { setReasoningEffort } from "@/modules/settings/store";
 import { openUsage } from "../components/UsageDialog";
@@ -6,6 +7,8 @@ import { turnsOfMessages } from "../library/chats";
 import { openChatLibrary } from "../library/ChatLibrary";
 import { getOrCreateChat, useChatStore } from "../store/chatStore";
 import { EFFORT_LEVELS } from "./effort";
+import { startLoop } from "./scheduleActions";
+import { dropGoal, goalPrompt, setGoal, useGoals } from "./goal";
 import { customPrompt, useLibrary } from "../custom/library";
 import {
   Add01Icon,
@@ -13,6 +16,10 @@ import {
   ArchiveIcon,
   BrainIcon,
   CheckListIcon,
+  Flag01Icon,
+  Robot01Icon,
+  RepeatIcon,
+  Calendar03Icon,
   Coins01Icon,
   Copy01Icon,
   NotebookIcon,
@@ -34,7 +41,7 @@ import { usePlanStore } from "../store/planStore";
  */
 export type SlashOutcome =
   | { kind: "handled"; toast?: string }
-  | { kind: "send-prompt"; prompt: string; commandName?: string }
+  | { kind: "send-prompt"; prompt: string; commandName?: string; /** Gets the message instead of this chat. */ deliver?: (parts: UIMessage["parts"]) => void }
   /** Has to be fetched first; null when the user stopped it. */
   | { kind: "later"; label: string; get: () => Promise<{ prompt: string; commandName?: string } | null> }
   | { kind: "none" };
@@ -89,6 +96,10 @@ export const SLASH_COMMANDS: Record<string, SlashCommandMeta> = {
     label: "Delegate to Claude Code",
     icon: ClaudeIcon,
   },
+  goal: { name: "goal", invocation: "/goal", label: "Keep going until it's reached: /goal all tests pass", icon: Flag01Icon },
+  parallel: { name: "parallel", invocation: "/parallel", label: "Start another agent in its own copy", icon: Robot01Icon },
+  loop: { name: "loop", invocation: "/loop", label: "Repeat a prompt here: /loop 10m check the build", icon: RepeatIcon },
+  schedule: { name: "schedule", invocation: "/schedule", label: "Run a prompt at set times: /schedule daily at 9 …", icon: Calendar03Icon },
   new: { name: "new", invocation: "/new", label: "Start a new chat", icon: Add01Icon },
   compact: { name: "compact", invocation: "/compact", label: "Go on from a summary of this chat", icon: ArchiveIcon },
   model: { name: "model", invocation: "/model", label: "Switch model: /model haiku", icon: AiMagicIcon },
@@ -114,6 +125,12 @@ export function matchModel(query: string, models: readonly ModelInfo[] = allMode
   );
 }
 const keyed = (p: ModelInfo["provider"]) => !providerNeedsKey(p) || !!useChatStore.getState().apiKeys[p];
+
+async function startParallel(task: string, parts: UIMessage["parts"]): Promise<void> {
+  const { startRun, titleFrom } = await import("./startRun");
+  const title = titleFrom(task);
+  if (await startRun({ parts, title, copy: true })) toast.success("An agent is on it", { description: `${title} · follow it from the robot button at the top of the chat.` });
+}
 
 async function runCompact(focus: string): Promise<void> {
   const t = toast.loading("Summarising this chat…");
@@ -168,6 +185,31 @@ export function tryRunSlashCommand(input: string): SlashOutcome {
         prompt: claudeCodeDirective(tail),
         commandName: "claude-code",
       };
+    }
+    case "parallel":
+    case "bg": {
+      if (!tail) return { kind: "handled", toast: "Usage: /parallel <task>. The agent works in its own copy of the project." };
+      const task = trimmed.slice(1 + head.length).trim();
+      return { kind: "send-prompt", prompt: task, deliver: (parts) => void startParallel(task, parts) };
+    }
+    case "goal": {
+      const id = useChatStore.getState().activeSessionId;
+      if (!id) return { kind: "handled" };
+      const goal = trimmed.slice(1 + head.length).trim();
+      if (!goal || /^(clear|off|stop)$/i.test(goal)) {
+        const had = useGoals.getState().goals[id];
+        dropGoal(id);
+        return { kind: "handled", toast: had ? "Goal dropped" : "Usage: /goal <what has to be true at the end, e.g. all tests pass>" };
+      }
+      setGoal(id, goal);
+      return { kind: "send-prompt", prompt: goalPrompt(goal), commandName: "goal" };
+    }
+    case "loop":
+      return { kind: "handled", toast: startLoop(trimmed.slice(1 + head.length).trim()) };
+    case "schedule": {
+      const what = trimmed.slice(1 + head.length).trim();
+      void import("./scheduleActions").then((m) => (what ? m.newSchedule(what) : m.showSchedules()));
+      return { kind: "handled" };
     }
     case "new":
     case "clear":

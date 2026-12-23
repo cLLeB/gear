@@ -7,7 +7,8 @@ const BLOCK = /<(file|selection)\b([^>]*)>\n?([\s\S]*?)\n?<\/\1>\n*/g;
 
 export function splitAttachments(text: string): { attachments: SentAttachment[]; rest: string } {
   const attachments: SentAttachment[] = [];
-  const rest = text.replace(BLOCK, (_m, tag: string, attrs: string, body: string) => {
+  // Notes are from Gear to the AI.
+  const rest = text.replace(/<note>[\s\S]*?<\/note>\n*/g, "").replace(BLOCK, (_m, tag: string, attrs: string, body: string) => {
     const name = /\bname="([^"]*)"/.exec(attrs)?.[1] ?? (tag === "selection" ? `${/\bsource="([^"]*)"/.exec(attrs)?.[1] ?? "terminal"} selection` : "attachment");
     attachments.push({ name, text: body });
     return "";

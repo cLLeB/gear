@@ -35,6 +35,8 @@ import type { DiffContent, Item, ToolItem } from "./protocol";
 import { openTextViewer } from "@/modules/compare/CompareDialog";
 import { ViewingBanner } from "./AgentHistoryPicker";
 import { splitAttachments, splitContextNote } from "./messageParts";
+import { GoalStrip } from "../components/GoalStrip";
+import { AGENT_GOAL } from "../lib/goal";
 import { ChangesBar } from "./ChangesBar";
 import { CheckpointButton } from "../components/CheckpointButton";
 import { CheckStrip } from "../components/CheckStrip";
@@ -419,6 +421,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
       <QueuedMessages />
       <CheckStrip />
       <ChangesBar />
+      <GoalStrip id={AGENT_GOAL} />
       <Permissions />
     </div>
   );

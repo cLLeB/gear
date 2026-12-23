@@ -10,6 +10,7 @@ import { create } from "zustand";
 import { getLaunchDir } from "@/lib/launchDir";
 import { currentWorkspaceEnv } from "@/modules/workspace";
 import { aiEditRestored } from "./aiEdits";
+import { isCopyPath } from "./isolated";
 
 type Before = { path: string; content: string | null };
 type Turn = { id: number; ts: number; files: Map<string, Before> };
@@ -40,7 +41,7 @@ const current = () => turns[turns.length - 1];
 
 /** True the first time a path is seen in the current turn (so its "before" is read once). */
 export function claim(path: string): boolean {
-  if (!current()) return false;
+  if (!current() || isCopyPath(path)) return false;
   const k = pathKey(path);
   if (claimed.has(k) || current().files.has(k)) return false;
   claimed.add(k);
@@ -50,7 +51,7 @@ export function claim(path: string): boolean {
 /** The content a file had before the AI first changed it in this turn (null: it didn't exist). */
 export function noteBefore(path: string, content: string | null): void {
   const turn = current();
-  if (!turn) return;
+  if (!turn || isCopyPath(path)) return;
   const k = pathKey(path);
   if (turn.files.has(k)) return;
   turn.files.set(k, { path, content });

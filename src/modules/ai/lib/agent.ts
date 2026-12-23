@@ -24,6 +24,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getLaunchDir } from "@/lib/launchDir";
 import { buildTools, resolvePath, type ToolContext } from "../tools/tools";
 import { guardTools, isHalted, takeHalt } from "./guard";
+import { originOf } from "./isolated";
 import { loadAgentSettings, mentionWaiting } from "./hooks";
 import { compactModelMessagesDetailed } from "./compact";
 import type { ProviderKeys } from "./keyring";
@@ -419,10 +420,11 @@ export async function runAgentStream(opts: RunAgentOptions) {
 
   // MCP servers from .mcp.json / ~/.gear/mcp.json. A broken server never blocks the chat.
   // Skills, commands and subagents from .claude/, .agents/ and .gear/.
-  const library = await loadLibrary(opts.toolContext.getWorkspaceRoot()).catch(() => null);
+  const project = originOf(opts.toolContext.getWorkspaceRoot());
+  const library = await loadLibrary(project).catch(() => null);
   const extraTools = {
     ...buildSkillTools(),
-    ...(await mcpTools(opts.toolContext.getWorkspaceRoot(), provider).catch(() => ({}))),
+    ...(await mcpTools(project, provider).catch(() => ({}))),
     ...(await buildWebSearchTool(provider)),
     ...buildWebFetchTool(opts.toolContext.getSessionId),
     ...buildBrowserTools(opts.toolContext, provider),

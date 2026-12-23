@@ -15,7 +15,10 @@ import { usePreferencesStore } from "@/modules/settings/preferences";
 import { getEffectiveCustomInstructions } from "@/modules/settings/workspaceConfig";
 import { BUILTIN_AGENTS } from "../lib/agents";
 import { startTurn } from "../lib/checkpoints";
+import { setOrigins } from "../lib/isolated";
+import { removeLoopsOf } from "../lib/schedules";
 import { recordUsage } from "../lib/usage";
+import { isBusyRun, seen, setRun, useRuns } from "./runsStore";
 import { useAgentsStore } from "./agentsStore";
 import { usePlanStore } from "./planStore";
 import { useTodosStore } from "./todoStore";
@@ -167,7 +170,14 @@ type StoreState = {
   hydrateSessions: () => Promise<void>;
   newSession: () => string;
   switchSession: (id: string) => void;
-  deleteSession: (id: string) => void;
+  /** `copyIsGone`: its copy of the project was already dealt with. */
+  deleteSession: (id: string, copyIsGone?: boolean) => void;
+  /** Adds a chat without showing it. */
+  addSession: (more: Omit<SessionMeta, "id" | "createdAt" | "updatedAt">) => string;
+  patchSession: (id: string, patch: Partial<SessionMeta>) => void;
+  /** Reads a saved chat's messages, before it is used without being opened. */
+  ensureLoaded: (id: string) => Promise<void>;
+  stopSession: (id: string) => void;
   /** A new chat that starts with these messages; the current one stays as it is. */
   forkSession: (messages: UIMessage[], suffix?: string) => string;
   renameSession: (id: string, title: string) => void;
@@ -199,6 +209,8 @@ function readPanelState(): { panel: boolean; mini: boolean } {
   }
 }
 
+const dropGoalOf = (id: string) => void import("../lib/goal").then((m) => m.dropGoal(id));
+
 const CHATS_LRU_CAP = 8;
 const chats = new Map<string, Chat<UIMessage>>();
 
@@ -206,13 +218,21 @@ function touchChat(id: string, c: Chat<UIMessage>) {
   if (chats.has(id)) chats.delete(id);
   chats.set(id, c);
   while (chats.size > CHATS_LRU_CAP) {
-    const oldest = chats.keys().next().value;
-    if (!oldest || oldest === id) break;
-    if (useChatStore.getState().activeSessionId === oldest) break;
+    // One that is at work isn't dropped, however long ago it was opened.
+    const oldest = [...chats].find(([k, x]) => k !== id && k !== useChatStore.getState().activeSessionId && x.status !== "submitted" && x.status !== "streaming" && !isBusyRun(k))?.[0];
+    if (!oldest) break;
     flushPersistEntry(oldest);
-    void chats.get(oldest)?.stop();
     chats.delete(oldest);
   }
+  tellLive();
+}
+/** Which chats exist, for what watches them; after the render that may have made one. */
+function tellLive() {
+  queueMicrotask(() => {
+    const live = [...chats.keys()];
+    const old = useRuns.getState().live;
+    if (live.length !== old.length || live.some((x) => !old.includes(x))) useRuns.setState({ live });
+  });
 }
 // Initial messages for a session, populated at hydration time and consumed
 // when the matching Chat is constructed.
@@ -260,16 +280,22 @@ export function flushPersist(id?: string): void {
 
 function makeChat(sessionId: string): Chat<UIMessage> {
   const readCache = new Map<string, { size: number; hash: number }>();
+  const meta = () => useChatStore.getState().sessions.find((s) => s.id === sessionId);
+  const isActive = () => useChatStore.getState().activeSessionId === sessionId;
+  const modelId = () => (meta()?.modelId ?? useChatStore.getState().selectedModelId) as ModelId;
+  // Plan mode is for the work in the project; an agent with its own copy can't harm it.
+  const planning = () => usePlanStore.getState().active && (!meta()?.copy || isActive());
   const toolContext: ToolContext = {
-    getCwd: () => useChatStore.getState().live.getCwd(),
+    getCwd: () => meta()?.root ?? useChatStore.getState().live.getCwd(),
     getWorkspaceRoot: () =>
-      useChatStore.getState().live.getWorkspaceRoot(),
+      meta()?.root ?? useChatStore.getState().live.getWorkspaceRoot(),
     getTerminalContext: () =>
       useChatStore.getState().live.getTerminalContext(),
     isActiveTerminalPrivate: () =>
       useChatStore.getState().live.isActiveTerminalPrivate(),
+    // Nothing is typed for the user by a chat they aren't looking at.
     injectIntoActivePty: (text) =>
-      useChatStore.getState().live.injectIntoActivePty(text),
+      isActive() && useChatStore.getState().live.injectIntoActivePty(text),
     openPreview: (url) => useChatStore.getState().live.openPreview(url),
     spawnAgent: (prompt) =>
       useChatStore.getState().live.spawnManagedAgent(prompt, sessionId),
@@ -277,13 +303,13 @@ function makeChat(sessionId: string): Chat<UIMessage> {
       useChatStore.getState().live.readLeafBuffer(leafId),
     readCache,
     getSessionId: () => sessionId,
-    planning: () => usePlanStore.getState().active,
+    planning,
   };
 
   const transport = createContextAwareTransport({
     getKeys: () => useChatStore.getState().apiKeys,
     toolContext,
-    getModelId: () => useChatStore.getState().selectedModelId,
+    getModelId: modelId,
     getCustomInstructions: () =>
       getEffectiveCustomInstructions(
         usePreferencesStore.getState().customInstructions,
@@ -296,14 +322,16 @@ function makeChat(sessionId: string): Chat<UIMessage> {
     },
     getLive: () => {
       const live = useChatStore.getState().live;
+      const root = meta()?.root;
       return {
-        cwd: live.getCwd(),
+        cwd: root ?? live.getCwd(),
         terminalPrivate: live.isActiveTerminalPrivate(),
-        workspaceRoot: live.getWorkspaceRoot(),
-        activeFile: live.getActiveFile(),
+        workspaceRoot: root ?? live.getWorkspaceRoot(),
+        activeFile: root ? null : live.getActiveFile(),
+        note: meta()?.copy ? "You work in your own copy of the project (a git worktree), so other agents and the user aren't disturbed. Stay inside workspace_root. The user brings your changes over when they have looked at them; don't merge, push or touch the original folder." : undefined,
       };
     },
-    getPlanMode: () => usePlanStore.getState().active,
+    getPlanMode: planning,
     getLmstudioBaseURL: () => usePreferencesStore.getState().lmstudioBaseURL,
     getLmstudioModelId: () => usePreferencesStore.getState().lmstudioModelId,
     getMlxBaseURL: () => usePreferencesStore.getState().mlxBaseURL,
@@ -319,18 +347,20 @@ function makeChat(sessionId: string): Chat<UIMessage> {
     getOpenrouterModelId: () =>
       usePreferencesStore.getState().openrouterModelId,
     onStep: (step) => {
-      useChatStore.getState().patchAgentMeta({ step });
+      if (isActive()) useChatStore.getState().patchAgentMeta({ step });
+      else if (isBusyRun(sessionId)) setRun(sessionId, { ...useRuns.getState().runs[sessionId], step });
     },
     onCompact: (info) => {
-      useChatStore.getState().patchAgentMeta({
+      if (isActive()) useChatStore.getState().patchAgentMeta({
         compactionNotice: { droppedCount: info.droppedCount, at: Date.now() },
       });
     },
     onFinishMeta: (info) => {
-      useChatStore.getState().patchAgentMeta({ hitStepCap: info.hitStepCap });
+      if (isActive()) useChatStore.getState().patchAgentMeta({ hitStepCap: info.hitStepCap });
     },
     onUsage: (delta) => {
-      recordUsage(useChatStore.getState().selectedModelId, delta);
+      recordUsage(modelId(), delta);
+      if (!isActive()) return;
       const cur = useChatStore.getState().agentMeta.tokens;
       useChatStore.getState().patchAgentMeta({
         tokens: {
@@ -353,7 +383,7 @@ function makeChat(sessionId: string): Chat<UIMessage> {
     messages: initialMessages,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     onError: (e) => {
-      useChatStore.getState().patchAgentMeta({
+      if (isActive()) useChatStore.getState().patchAgentMeta({
         status: "error",
         error: e instanceof Error ? e.message : String(e),
       });
@@ -381,6 +411,9 @@ export const useChatStore = create<StoreState>((set, get) => ({
   selectedModelId: DEFAULT_MODEL_ID,
   setSelectedModelId: (id) => {
     set({ selectedModelId: id });
+    const active = get().activeSessionId;
+    // A chat with a model of its own changes to the one picked while it is on screen.
+    if (active && get().sessions.some((s) => s.id === active && s.modelId)) get().patchSession(active, { modelId: id });
     void pushRecentModel(id);
   },
 
@@ -521,7 +554,9 @@ export const useChatStore = create<StoreState>((set, get) => ({
     // Lazily seed the chat with persisted messages the first time we open
     // this session. Subsequent switches reuse the cached Chat instance.
     const flip = () => {
-      set({ activeSessionId: id, agentMeta: IDLE_META });
+      const own = get().sessions.find((s) => s.id === id)?.modelId as ModelId | undefined;
+      set({ activeSessionId: id, agentMeta: IDLE_META, ...(own ? { selectedModelId: own } : {}) });
+      seen(id);
       void saveActiveId(id);
     };
     if (chats.has(id) || seedMessages.has(id)) {
@@ -534,10 +569,43 @@ export const useChatStore = create<StoreState>((set, get) => ({
     });
   },
 
-  deleteSession: (id) => {
+  addSession: (more) => {
+    const id = newSessionId();
+    const now = Date.now();
+    const next = [{ id, createdAt: now, updatedAt: now, ...more }, ...get().sessions];
+    set({ sessions: next });
+    void saveSessionsList(next);
+    return id;
+  },
+
+  patchSession: (id, patch) => {
+    const next = get().sessions.map((s) => (s.id === id ? { ...s, ...patch } : s));
+    set({ sessions: next });
+    void saveSessionsList(next);
+  },
+
+  ensureLoaded: async (id) => {
+    if (chats.has(id) || seedMessages.has(id)) return;
+    const m = await loadMessages(id).catch(() => null);
+    if (m?.length && !chats.has(id)) seedMessages.set(id, m);
+  },
+
+  stopSession: (id) => {
+    void chats.get(id)?.stop();
+  },
+
+  deleteSession: (id, copyIsGone) => {
+    if (!copyIsGone && get().sessions.find((s) => s.id === id)?.copy) {
+      void import("../lib/worktreeAgent").then(async (m) => {
+        if (await m.removeCopy(id)) get().deleteSession(id, true);
+      });
+      return;
+    }
     const remaining = get().sessions.filter((s) => s.id !== id);
     chats.get(id)?.stop();
     chats.delete(id);
+    tellLive();
+    setRun(id, { state: "idle" });
     seedMessages.delete(id);
     const pend = pendingPersist.get(id);
     if (pend) {
@@ -545,6 +613,8 @@ export const useChatStore = create<StoreState>((set, get) => ({
       pendingPersist.delete(id);
     }
     void deleteSessionData(id);
+    removeLoopsOf(id);
+    dropGoalOf(id);
     void useTodosStore.getState().clearSession(id);
 
     if (remaining.length === 0) {
@@ -626,8 +696,10 @@ export function hasKeyForModel(modelId: ModelId): boolean {
   return providerNeedsKey(provider) ? !!apiKeys[provider] : true;
 }
 
-export function getOrCreateChat(sessionId: string): Chat<UIMessage> {
+/** `quietly`: looking at it doesn't make it a recently used one. */
+export function getOrCreateChat(sessionId: string, quietly = false): Chat<UIMessage> {
   const existing = chats.get(sessionId);
+  if (existing && quietly) return existing;
   if (existing) {
     touchChat(sessionId, existing);
     return existing;
@@ -680,6 +752,10 @@ export function stop(): void {
   if (!id) return;
   void chats.get(id)?.stop();
 }
+
+useChatStore.subscribe((s, prev) => {
+  if (s.sessions !== prev.sessions) setOrigins(s.sessions);
+});
 
 // Remember the panel's open state across launches.
 useChatStore.subscribe((s, prev) => {

@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { create } from "zustand";
 import type { PatternRule } from "./denyRules";
 import { claudeName } from "./denyRules";
+import { originOf } from "./isolated";
 import { native } from "./native";
 import { normalize, usePermissions } from "./permissions";
 import { isTrusted, trust } from "./projectTrust";
@@ -91,7 +92,8 @@ let loadedAt = 0;
 const loading = new Map<string | null, Promise<AgentSettings>>();
 const complained = new Set<string>();
 
-export function loadAgentSettings(root: string | null, force = false): Promise<AgentSettings> {
+export function loadAgentSettings(of: string | null, force = false): Promise<AgentSettings> {
+  const root = originOf(of);
   const now = useAgentSettings.getState();
   if (!force && now.root === root && Date.now() - loadedAt < 5_000) return Promise.resolve(now);
   const running = loading.get(root);
@@ -130,8 +132,14 @@ export function loadAgentSettings(root: string | null, force = false): Promise<A
 
 /** The user's "Never allow" choices for this project, with those from the settings files. */
 export function denyRulesFor(s: AgentSettings, root: string | null): PatternRule[] {
-  const mine = root ? usePermissions.getState().never.filter((r) => normalize(r.root) === normalize(root)).map((r) => ({ text: r.rule, base: slash(root) })) : [];
-  return [...mine, ...s.deny];
+  const home = originOf(root);
+  const mine = home ? usePermissions.getState().never.filter((r) => normalize(r.root) === normalize(home)).map((r) => ({ text: r.rule, base: slash(home) })) : [];
+  return inCopy([...mine, ...s.deny], home, root);
+}
+
+/** In a copy of the project, "src/x" means the copy's. */
+export function inCopy(rules: PatternRule[], home: string | null, root: string | null): PatternRule[] {
+  return home && root && home !== root ? rules.map((r) => (normalize(r.base) === normalize(home) ? { ...r, base: slash(root) } : r)) : rules;
 }
 
 export function approveHooks(file: string, hooks: readonly Hook[]): void {
@@ -218,7 +226,7 @@ export async function runHooks(event: HookEvent, about: readonly string[], paylo
     mine
       .filter((h) => !seen.has(h.command) && seen.add(h.command))
       .map(async (h) => {
-        const run = invoke<Output>("hook_run", { command: h.command, shell: h.shell ?? null, cwd: where.root ?? where.cwd ?? null, stdin, env: { CLAUDE_PROJECT_DIR: where.root ?? "", GEAR_PROJECT_DIR: where.root ?? "" }, timeoutMs: h.timeoutMs });
+        const run = invoke<Output>("hook_run", { command: h.command, shell: h.shell ?? null, cwd: where.root ?? where.cwd ?? null, stdin, env: { CLAUDE_PROJECT_DIR: originOf(where.root) ?? "", GEAR_PROJECT_DIR: where.root ?? "" }, timeoutMs: h.timeoutMs });
         if (h.background) {
           void run.catch(() => {});
           return null;

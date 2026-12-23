@@ -7,6 +7,9 @@ import { useApprovalStore } from "../store/approvalStore";
 import { useAskStore } from "../store/askStore";
 import { takeQueued, useQueueStore } from "../store/queueStore";
 import { checkReadable } from "../lib/security";
+import { sessionCwd } from "../lib/sessionPlace";
+import { setRun } from "../store/runsStore";
+import { BackgroundRuns } from "./BackgroundRuns";
 import { resolvePath } from "../tools/tools";
 import {
   flushPersist,
@@ -43,8 +46,12 @@ export type AgentRunBridgeProps = {
 
 export function AgentRunBridge(props: AgentRunBridgeProps) {
   const sessionId = useChatStore((s) => s.activeSessionId);
-  if (!sessionId) return null;
-  return <Bridge sessionId={sessionId} {...props} />;
+  return (
+    <>
+      {sessionId && <Bridge sessionId={sessionId} {...props} />}
+      <BackgroundRuns />
+    </>
+  );
 }
 
 type BridgeProps = { sessionId: string } & AgentRunBridgeProps;
@@ -125,7 +132,8 @@ function Bridge({
         : {}),
       ...(runStatus === "idle" ? { error: null } : {}),
     });
-  }, [status, approvalsPending, patch]);
+    setRun(sessionId, runStatus === "error" || runStatus === "idle" ? { state: "idle" } : { state: runStatus === "awaiting-approval" ? "waiting" : "working" });
+  }, [status, approvalsPending, patch, sessionId]);
 
   // The run paused (or ended): send what the user wrote meanwhile. After an
   // error it stays queued, so nothing is sent into a broken conversation.
@@ -228,7 +236,7 @@ function Bridge({
 
     let cancelled = false;
     void (async () => {
-      const cwd = useChatStore.getState().live.getCwd();
+      const cwd = sessionCwd(sessionId);
       for (const p of pending) {
         if (cancelled) return;
         // Mark as opened up-front so a re-render mid-await doesn't double-open.
@@ -266,7 +274,7 @@ function Bridge({
     return () => {
       cancelled = true;
     };
-  }, [messages, fileMutationFingerprint, openAiDiffTab, closeAiDiffTab]);
+  }, [messages, fileMutationFingerprint, openAiDiffTab, closeAiDiffTab, sessionId]);
 
   return null;
 }

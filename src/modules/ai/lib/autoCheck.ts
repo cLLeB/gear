@@ -11,14 +11,14 @@ import { getOrCreateChat, useChatStore } from "../store/chatStore";
 import { hasQueued } from "../store/queueStore";
 import { currentTurn, filesInTurn, startTurn } from "./checkpoints";
 import { checkOutput } from "./checkCommands";
-import { runHooks } from "./hooks";
+import { AGENT_GOAL, checkGoal, pauseGoal } from "./goal";
 import { native } from "./native";
 import { isInside, normalize } from "./permissions";
+import { afterTurn } from "./turnEnd";
 
 const KEY = "gear.ai.checks";
 export const MAX_ATTEMPTS = 3;
 const TIMEOUT_SECS = 300;
-const MAX_HOOK_ROUNDS = 5;
 
 /** workspace root → command */
 type Commands = Record<string, string>;
@@ -65,6 +65,7 @@ let stopped = false;
 /** The user stopped the AI: leave things as they are. */
 export function noteStopped(): void {
   stopped = true;
+  pauseGoal(useAcpStore.getState().engine === "gear" ? (useChatStore.getState().activeSessionId ?? "") : AGENT_GOAL);
   run++;
 }
 
@@ -140,40 +141,26 @@ export function keepTrying(): void {
   void sendFailure(s.command, s.output);
 }
 
-let hookRounds = 0;
-/** Lets a Stop hook send the AI back to work; true when it did. */
-async function stopHooks(): Promise<boolean> {
-  const id = useChatStore.getState().activeSessionId;
-  if (!id) return false;
-  const root = app().workspaceRoot();
-  if (!ours.has(currentTurn())) hookRounds = 0;
-  const last = [...getOrCreateChat(id).messages].reverse().find((m) => m.role === "assistant");
-  const text = last?.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).pop() ?? "";
-  const h = await runHooks("Stop", [], { stop_hook_active: hookRounds > 0, last_assistant_message: text }, { root, sessionId: id });
-  // A hook that is never satisfied must not run up the bill.
-  if (!h.block || h.halt || hookRounds >= MAX_HOOK_ROUNDS) return false;
-  hookRounds++;
-  await sendOn(`<note>A hook of the user's checked the work and asks for more:</note>\n\n${h.block}`);
-  return true;
-}
-
 const settle = () => setTimeout(() => void maybe(), 500);
 /** A queued message, a question or an approval means the turn isn't over. */
 async function maybe(): Promise<void> {
   const acp = useAcpStore.getState();
   if (acp.engine !== "gear") {
-    if (acp.status === "idle" && !acp.queued.length && !acp.permissions.length) await onTurnEnd();
-    return;
+    if (acp.status !== "idle" || acp.queued.length || acp.permissions.length) return;
+    if (!stopped && (await checkGoal(AGENT_GOAL))) return;
+    return onTurnEnd();
   }
   const chat = useChatStore.getState();
   if (chat.agentMeta.status !== "idle" || hasQueued(chat.activeSessionId) || useAskStore.getState().pending.length) return;
-  if (!stopped && (await stopHooks())) return;
+  if (!stopped && chat.activeSessionId && (await afterTurn(chat.activeSessionId))) return;
   await onTurnEnd();
 }
 
 /** Watches both kinds of AI for the end of a turn. */
 export function startAutoCheck(): () => void {
   const a = useChatStore.subscribe((s, p) => {
+    // Another chat came on screen: nothing ended.
+    if (s.activeSessionId !== p.activeSessionId) return;
     if (s.agentMeta.status === "idle" && p.agentMeta.status !== "idle" && p.agentMeta.status !== "error") settle();
   });
   const b = useAcpStore.subscribe((s, p) => {

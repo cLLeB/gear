@@ -48,7 +48,9 @@ import { openChatLibrary } from "../library/ChatLibrary";
 import { usePlanStore } from "../store/planStore";
 import { AgentSwitcher } from "./AgentSwitcher";
 import { AiChatView } from "./AiChat";
+import { AgentsMenu, CopyStrip } from "./AgentsMenu";
 import { CheckStrip } from "./CheckStrip";
+import { GoalStrip } from "./GoalStrip";
 import { AcpConversation } from "../acp/AcpConversation";
 import { EngineSwitcher } from "../acp/EngineSwitcher";
 import { AgentHistoryPicker } from "../acp/AgentHistoryPicker";
@@ -271,6 +273,8 @@ function Body({
       <TodoStrip sessionId={sessionId} />
       <GearChangesBar busy={helpers.status === "streaming" || helpers.status === "submitted"} />
       <GearQueuedMessages />
+      <CopyStrip sessionId={sessionId} busy={isBusy} />
+      <GoalStrip id={sessionId} />
       <CheckStrip />
     </>
   );
@@ -368,6 +372,7 @@ function Header({
             <span className="max-w-32 truncate">{step ?? "Thinking…"}</span>
           </span>
         ) : null}
+        {engine === "gear" && <AgentsMenu />}
         {engine === "gear" ? <SessionPicker messages={messages} /> : <AgentHistoryPicker />}
         {docked && (
           <Button

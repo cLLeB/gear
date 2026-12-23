@@ -5,7 +5,7 @@
 import { normalize } from "./permissions";
 
 const KEY = "gear.ai.trustedFiles";
-type Kind = "hooks" | "mcp";
+type Kind = "hooks" | "mcp" | "setup";
 
 function load(): Record<string, string> {
   try {

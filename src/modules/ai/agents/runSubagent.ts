@@ -3,6 +3,7 @@ import { getModel, type ModelId, providerNeedsKey } from "../config";
 import { buildConfiguredLanguageModel } from "../lib/agent";
 import { guardTools } from "../lib/guard";
 import { loadAgentSettings, runHooks } from "../lib/hooks";
+import { originOf } from "../lib/isolated";
 import type { ProviderKeys } from "../lib/keyring";
 import { localModelConfig } from "../lib/localConfig";
 import { recordUsage } from "../lib/usage";
@@ -81,7 +82,7 @@ export async function runSubagent({ def, prompt, keys, modelId, model, toolConte
   const everything = def.tools.includes("*");
   const { buildTools } = await import("../tools/tools");
   const available = {
-    ...(isWorker(def) ? { ...buildTools(ctx), ...buildSkillTools(), ...buildWebFetchTool(toolContext.getSessionId), ...(await mcpTools(root, provider).catch(() => ({}))) } : { ...buildFsTools(ctx), ...buildSearchTools(ctx), ...(def.tools.includes("web_fetch") ? buildWebFetchTool(toolContext.getSessionId) : {}) }),
+    ...(isWorker(def) ? { ...buildTools(ctx), ...buildSkillTools(), ...buildWebFetchTool(toolContext.getSessionId), ...(await mcpTools(originOf(root), provider).catch(() => ({}))) } : { ...buildFsTools(ctx), ...buildSearchTools(ctx), ...(def.tools.includes("web_fetch") ? buildWebFetchTool(toolContext.getSessionId) : {}) }),
     ...(everything || def.tools.includes("web_search") ? await buildWebSearchTool(provider) : {}),
   } as ToolSet;
   const picked: ToolSet = {};

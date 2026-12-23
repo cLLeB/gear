@@ -71,6 +71,7 @@ type LiveSnapshot = {
   terminalPrivate: boolean;
   workspaceRoot: string | null;
   activeFile: string | null;
+  note?: string;
 };
 
 type Deps = {
@@ -213,6 +214,7 @@ function formatEnvBlock(live: LiveSnapshot): string | null {
   if (live.cwd) lines.push(`active_terminal_cwd: ${live.cwd}`);
   if (live.activeFile) lines.push(`active_file: ${live.activeFile}`);
   if (live.terminalPrivate) lines.push("active_terminal_mode: private");
+  if (live.note) lines.push(live.note);
   if (lines.length === 0) return null;
   return `<env>\n${lines.join("\n")}\n</env>`;
 }

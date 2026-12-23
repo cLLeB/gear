@@ -105,7 +105,8 @@ function stripUserContextBlocks(text: string): {
   chips: ContextChip[];
 } {
   const chips: ContextChip[] = [];
-  let out = text;
+  // Notes are from Gear to the AI.
+  let out = text.replace(/<note>[\s\S]*?<\/note>\n*/g, "");
   out = out.replace(SELECTION_RE, (_m, source: string, body: string) => {
     chips.push({
       kind: "selection",

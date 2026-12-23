@@ -2,6 +2,7 @@
 // rules the user adds with "Always allow" on an approval card.
 
 import { create } from "zustand";
+import { originOf } from "./isolated";
 import { currentView, hostOf, isLocalHost } from "@/modules/preview/lib/agentBrowser";
 import { usePlanStore } from "../store/planStore";
 
@@ -178,11 +179,12 @@ export interface PermissionContext {
 /** Whether this call has to be approved by the user. */
 export function needsApproval(tool: string, input: Record<string, unknown>, ctx: PermissionContext): boolean {
   const { mode, rules } = usePermissions.getState();
+  const home = originOf(ctx.root);
   if (isBrowserTool(tool)) {
     const host = browserHost(input);
     // Without a site the call can only fail. This computer's pages are the user's own work.
     if (!host || isLocalHost(host)) return false;
-    return !rules.some((r) => r.tool === BROWSER && r.prefix === host && !!ctx.root && normalize(r.root) === normalize(ctx.root));
+    return !rules.some((r) => r.tool === BROWSER && r.prefix === host && !!home && normalize(r.root) === normalize(home));
   }
   const isEdit = EDIT_TOOLS.has(tool);
   // Plan mode only queues edits; they are reviewed together at the end.
@@ -194,7 +196,7 @@ export function needsApproval(tool: string, input: Record<string, unknown>, ctx:
     if (!paths.every((p) => isInside(ctx.resolve(String(p ?? "")) ?? "", ctx.root))) return true;
     return mode === "ask";
   }
-  if (rules.some((r) => ruleMatches(r, tool, input, ctx.root))) return false;
+  if (rules.some((r) => ruleMatches(r, tool, input, home))) return false;
   if (COMMAND_TOOLS.has(tool)) return mode !== "auto" || isRisky(commandOf(input)) || (tool === "terminal_send" && RISKY_INPUT.test(commandOf(input)));
   return true;
 }

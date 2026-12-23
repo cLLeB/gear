@@ -315,6 +315,7 @@ export function AiComposerProvider({ children }: ProviderProps) {
   };
 
   const submit = (fetched?: { prompt: string; commandName?: string }) => {
+    let elsewhere: ((parts: UIMessage["parts"]) => void) | undefined;
     const trimmed = value.trim();
     if (
       !trimmed &&
@@ -364,6 +365,7 @@ export function AiComposerProvider({ children }: ProviderProps) {
       }
       if (outcome.kind === "send-prompt") {
         effectiveText = outcome.prompt;
+        elsewhere = outcome.deliver;
         if (outcome.commandName) {
           commandMarker = `<Gear-command name="${outcome.commandName}" />`;
         }
@@ -471,6 +473,10 @@ export function AiComposerProvider({ children }: ProviderProps) {
       setPickedCommands([]);
       requestAnimationFrame(() => textareaRef.current?.focus());
     };
+    if (elsewhere) {
+      elsewhere(parts as UIMessage["parts"]);
+      return clear();
+    }
     // Mid-run (or while a tool waits for approval) it goes in after the current step.
     if (isBusy || status === "awaiting-approval") {
       enqueue(sessionId, parts as UIMessage["parts"]);

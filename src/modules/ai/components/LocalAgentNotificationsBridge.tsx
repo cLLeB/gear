@@ -4,6 +4,7 @@ import { useAgentStore } from "@/modules/agents/store/agentStore";
 import type { AgentStatus } from "@/modules/agents/lib/types";
 import { useEffect, useRef } from "react";
 import { runHooks } from "../lib/hooks";
+import { sessionRoot } from "../lib/sessionPlace";
 import { useAskStore } from "../store/askStore";
 import { useChatStore } from "../store/chatStore";
 
@@ -52,8 +53,8 @@ export function LocalAgentNotificationsBridge() {
       title: string,
       body?: string,
     ) => {
-      const { activeSessionId, live } = useChatStore.getState();
-      void runHooks("Notification", [kind], { message: body ?? title, title, notification_type: kind === "attention" ? "permission_prompt" : "idle_prompt" }, { root: live.getWorkspaceRoot(), sessionId: activeSessionId });
+      const { activeSessionId } = useChatStore.getState();
+      void runHooks("Notification", [kind], { message: body ?? title, title, notification_type: kind === "attention" ? "permission_prompt" : "idle_prompt" }, { root: sessionRoot(activeSessionId), sessionId: activeSessionId });
       routeAgentNotification({
         source: "local",
         agent: AGENT,

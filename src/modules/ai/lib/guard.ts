@@ -4,7 +4,7 @@
 
 import type { Tool, ToolExecutionOptions, ToolSet } from "ai";
 import { hiddenFile, ruleHits, type RuleContext } from "./denyRules";
-import { type AgentSettings, denyRulesFor, hookInput, hookNames, runHooks } from "./hooks";
+import { type AgentSettings, denyRulesFor, hookInput, hookNames, inCopy, runHooks } from "./hooks";
 
 export interface GuardContext {
   root: string | null;
@@ -53,7 +53,7 @@ export function guardTools(tools: ToolSet, settings: AgentSettings, g: GuardCont
         const h = await runHooks("PreToolUse", hookNames(name), { tool_name: hookNames(name)[0], tool_input: hookInput(name, input), tool_use_id: id }, where());
         if (h.halt) halted.set(g.sessionId ?? "", h.halt);
         if (h.block || h.halt) return { deny: `Blocked by a hook: ${h.block ?? h.halt}`, context: h.context };
-        return { ask: h.decision === "ask" || settings.ask.some((r) => ruleHits(r, name, input, rc)), allow: h.decision === "allow", context: h.context };
+        return { ask: h.decision === "ask" || inCopy(settings.ask, settings.root, g.root).some((r) => ruleHits(r, name, input, rc)), allow: h.decision === "allow", context: h.context };
       })();
       decided.set(key, d);
     }

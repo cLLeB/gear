@@ -6,10 +6,14 @@ import { memoryFile } from "@/modules/ai/lib/memory";
 import { native } from "@/modules/ai/lib/native";
 import { openChatLibrary } from "@/modules/ai/library/ChatLibrary";
 import { addNeverRule } from "@/modules/ai/components/GearModePicker";
+import { AGENT_GOAL, goalPrompt, setGoal } from "@/modules/ai/lib/goal";
 import { showHooks } from "@/modules/ai/lib/hookActions";
+import { showSchedules } from "@/modules/ai/lib/scheduleActions";
 import { chooseCheck } from "@/modules/ai/components/CheckStrip";
 import { openUsage } from "@/modules/ai/components/UsageDialog";
-import { quickPick } from "@/modules/quick-pick";
+import { useAcpStore } from "@/modules/ai/acp/store";
+import { useChatStore } from "@/modules/ai/store/chatStore";
+import { inputBox, quickPick } from "@/modules/quick-pick";
 import { forgetTokens, loadTokens } from "./auth";
 import { importMcpServers } from "./importServers";
 import { ensureMcp, restartMcp, serverUrl, signInTo, useMcpStore } from "./manager";
@@ -94,6 +98,25 @@ export async function editMemory(): Promise<void> {
   app().openFile(path);
 }
 
+/** For whichever AI is chosen: Claude Code, Codex and Gemini go on until it's reached too. */
+async function askGoal(): Promise<void> {
+  const text = (await inputBox({ title: "Keep going until…", placeholder: "all tests pass and the linter is clean", prompt: "Say what has to be true at the end. It is checked after every turn against what the AI ran." }))?.trim();
+  if (!text) return;
+  const acp = useAcpStore.getState();
+  const { mini, openMini, activeSessionId } = useChatStore.getState();
+  if (!mini.open) openMini();
+  if (acp.engine !== "gear") {
+    setGoal(AGENT_GOAL, text);
+    return acp.send(goalPrompt(text));
+  }
+  if (!activeSessionId) return;
+  const { cantRun, sendTo, textParts } = await import("@/modules/ai/lib/startRun");
+  const no = cantRun();
+  if (no) return void toast.error("Can't start", { description: no });
+  setGoal(activeSessionId, text);
+  await sendTo(activeSessionId, textParts(goalPrompt(text)));
+}
+
 export const MCP_ACTIONS = [
   { id: "ai.checkAfterEdits", label: "AI: Check the project after AI edits…", keywords: ["test", "lint", "typecheck", "auto", "verify", "fix", "loop"], run: chooseCheck },
   { id: "ai.usage", label: "AI: Usage and monthly limit…", keywords: ["cost", "tokens", "spend", "budget", "billing", "price"], run: async () => openUsage() },
@@ -102,5 +125,8 @@ export const MCP_ACTIONS = [
   { id: "ai.mcpServers", label: "AI: MCP servers…", keywords: ["mcp", "model context protocol", "tools", "servers", "integrations", "ai"], run: showMcpServers },
   { id: "ai.mcpImport", label: "AI: Import MCP servers from other apps…", keywords: ["mcp", "import", "claude", "cursor", "codex", "gemini", "windsurf", "vs code", "zed"], run: importMcpServers },
   { id: "ai.hooks", label: "AI: Hooks…", keywords: ["hook", "automation", "before", "after", "tool", "command", "claude", "settings", "lint", "format"], run: showHooks },
+  { id: "ai.parallel", label: "AI: Start another agent in its own copy…", keywords: ["parallel", "background", "worktree", "agent", "side by side", "isolated"], run: async () => useChatStore.getState().focusInput("/parallel ") },
+  { id: "ai.goal", label: "AI: Keep going until…", keywords: ["goal", "until", "autonomous", "loop", "done", "condition"], run: askGoal },
+  { id: "ai.schedules", label: "AI: Scheduled prompts…", keywords: ["schedule", "cron", "daily", "every", "loop", "repeat", "timer", "automation"], run: showSchedules },
   { id: "ai.never", label: "AI: Never allow…", keywords: ["deny", "block", "forbid", "permission", "rule", "protect", "secret"], run: addNeverRule },
 ];

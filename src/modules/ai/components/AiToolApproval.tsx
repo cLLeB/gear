@@ -17,6 +17,7 @@ import type { ToolUIPart } from "ai";
 import { memo } from "react";
 import { browserHost, isEditTool, ruleFor, usePermissions } from "../lib/permissions";
 import { neverRule } from "../lib/denyRules";
+import { originRoot, sessionRoot } from "../lib/sessionPlace";
 import { useChatStore } from "../store/chatStore";
 
 type Props = {
@@ -57,7 +58,7 @@ function alwaysAllow(tool: string, input: Record<string, unknown>): { label: str
     if (usePermissions.getState().mode !== "ask") return null;
     return { label: "Accept all edits", title: "Edit files in this project without asking from now on (switch back in the mode menu)", apply: () => usePermissions.getState().setMode("edits") };
   }
-  const rule = ruleFor(tool, input, useChatStore.getState().live.getWorkspaceRoot());
+  const rule = ruleFor(tool, input, originRoot(useChatStore.getState().activeSessionId));
   if (!rule) return null;
   return {
     label: rule.prefix ? `Always allow ${rule.prefix}` : "Always allow this tool",
@@ -73,8 +74,8 @@ function AiToolApprovalImpl({ part, toolName, onRespond, by }: Props) {
   const Icon = meta?.icon ?? ToolsIcon;
   const input = part.input as Record<string, unknown>;
   const always = alwaysAllow(toolName, input);
-  const root = useChatStore.getState().live.getWorkspaceRoot();
-  const never = neverRule(toolName, input, root);
+  const root = originRoot(useChatStore.getState().activeSessionId);
+  const never = neverRule(toolName, input, sessionRoot(useChatStore.getState().activeSessionId));
 
   return (
     <div className="overflow-hidden rounded-xl border border-amber-500/40 bg-amber-500/[0.07] shadow-sm" data-ai-approval>

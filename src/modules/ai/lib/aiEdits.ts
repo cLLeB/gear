@@ -5,6 +5,7 @@
 
 import { create } from "zustand";
 import { currentTurn, pathKey } from "./checkpoints";
+import { isCopyPath } from "./isolated";
 
 export interface AiEdit {
   path: string;
@@ -85,6 +86,7 @@ let seq = started;
 export const wasLoaded = (e: AiEdit) => e.seq <= started;
 /** An AI wrote a file. `before` only counts for the first edit since the file was last looked at. */
 export function aiWrote(path: string, before: string | null, current: string, by: AiEdit["by"]): void {
+  if (isCopyPath(path)) return;
   const known = aiEditOf(path);
   const original = known ? known.original : before;
   if (original !== null && lf(original) === lf(current)) return forgetAiEdit(path);

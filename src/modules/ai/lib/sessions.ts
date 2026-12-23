@@ -7,6 +7,14 @@ export type SessionMeta = {
   createdAt: number;
   updatedAt: number;
   pinned?: boolean;
+  /** Where this chat works, when that isn't the open folder. */
+  root?: string;
+  /** Its own copy of a project: see worktreeAgent.ts. */
+  copy?: { repo: string; top: string; folder: string; branch: string; base: string };
+  /** The model it keeps, whatever is picked for other chats. */
+  modelId?: string;
+  /** Chats that answer the same question, to compare. */
+  group?: string;
 };
 
 const STORE_PATH = "gear-sessions.json";
@@ -83,6 +91,9 @@ export function deriveTitle(messages: UIMessage[]): string {
         .replace(/<terminal-context[\s\S]*?<\/terminal-context>\s*/g, "")
         .replace(/<selection[\s\S]*?<\/selection>\s*/g, "")
         .replace(/<file[\s\S]*?<\/file>\s*/g, "")
+        .replace(/<note>[\s\S]*?<\/note>\s*/g, "")
+        .replace(/<snippet\b[\s\S]*?<\/snippet>\s*/g, "")
+        .replace(/<Gear-command\b[^>]*>\s*/g, "")
         .trim();
       if (!text) continue;
       const first = text.split("\n")[0].trim();

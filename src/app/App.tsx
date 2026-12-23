@@ -224,6 +224,8 @@ import { openInlineEdit } from "@/modules/ai/inline/inlineEdit";
 import { refreshCatalog } from "@/modules/ai/catalog/refresh";
 import { UsageDialog } from "@/modules/ai/components/UsageDialog";
 import { startAutoCheck } from "@/modules/ai/lib/autoCheck";
+import { startSchedules } from "@/modules/ai/lib/schedules";
+import { isBusyRun } from "@/modules/ai/store/runsStore";
 import { ChatLibrary } from "@/modules/ai/library/ChatLibrary";
 import { refreshVersions } from "@/lib/versions";
 import { installTerminalFeatures } from "@/modules/terminal/features";
@@ -916,12 +918,25 @@ export default function App() {
 	const hasComposer = hasAnyKey(apiKeys) || hasLocalModel || agentEngine;
 
 	const [keysLoaded, setKeysLoaded] = useState(false);
+	const keysReady = useRef(false);
+	keysReady.current = keysLoaded;
 	// Once keys are known: with none (and no local model), an installed Claude
 	// Code / Codex / Gemini CLI becomes the engine, so the AI panel just works.
 	useEffect(() => {
 		if (keysLoaded) void ensureUsableEngine(hasAnyKey(apiKeys) || hasLocalModel);
 	}, [keysLoaded, apiKeys, hasLocalModel]);
 	useEffect(() => startAutoCheck(), []);
+	// Prompts the user set to repeat or to run at a time.
+	useEffect(
+		() =>
+			startSchedules({
+				exists: (id) => useChatStore.getState().sessions.some((s) => s.id === id),
+				idle: (id) => !isBusyRun(id),
+				ready: () => useChatStore.getState().sessionsHydrated && keysReady.current,
+				here: () => useChatStore.getState().live.getWorkspaceRoot(),
+			}),
+		[],
+	);
 	// Keep the model catalog current: on start, when keys change, and every few hours.
 	useEffect(() => {
 		if (!keysLoaded) return;
