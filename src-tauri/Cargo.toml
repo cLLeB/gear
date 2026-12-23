@@ -99,6 +99,12 @@ keyring = { version = "3.6", default-features = false, features = [
 	"windows-native",
 ] }
 window-vibrancy = "0.6"
+# Built-in dictation (modules/voice.rs). Same version tauri already uses.
+windows = { version = "0.61", features = [
+	"Foundation_Collections",
+	"Globalization",
+	"Media_SpeechRecognition",
+] }
 windows-sys = { version = "0.61", features = [
 	"Wdk_System_SystemServices",
 	"Win32_Foundation",

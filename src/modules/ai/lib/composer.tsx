@@ -6,7 +6,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { useWhisperRecording } from "../hooks/useWhisperRecording";
+import { appendSpeech } from "@/modules/voice/engines";
+import { useVoice, type Voice } from "@/modules/voice/useVoice";
 import { expandSnippetTokens, type Snippet } from "../lib/snippets";
 import { tryRunSlashCommand, type SlashCommandMeta } from "./slashCommands";
 import { getOrCreateChat, useChatStore } from "../store/chatStore";
@@ -39,7 +40,6 @@ export const MAX_TEXT_INLINE = 200_000;
 export const ACCEPTED_FILES =
   "image/*,.txt,.md,.json,.yaml,.yml,.toml,.sh,.zsh,.bash,.py,.js,.jsx,.ts,.tsx,.rs,.go,.java,.c,.cpp,.h,.hpp,.html,.css,.csv,.log,.env,.config,.conf,.ini,Dockerfile,.dockerfile";
 
-type Voice = ReturnType<typeof useWhisperRecording>;
 
 type ComposerCtx = {
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
@@ -187,9 +187,9 @@ export function AiComposerProvider({ children }: ProviderProps) {
     });
   }, [pendingSelections, consumeSelections]);
 
-  const voice = useWhisperRecording({
+  const voice = useVoice({
     onResult: (transcript: string) => {
-      setValue((v) => (v ? `${v} ${transcript}` : transcript));
+      setValue((v) => appendSpeech(v, transcript));
       requestAnimationFrame(() => textareaRef.current?.focus());
     },
   });
@@ -500,7 +500,11 @@ export function AiComposerProvider({ children }: ProviderProps) {
     addCommand,
     removeCommand,
     isBusy,
-    submit,
+    // Sending ends dictation, so later words don't land in the emptied box.
+    submit: () => {
+      voice.cancel();
+      submit();
+    },
     stop,
     voice,
     canSend,
