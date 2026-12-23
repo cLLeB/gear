@@ -79,6 +79,42 @@ jobs:
           git commit -m "chore: sync Cargo.lock with the release version"
           git push origin "HEAD:${BRANCH}"
 
+  # GitHub holds back pull_request runs on a branch the bot pushed ("action
+  # required") and marks them failed once the PR is merged, so the release PR
+  # was never checked and every release left two red runs behind. Run the same
+  # checks here instead, and drop the runs that can't start.
+  check-release-pr:
+    needs: [release-please, sync-release-pr-lockfile]
+    if: needs.release-please.outputs.pr != ''
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ fromJSON(needs.release-please.outputs.pr || '{}').headBranchName }}
+    permissions:
+      contents: read
+
+  drop-held-runs:
+    needs: [release-please, sync-release-pr-lockfile]
+    if: needs.release-please.outputs.pr != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete the release PR's runs that wait for approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+        run: |
+          set -euo pipefail
+          # The run for the last push shows up a few seconds after it.
+          sleep 20
+          gh api --paginate --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f branch="$BRANCH" -f event=pull_request -f status=action_required -F per_page=100 \
+            --jq '.workflow_runs[].id' |
+            while read -r id; do
+              echo "Deleting run $id"
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$id"
+            done
+
   # Fallback for the narrow race where the PR is merged in the gap between
   # release-please regenerating the branch and the job above re-adding the lock
   # commit. Normally a no-op that reports "already in sync".
