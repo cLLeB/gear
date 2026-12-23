@@ -1,5 +1,4 @@
-import { highlightingFor, indentUnit, language } from "@codemirror/language";
-import { highlightCode } from "@lezer/highlight";
+import { indentUnit } from "@codemirror/language";
 import {
   type Extension,
   StateEffect,
@@ -25,6 +24,7 @@ import { COMPLETION_CAPABILITIES, type LspCompletionItem, type LspCompletions } 
 import type { LspSignatureHelp } from "./signatureHelp";
 import { showServerDiagnostics } from "@/modules/diagnostics/serverDiagnostics";
 import { setServerProblems } from "@/modules/problems/store";
+import { highlightText } from "@/modules/editor/lib/highlightText";
 import { type LookupKind, lookupProvider } from "@/modules/editor/lib/lookup";
 import { editorViewForPath } from "@/modules/editor/lib/activeEditor";
 import { fileUriToPath, uriKey } from "./uri";
@@ -91,27 +91,7 @@ export async function formatDocumentAndWait(
 
 // ── LSP hover code highlighting + cmd-hover link affordance (e874b39) ──
 function highlightBlock(el: HTMLElement, view: EditorView): void {
-  const lang = view.state.facet(language);
-  const code = el.textContent;
-  if (!lang || !code) return;
-  const frag = document.createDocumentFragment();
-  highlightCode(
-    code,
-    lang.parser.parse(code),
-    { style: (tags) => highlightingFor(view.state, tags) },
-    (text, classes) => {
-      if (!classes) {
-        frag.appendChild(document.createTextNode(text));
-        return;
-      }
-      const span = document.createElement("span");
-      span.className = classes;
-      span.textContent = text;
-      frag.appendChild(span);
-    },
-    () => frag.appendChild(document.createTextNode("\n")),
-  );
-  el.replaceChildren(frag);
+  if (el.textContent) el.replaceChildren(highlightText(view.state, el.textContent));
 }
 
 // Tooltip docs arrive as plain markdown-rendered code; tokenize them with

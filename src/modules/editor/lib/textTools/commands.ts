@@ -40,7 +40,7 @@ import { rewrap } from "./rewrap";
 import { alignLines } from "./align";
 import { resolveAll, type Resolution } from "./conflicts";
 import { gotoConflict, resolveConflictAtCursor } from "../conflictLens";
-import { gotoChange } from "../gitGutter";
+import { gotoChange, showChange, stageChange, undoChange } from "../gitGutter";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import {
   alignDelimited,
@@ -785,6 +785,9 @@ function conflictAtCursor(how: Resolution) {
 export const TEXT_ACTIONS: CodeActionDescriptor[] = [
   { id: "git.nextChange", label: "Git: Go to next change", keywords: ["git", "diff", "change", "hunk", "next", "dirty"], run: (v) => gotoChange(v, 1) },
   { id: "git.prevChange", label: "Git: Go to previous change", keywords: ["git", "diff", "change", "hunk", "previous", "dirty"], run: (v) => gotoChange(v, -1) },
+  { id: "git.showChange", label: "Git: Show what this change replaced", keywords: ["git", "diff", "change", "hunk", "old", "peek", "alt+f3"], run: (v) => showChange(v) },
+  { id: "git.undoChange", label: "Git: Undo the change at the cursor", keywords: ["git", "diff", "change", "hunk", "revert", "discard", "rollback"], run: (v) => undoChange(v) },
+  { id: "git.stageChange", label: "Git: Stage the change at the cursor", keywords: ["git", "diff", "change", "hunk", "add"], run: (v) => stageChange(v) },
   { id: "merge.next", label: "Merge: Next conflict", keywords: ["merge", "conflict", "git", "next"], run: (v) => gotoConflict(v, 1) },
   { id: "merge.prev", label: "Merge: Previous conflict", keywords: ["merge", "conflict", "git", "previous"], run: (v) => gotoConflict(v, -1) },
   { id: "merge.acceptCurrent", label: "Merge: Accept current change", keywords: ["merge", "conflict", "ours", "head"], run: (v) => conflictAtCursor("current")(v) },

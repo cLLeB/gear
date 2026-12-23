@@ -34,7 +34,7 @@ type Options = {
 
 export function useDocument({ path, onDirtyChange }: Options) {
   const [doc, setDoc] = useState<DocumentState>({ status: "loading" });
-  const [dirty, setDirty] = useState(false);
+  const [dirty, showDirty] = useState(false);
   const [reloadCounter, setReloadCounter] = useState(0);
 
   // Track the saved buffer so we can detect changes cheaply.
@@ -48,10 +48,14 @@ export function useDocument({ path, onDirtyChange }: Options) {
   // Path for which the user chose "open anyway" (read past the normal limit).
   // Tied to the path so switching files auto-clears it without a reset effect.
   const forcedPathRef = useRef<string | null>(null);
+  // True at once, not from the next render on: a reload must not throw away
+  // the key that was just typed, and whoever saves may look right after.
   const dirtyRef = useRef(false);
-  useEffect(() => {
-    dirtyRef.current = dirty;
-  }, [dirty]);
+  const setDirty = useCallback((next: boolean) => {
+    dirtyRef.current = next;
+    showDirty(next);
+  }, []);
+  const isDirty = useCallback(() => dirtyRef.current, []);
 
   const autoSave = usePreferencesStore((s) => s.editorAutoSave);
   const autoSaveDelay = usePreferencesStore((s) => s.editorAutoSaveDelay);
@@ -298,5 +302,5 @@ export function useDocument({ path, onDirtyChange }: Options) {
     eolRef.current = eol;
   }, []);
 
-  return { doc, dirty, onChange, save, reload, openAnyway, adoptDiskText, setEol };
+  return { doc, isDirty, onChange, save, reload, openAnyway, adoptDiskText, setEol };
 }

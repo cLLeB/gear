@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { hunkStarts, lineChanges } from "./lineChanges";
+import { Text } from "@codemirror/state";
+import { hunkAt, lineChanges, lineHunks, revertHunk } from "./lineChanges";
 
 describe("lineChanges", () => {
   it("marks added, modified and deleted lines", () => {
@@ -22,14 +23,30 @@ describe("lineChanges", () => {
   });
 });
 
-describe("hunkStarts", () => {
-  it("collapses contiguous lines into hunks", () => {
-    expect(
-      hunkStarts([
-        { line: 2, kind: "modified" },
-        { line: 3, kind: "added" },
-        { line: 9, kind: "deleted" },
-      ]),
-    ).toEqual([2, 9]);
+describe("revertHunk", () => {
+  const undone = (base: string, current: string, i = 0) => {
+    const doc = Text.of(current.split("\n"));
+    const c = revertHunk(doc, lineHunks(base, current)[i]);
+    return current.slice(0, c.from) + c.insert + current.slice(c.to);
+  };
+
+  it("puts the old text back exactly, wherever the change is", () => {
+    const base = "a\nb\nc\n";
+    for (const current of ["X\nb\nc\n", "b\nc\n", "a\nc\n", "a\nb\nc", "a\nb\n", "a\nb\nc\nd", "new\na\nb\nc\n", "a\nb\nnew\nlines\nc\n", "", "a\nB1\nB2\nc\n"]) expect(undone(base, current), JSON.stringify(current)).toBe(base);
+    expect(undone("a", "a\nb")).toBe("a");
+    expect(undone("a\nb", "a")).toBe("a\nb");
+  });
+
+  it("leaves the other changes alone", () => {
+    expect(undone("a\nb\nc\nd\ne", "A\nb\nc\nd\nE", 1)).toBe("A\nb\nc\nd\ne");
+  });
+});
+
+describe("hunkAt", () => {
+  it("finds a change by any of its lines, and a removal by the line after it", () => {
+    const hunks = lineHunks("a\nb\nc\nd\ne", "a\nB\nB2\nc\nd");
+    expect(hunkAt(hunks, 3, 5)?.old).toEqual(["b"]);
+    expect(hunkAt(hunks, 4, 5)).toBeNull();
+    expect(hunkAt(hunks, 5, 5)?.old).toEqual(["e"]);
   });
 });
