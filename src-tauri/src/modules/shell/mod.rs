@@ -372,7 +372,11 @@ pub(crate) fn build_oneshot_command(
     {
         let shell = crate::modules::pty::shell_init::windows_shell_path();
         let mut cmd = Command::new(&shell);
-        cmd.arg("-NoProfile").arg("-Command").arg(command);
+        // Windows' default policy blocks scripts, and npm, npx, pnpm and tsc
+        // start through one. As in Gear's terminals; a policy set by the
+        // machine's administrator still wins.
+        cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"])
+            .arg(command);
         cmd.creation_flags(0x0800_0000);
         Ok(cmd)
     }
@@ -400,4 +404,24 @@ fn drain<R: Read>(reader: &mut R) -> (Vec<u8>, bool) {
         }
     }
     (out, truncated)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runs_script_launchers_like_npm() {
+        let dir = std::env::temp_dir().join(format!("gear-oneshot-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("tool.ps1");
+        std::fs::write(&script, "Write-Output \"ran $args\"").unwrap();
+        let command = format!("& '{}' ok", script.display());
+        let out = build_oneshot_command(&command, &WorkspaceEnv::Local, None)
+            .unwrap()
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ran ok");
+    }
 }
