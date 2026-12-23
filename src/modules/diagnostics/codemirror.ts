@@ -9,6 +9,7 @@ import { linter, type Diagnostic as CmDiagnostic, type Action } from "@codemirro
 import type { EditorView } from "@codemirror/view";
 import type { Extension } from "@codemirror/state";
 import { isAnalyzable } from "@/lib/lang/languages";
+import { besideServer, serverDiagnosticsIn } from "./serverDiagnostics";
 import { runDiagnostics, type Diagnostic } from "./index";
 
 /** Map engine diagnostics to CodeMirror diagnostics, wiring quick-fix actions. */
@@ -57,7 +58,7 @@ export function gearLinter(languageId: string, options: GearLinterOptions = {}):
   return linter(
     (view) => {
       const source = view.state.doc.toString();
-      const diagnostics = runDiagnostics(source, languageId);
+      const diagnostics = besideServer(runDiagnostics(source, languageId), serverDiagnosticsIn(view.state));
       return diagnosticsToCm(diagnostics, source.length);
     },
     { delay: options.delay ?? 400 },

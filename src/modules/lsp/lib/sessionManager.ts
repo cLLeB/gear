@@ -8,8 +8,11 @@ import type { GearLspClient } from "./client";
 import { detectBinary } from "./detect";
 import { getLspNavigator } from "./navigator";
 import { type LspPreset, serverForLanguage } from "./presets";
+import { languageFromExtension } from "@/lib/toolkit/languageFromExtension";
+import { addToOverride, snippetSource } from "@/modules/editor/lib/snippets/library";
 import { useLspRuntimeStore } from "./runtimeStore";
 import type { TauriLspTransport } from "./transport";
+import { clearServerProblems } from "@/modules/problems/store";
 import { fileUriToPath, pathToFileUri } from "./uri";
 
 const IDLE_SHUTDOWN_MS = 3 * 60 * 1000;
@@ -118,18 +121,8 @@ export async function acquireDocExtension(
 
   const uri = pathToFileUri(path);
   const languageId = preset.languages[langId] ?? langId;
-  const [mod, { lspInlayHints }] = await Promise.all([import("./client"), import("./inlayHints")]);
-  const extension: Extension = [
-    mod.lspInteractions({
-      client: managed.client,
-      documentUri: uri,
-      rootPath: managed.root,
-      onExternal: (extUri, line) => {
-        const target = fileUriToPath(extUri);
-        if (target) getLspNavigator()?.openFile(target, line);
-      },
-    }),
-    mod.languageServerWithTransport({
+  const [mod, { lspInlayHints }, { lspCodeActions }, { lspSignatureHelp }] = await Promise.all([import("./client"), import("./inlayHints"), import("./codeActions"), import("./signatureHelp")]);
+  const server = mod.languageServerWithTransport({
       client: managed.client,
       transport: managed.transport,
       rootUri: pathToFileUri(managed.root),
@@ -140,8 +133,23 @@ export async function acquireDocExtension(
       languageId,
       allowHTMLContent: false,
       synchronizationMethod: mod.SynchronizationMethod.Incremental,
-    }) as Extension,
+    }) as Extension;
+  // Its completion list is fixed, so snippets have to be put into it.
+  addToOverride(server, snippetSource(() => path, () => languageFromExtension(path)));
+  const extension: Extension = [
+    mod.lspInteractions({
+      client: managed.client,
+      documentUri: uri,
+      rootPath: managed.root,
+      onExternal: (extUri, line) => {
+        const target = fileUriToPath(extUri);
+        if (target) getLspNavigator()?.openFile(target, line);
+      },
+    }),
+    server,
     lspInlayHints({ client: managed.client, documentUri: uri }),
+    lspCodeActions(managed.client, uri),
+    lspSignatureHelp(managed.client, uri),
   ];
 
   addRef(managed, uri);
@@ -223,6 +231,8 @@ async function createSession(
     onError: (e) => console.error(`[lsp:${preset.id}]`, e),
   });
 
+  transport.onApplyEdit = async (edit) => (await import("./workspaceEdit")).applyWorkspaceEdit(edit, client.doing);
+
   const managed: Managed = {
     key,
     preset,
@@ -262,6 +272,7 @@ function handleServerExit(key: string): void {
   const managed = sessions.get(key);
   if (!managed || managed.closing) return;
   managed.closing = true;
+  clearServerProblems(managed.root);
   if (managed.idleTimer) clearTimeout(managed.idleTimer);
   recordCrash(key);
   sessions.delete(key);
@@ -342,6 +353,7 @@ async function closeSession(managed: Managed): Promise<void> {
     managed.idleTimer = null;
   }
   sessions.delete(managed.key);
+  clearServerProblems(managed.root);
   useLspRuntimeStore.getState().removeSession(managed.key, managed.preset.id);
   await managed.client.shutdownGracefully(SHUTDOWN_TIMEOUT_MS);
   managed.transport.close();

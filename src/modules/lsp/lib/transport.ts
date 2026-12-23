@@ -40,6 +40,8 @@ export class TauriLspTransport implements Transport {
   private onCloseCb: (() => void) | null = null;
   private onErrorCb: ((error: Error) => void) | null = null;
   private backlog: string[] = [];
+  /** Applies an edit the server asks for (code actions that run a command). */
+  onApplyEdit: ((edit: unknown) => Promise<boolean>) | null = null;
   exitInfo: LspExitInfo | null = null;
 
   async start(config: LspSpawnConfig): Promise<void> {
@@ -47,7 +49,8 @@ export class TauriLspTransport implements Transport {
     const onMessage = new Channel<ArrayBuffer>();
     onMessage.onmessage = (buf) => {
       const text = decoder.decode(buf);
-      this.answerServerRequest(text);
+      // Answered here, so not passed on: the library would reply to it as well.
+      if (this.answerServerRequest(text)) return;
       if (this.onMsg) this.onMsg(text);
       else this.backlog.push(text);
     };
@@ -70,17 +73,17 @@ export class TauriLspTransport implements Transport {
   }
 
   // The client library ignores server-to-client requests entirely.
-  private answerServerRequest(text: string): void {
+  private answerServerRequest(text: string): boolean {
     // Cheap pre-check: requests carry both markers; skips a redundant
     // JSON.parse of large notification payloads like publishDiagnostics.
-    if (!text.includes('"id"') || !text.includes('"method"')) return;
+    if (!text.includes('"id"') || !text.includes('"method"')) return false;
     let msg: unknown;
     try {
       msg = JSON.parse(text);
     } catch {
-      return;
+      return false;
     }
-    if (!isServerRequest(msg)) return;
+    if (!isServerRequest(msg)) return false;
     const reply = (body: Record<string, unknown>) =>
       this.send(JSON.stringify({ jsonrpc: "2.0", id: msg.id, ...body }));
     switch (msg.method) {
@@ -88,7 +91,14 @@ export class TauriLspTransport implements Transport {
         const items =
           (msg.params as { items?: unknown[] } | undefined)?.items ?? [];
         reply({ result: items.map(() => null) });
-        return;
+        return true;
+      }
+      case "workspace/applyEdit": {
+        const edit = (msg.params as { edit?: unknown } | undefined)?.edit;
+        void Promise.resolve(this.onApplyEdit?.(edit) ?? false)
+          .catch(() => false)
+          .then((applied) => reply({ result: { applied } }));
+        return true;
       }
       case "window/workDoneProgress/create":
       case "client/registerCapability":
@@ -96,11 +106,12 @@ export class TauriLspTransport implements Transport {
       case "window/showMessageRequest":
       case "workspace/workspaceFolders":
         reply({ result: null });
-        return;
+        return true;
       default:
         reply({
           error: { code: -32601, message: `unhandled method ${msg.method}` },
         });
+        return true;
     }
   }
 

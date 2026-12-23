@@ -171,5 +171,10 @@ export function useNativeView({ tabId, url, visible, device, zoom, onEvent }: Na
     if (key) void browser.devtools(key).catch(() => {});
   }, []);
 
-  return { placeholderRef, open, suspended, error, command, devtools, sync };
+  const pick = useCallback((on: boolean) => {
+    const key = keyRef.current;
+    return key ? browser.pick(key, on) : Promise.reject(new Error("The page isn't open yet"));
+  }, []);
+
+  return { placeholderRef, open, suspended, error, command, devtools, pick, sync };
 }

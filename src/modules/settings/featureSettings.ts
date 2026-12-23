@@ -63,6 +63,7 @@ export const FEATURE_DEFAULTS = {
   "editor.indentRainbow": false,
   "editor.stickyScroll": true,
   "editor.minimap": false,
+  "editor.fontFamily": "",
   "editor.snippets": "[\n  { \"name\": \"Log JSON\", \"lang\": \"js\", \"body\": \"console.log(JSON.stringify(${1:value}, null, 2));\" }\n]",
   "editor.rulers": "",
   "editor.renderWhitespace": false,
@@ -208,6 +209,11 @@ export const FEATURE_META: Record<FeatureKey, Meta> = {
     description: "Tint each indentation level a different colour (handy for YAML and Python).",
     section: "Editor",
   },
+  "editor.fontFamily": {
+    label: "Editor font",
+    description: "Font for code, or several separated by commas in order of preference, e.g. Cascadia Code, Consolas. Leave empty to let Gear pick an installed one.",
+    section: "Editor",
+  },
   "editor.stickyScroll": {
     label: "Sticky scroll",
     description: "Pin the enclosing function / class / heading lines to the top while scrolling; click one to jump to it.",
@@ -220,7 +226,7 @@ export const FEATURE_META: Record<FeatureKey, Meta> = {
   },
   "editor.snippets": {
     label: "Snippets",
-    description: 'Your snippets for "Insert snippet…", as JSON: [{ "name": "…", "lang": "js|py|rs|go|…" (optional), "body": "text with ${1:placeholders}, ${2} and $CURRENT_YEAR" }].',
+    description: 'Your snippets, as JSON: [{ "name": "…", "prefix": "what you type before Tab", "lang": "js|py|rs|go|…" (optional), "body": "text with ${1:placeholders}, ${2} and $CURRENT_YEAR" }]. The project\'s .vscode/*.code-snippets and your VS Code snippets work too.',
     section: "Editor",
     multiline: true,
   },

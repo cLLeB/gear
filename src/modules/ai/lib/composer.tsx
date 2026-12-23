@@ -13,6 +13,15 @@ import { tryRunSlashCommand, type SlashCommandMeta } from "./slashCommands";
 import { getOrCreateChat, useChatStore } from "../store/chatStore";
 import { useSnippetsStore } from "../store/snippetsStore";
 import { useAcpStore } from "../acp/store";
+import { enqueue } from "../store/queueStore";
+import type { UIMessage } from "ai";
+import { noteStopped } from "./autoCheck";
+import { getModel } from "../config";
+import { type FileAttachment, readAttachment, readsPdf } from "./attachments";
+import { rememberPrompt } from "./promptHistory";
+import { toast } from "sonner";
+import { openUsage } from "../components/UsageDialog";
+import { overLimit, usd } from "./usage";
 import { startTurn } from "./checkpoints";
 import { AI_ATTACH_EVENT, type AiAttachDetail } from "./sendToAi";
 import { ambientNote } from "./ambientContext";
@@ -20,25 +29,12 @@ import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
 import { app } from "@/app/appBridge";
 import { currentWorkspaceEnv } from "@/modules/workspace";
 
-export type FileAttachment = {
-  id: string;
-  name: string;
-  kind: "image" | "text" | "selection";
-  mediaType: string;
-  url?: string;
-  text?: string;
-  size: number;
-  /** For kind === "selection": which surface it came from. */
-  source?: "terminal" | "editor";
-};
-
 type MessagePart =
   | { type: "text"; text: string }
   | { type: "file"; mediaType: string; url: string; filename?: string };
 
-export const MAX_TEXT_INLINE = 200_000;
 export const ACCEPTED_FILES =
-  "image/*,.txt,.md,.json,.yaml,.yml,.toml,.sh,.zsh,.bash,.py,.js,.jsx,.ts,.tsx,.rs,.go,.java,.c,.cpp,.h,.hpp,.html,.css,.csv,.log,.env,.config,.conf,.ini,Dockerfile,.dockerfile";
+  "image/*,.pdf,.txt,.md,.json,.yaml,.yml,.toml,.sh,.zsh,.bash,.py,.js,.jsx,.ts,.tsx,.rs,.go,.java,.c,.cpp,.h,.hpp,.html,.css,.csv,.log,.env,.config,.conf,.ini,Dockerfile,.dockerfile";
 
 
 type ComposerCtx = {
@@ -46,7 +42,7 @@ type ComposerCtx = {
   value: string;
   setValue: React.Dispatch<React.SetStateAction<string>>;
   files: FileAttachment[];
-  addFiles: (list: FileList | null) => Promise<void>;
+  addFiles: (list: Iterable<File> | null) => Promise<void>;
   /** Attach a file by absolute path — used by the file explorer's "Attach to Agent". */
   attachFileByPath: (path: string) => Promise<void>;
   removeFile: (id: string) => void;
@@ -194,12 +190,13 @@ export function AiComposerProvider({ children }: ProviderProps) {
     },
   });
 
-  const addFiles = async (list: FileList | null) => {
+  const addFiles = async (list: Iterable<File> | null) => {
     if (!list) return;
     const next: FileAttachment[] = [];
     for (const f of Array.from(list)) {
       const att = await readAttachment(f);
-      if (att) next.push(att);
+      if ("problem" in att) toast.error("Can't attach that", { description: att.problem });
+      else next.push(att);
     }
     if (next.length) setFiles((prev) => [...prev, ...next]);
   };
@@ -227,7 +224,7 @@ export function AiComposerProvider({ children }: ProviderProps) {
   const removeCommand = (name: string) =>
     setPickedCommands((prev) => prev.filter((c) => c.name !== name));
 
-  const attachFileByPath = async (path: string) => {
+  const attachFileByPath = async (path: string): Promise<void> => {
     try {
       type ReadResult =
         | { kind: "text"; content: string; size: number }
@@ -237,10 +234,18 @@ export function AiComposerProvider({ children }: ProviderProps) {
         path,
         workspace: currentWorkspaceEnv(),
       });
-      if (result.kind === "toolarge") return;
       const name = path.split(/[\\/]/).pop() || path;
       const id = `path-${path}`;
       const ext = name.split(".").pop()?.toLowerCase() ?? "";
+      // Too big to paste in, or a PDF an agent can open itself: point to it.
+      const pointTo = (what: string) => attachText(name, `${what}: ${path}\nRead it (or the parts you need) with your file tools.`);
+      if (ext === "pdf") {
+        if (engine !== "gear") return pointTo("PDF file");
+        const { convertFileSrc } = await import("@tauri-apps/api/core");
+        const blob = await (await fetch(convertFileSrc(path))).blob();
+        return addFiles([new File([blob], name, { type: "application/pdf" })]);
+      }
+      if (result.kind === "toolarge") return pointTo("Large file");
       const imageMediaTypes: Record<string, string> = {
         png: "image/png",
         jpg: "image/jpeg",
@@ -310,9 +315,6 @@ export function AiComposerProvider({ children }: ProviderProps) {
   };
 
   const submit = () => {
-    // Gear's own agent can't take a second message mid-turn; the subscription
-    // agents queue it and send it when the turn ends.
-    if (isBusy && engine === "gear") return;
     const trimmed = value.trim();
     if (
       !trimmed &&
@@ -321,6 +323,13 @@ export function AiComposerProvider({ children }: ProviderProps) {
       pickedCommands.length === 0
     )
       return;
+
+    if (files.some((f) => f.kind === "pdf")) {
+      const model = getModel(useChatStore.getState().selectedModelId);
+      if (engine !== "gear") return void toast.error("This agent opens PDFs from disk", { description: "Remove it and attach the file with @, or write its path." });
+      if (!readsPdf(model.provider)) return void toast.error(`${model.label} can't read PDFs`, { description: "Claude, OpenAI and Gemini models can. Switch the model or remove the PDF." });
+    }
+    rememberPrompt(value);
 
     // Slash-command interception. `/plan` toggles plan mode; `/init` rewrites
     // the prompt to the AGENTS.md scan template before sending.
@@ -335,7 +344,8 @@ export function AiComposerProvider({ children }: ProviderProps) {
       const outcome = tryRunSlashCommand(commandSource);
       if (outcome.kind === "handled") {
         setValue("");
-        if (outcome.toast) console.info(outcome.toast);
+        setPickedCommands([]);
+        if (outcome.toast) toast.info(outcome.toast);
         return;
       }
       if (outcome.kind === "send-prompt") {
@@ -409,7 +419,7 @@ export function AiComposerProvider({ children }: ProviderProps) {
     if (composed) parts.push({ type: "text", text: composed });
 
     for (const f of files) {
-      if (f.kind === "image" && f.url) {
+      if ((f.kind === "image" || f.kind === "pdf") && f.url) {
         parts.push({
           type: "file",
           mediaType: f.mediaType,
@@ -435,6 +445,23 @@ export function AiComposerProvider({ children }: ProviderProps) {
     }
 
     if (!sessionId) return;
+    const over = overLimit();
+    if (over) {
+      toast.error(`Monthly limit reached: ${usd(over.spent)} of ${usd(over.limit)}`, { description: "Raise or remove it to go on with Gear AI this month.", action: { label: "Change limit", onClick: openUsage } });
+      return;
+    }
+    const clear = () => {
+      setValue("");
+      setFiles([]);
+      setPickedSnippets([]);
+      setPickedCommands([]);
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    };
+    // Mid-run (or while a tool waits for approval) it goes in after the current step.
+    if (isBusy || status === "awaiting-approval") {
+      enqueue(sessionId, parts as UIMessage["parts"]);
+      return clear();
+    }
     const chat = getOrCreateChat(sessionId);
     // Gear's own agent: this message starts a checkpoint turn too.
     const checkpoint = startTurn();
@@ -444,12 +471,7 @@ export function AiComposerProvider({ children }: ProviderProps) {
     const store = useChatStore.getState();
     store.patchAgentMeta({ hitStepCap: false, compactionNotice: null });
     if (!store.mini.open) store.openMini();
-    setValue("");
-    setFiles([]);
-    setPickedSnippets([]);
-    setPickedCommands([]);
-    // Re-focus immediately after submit so the user can type a follow-up
-    requestAnimationFrame(() => textareaRef.current?.focus());
+    clear();
   };
 
   // Other parts of the app hand things to the agent (a failed run, a terminal error).
@@ -472,13 +494,13 @@ export function AiComposerProvider({ children }: ProviderProps) {
   }, [sendQueued]);
 
   const stop = () => {
+    noteStopped();
     if (engine !== "gear") return useAcpStore.getState().cancel();
     if (!sessionId) return;
     void getOrCreateChat(sessionId).stop();
   };
 
   const canSend =
-    (!isBusy || engine !== "gear") &&
     (value.trim().length > 0 ||
       files.length > 0 ||
       pickedSnippets.length > 0 ||
@@ -513,38 +535,4 @@ export function AiComposerProvider({ children }: ProviderProps) {
   };
 
   return <Ctx.Provider value={ctx}>{children}</Ctx.Provider>;
-}
-
-async function readAttachment(file: File): Promise<FileAttachment | null> {
-  const id = `${file.name}-${file.size}-${file.lastModified}`;
-  if (file.type.startsWith("image/")) {
-    const url = await readAsDataURL(file);
-    return {
-      id,
-      name: file.name,
-      kind: "image",
-      mediaType: file.type || "image/png",
-      url,
-      size: file.size,
-    };
-  }
-  if (file.size > MAX_TEXT_INLINE) return null;
-  const text = await file.text();
-  return {
-    id,
-    name: file.name,
-    kind: "text",
-    mediaType: file.type || "text/plain",
-    text,
-    size: file.size,
-  };
-}
-
-function readAsDataURL(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ""));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
 }

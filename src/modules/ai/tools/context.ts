@@ -1,3 +1,5 @@
+import { needsApproval } from "../lib/permissions";
+
 export type ToolContext = {
   /** Active terminal tab cwd, used to resolve relative paths. Null = home. */
   getCwd: () => string | null;
@@ -21,6 +23,21 @@ export type ToolContext = {
   /** Active chat session id — used by tools that persist per-session state (todos). */
   getSessionId: () => string | null;
 };
+
+/** The permission check for a tool: true when the user has to approve this call. */
+export function asksFirst(tool: string, ctx: ToolContext): (input: unknown) => boolean {
+  return (input) =>
+    needsApproval(tool, (input ?? {}) as Record<string, unknown>, {
+      root: ctx.getWorkspaceRoot(),
+      resolve: (p) => {
+        try {
+          return resolvePath(p, ctx.getCwd());
+        } catch {
+          return null;
+        }
+      },
+    });
+}
 
 export function resolvePath(rawPath: string, cwd: string | null): string {
   if (rawPath.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(rawPath))

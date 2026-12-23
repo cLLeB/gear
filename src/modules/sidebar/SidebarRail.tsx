@@ -20,6 +20,8 @@ import { ContextMenu, ContextMenuCheckboxItem, ContextMenuContent, ContextMenuIt
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useLayoutEffect, useRef, useState } from "react";
 import { fitRailViews, loadHiddenViews, saveHiddenViews } from "./railLayout";
+import { AlertCircleIcon } from "@hugeicons/core-free-icons";
+import { useProblemCounts } from "@/modules/problems/ProblemsPanel";
 import type { SidebarViewId } from "./types";
 
 /** Width of the vertical activity rail beside the sidebar (px). */
@@ -108,12 +110,14 @@ export function SidebarRail({
   onHideSidebar,
 }: Props) {
   const edge = sidebarPosition;
+  const problems = useProblemCounts();
   const all: { id: SidebarViewId; label: string; icon: RailButtonProps["icon"]; badge?: number }[] = [
     { id: "explorer", label: "Files", icon: FolderTreeIcon },
     { id: "search", label: "Search", icon: Search01Icon },
     { id: "source-control", label: "Source Control", icon: FolderGitTwoIcon, badge: changedCount },
     { id: "debug", label: "Run and Debug", icon: Bug01Icon, badge: debugBadge },
     { id: "tests", label: "Testing", icon: TestTube01Icon },
+    { id: "problems", label: "Problems", icon: AlertCircleIcon, badge: problems.errors },
     { id: "database", label: "Database", icon: Database01Icon },
     { id: "containers", label: "Containers", icon: ContainerIcon },
     { id: "remote", label: "Remote (SSH)", icon: CloudServerIcon },

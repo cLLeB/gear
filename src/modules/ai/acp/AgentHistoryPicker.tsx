@@ -1,7 +1,8 @@
-import { Add01Icon, ArrowDown01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
+import { Add01Icon, ArrowDown01Icon, Delete02Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { engineLabel } from "./EngineSwitcher";
+import { openChatLibrary } from "../library/ChatLibrary";
 import { relativeTime } from "./history";
 import { useAcpStore } from "./store";
 
@@ -26,6 +27,10 @@ export function AgentHistoryPicker() {
         <DropdownMenuItem onSelect={() => void newChat()} className="gap-2 text-[12px]">
           <HugeiconsIcon icon={Add01Icon} size={13} />
           New chat
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={openChatLibrary} className="gap-2 text-[12px]" data-open-library>
+          <HugeiconsIcon icon={Search01Icon} size={13} />
+          Search all chats…
         </DropdownMenuItem>
         {history.length > 0 && <DropdownMenuSeparator />}
         {history.length > 0 && <DropdownMenuLabel className="text-[10.5px] font-normal text-muted-foreground">Earlier chats</DropdownMenuLabel>}

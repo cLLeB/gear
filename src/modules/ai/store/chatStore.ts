@@ -14,6 +14,8 @@ import {
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { getEffectiveCustomInstructions } from "@/modules/settings/workspaceConfig";
 import { BUILTIN_AGENTS } from "../lib/agents";
+import { startTurn } from "../lib/checkpoints";
+import { recordUsage } from "../lib/usage";
 import { useAgentsStore } from "./agentsStore";
 import { usePlanStore } from "./planStore";
 import { useTodosStore } from "./todoStore";
@@ -166,7 +168,10 @@ type StoreState = {
   newSession: () => string;
   switchSession: (id: string) => void;
   deleteSession: (id: string) => void;
+  /** A new chat that starts with these messages; the current one stays as it is. */
+  forkSession: (messages: UIMessage[], suffix?: string) => string;
   renameSession: (id: string, title: string) => void;
+  pinSession: (id: string, pinned: boolean) => void;
   /** Persist messages of a session and bump its updatedAt + auto-title. */
   persistMessages: (id: string, messages: UIMessage[]) => void;
 };
@@ -324,6 +329,7 @@ function makeChat(sessionId: string): Chat<UIMessage> {
       useChatStore.getState().patchAgentMeta({ hitStepCap: info.hitStepCap });
     },
     onUsage: (delta) => {
+      recordUsage(useChatStore.getState().selectedModelId, delta);
       const cur = useChatStore.getState().agentMeta.tokens;
       useChatStore.getState().patchAgentMeta({
         tokens: {
@@ -493,6 +499,20 @@ export const useChatStore = create<StoreState>((set, get) => ({
     return id;
   },
 
+  forkSession: (messages, suffix = "branch") => {
+    const from = get().sessions.find((s) => s.id === get().activeSessionId);
+    const id = newSessionId();
+    const now = Date.now();
+    const meta: SessionMeta = { id, title: `${(from?.title || "Chat").replace(/ \((branch|continued)\)$/, "")} (${suffix})`, createdAt: now, updatedAt: now };
+    const next = [meta, ...get().sessions];
+    seedMessages.set(id, structuredClone(messages));
+    void saveMessages(id, messages);
+    set({ sessions: next, activeSessionId: id, agentMeta: IDLE_META });
+    void saveSessionsList(next);
+    void saveActiveId(id);
+    return id;
+  },
+
   switchSession: (id) => {
     if (get().activeSessionId === id) return;
     if (!get().sessions.some((s) => s.id === id)) return;
@@ -544,6 +564,12 @@ export const useChatStore = create<StoreState>((set, get) => ({
     set({ sessions: remaining, activeSessionId: nextActive });
     void saveSessionsList(remaining);
     if (wasActive) void saveActiveId(nextActive);
+  },
+
+  pinSession: (id, pinned) => {
+    const next = get().sessions.map((s) => (s.id === id ? { ...s, pinned } : s));
+    set({ sessions: next });
+    void saveSessionsList(next);
   },
 
   renameSession: (id, title) => {
@@ -614,6 +640,28 @@ export function getChat(sessionId?: string): Chat<UIMessage> | undefined {
   if (sessionId) return chats.get(sessionId);
   const id = useChatStore.getState().activeSessionId;
   return id ? chats.get(id) : undefined;
+}
+
+/** Asks for the last reply again. */
+export async function retryReply(messageId: string): Promise<void> {
+  const id = useChatStore.getState().activeSessionId;
+  if (!id) return;
+  useChatStore.getState().patchAgentMeta({ hitStepCap: false, error: null });
+  await getOrCreateChat(id).regenerate({ messageId });
+}
+
+/** Rewrites a sent message and continues from there; what came after it is dropped. */
+export async function resendEdited(messageId: string, change: (text: string) => string): Promise<void> {
+  const id = useChatStore.getState().activeSessionId;
+  if (!id) return;
+  const chat = getOrCreateChat(id);
+  const at = chat.messages.findIndex((m) => m.id === messageId);
+  if (at < 0) return;
+  const old = chat.messages[at];
+  const parts = old.parts.map((p) => (p.type === "text" ? { ...p, text: change(p.text) } : p));
+  chat.messages = chat.messages.slice(0, at);
+  useChatStore.getState().patchAgentMeta({ hitStepCap: false, error: null, compactionNotice: null });
+  await chat.sendMessage({ role: "user", parts, metadata: { checkpoint: startTurn() } } as Parameters<typeof chat.sendMessage>[0]);
 }
 
 export async function sendMessage(text: string): Promise<boolean> {

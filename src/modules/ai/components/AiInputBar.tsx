@@ -13,9 +13,10 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getModel, useModels } from "@/modules/ai/config";
-import { useComposer, type FileAttachment } from "../lib/composer";
+import type { FileAttachment } from "../lib/attachments";
+import { useComposer } from "../lib/composer";
 import { useWorkspaceFiles } from "../hooks/useWorkspaceFiles";
 import { SLASH_COMMANDS } from "../lib/slashCommands";
 import type { Snippet } from "../lib/snippets";
@@ -25,12 +26,18 @@ import { AGENTS, type AgentDef, detectAgents } from "../acp/agents";
 import { useAcpStore } from "../acp/store";
 import { EngineSwitcher, engineLabel } from "../acp/EngineSwitcher";
 import { AgentSwitcher } from "./AgentSwitcher";
+import { loadLibrary, useLibrary } from "../custom/library";
 import { AttachMenu } from "./AttachMenu";
+import { cycleGearMode, GearModePicker } from "./GearModePicker";
 import { VoiceButton, VoiceStatus } from "@/modules/voice/VoiceButton";
 import { ModePicker } from "../acp/ModePicker";
 import { EffortDropdown, ModelDropdown } from "./AiStatusBarControls";
 import { matchCommands } from "../acp/commandMatch";
-import { FilePickerContent } from "./FilePicker";
+import { FilePickerContent, type PickerEntry } from "./FilePicker";
+import { matchMentions } from "../lib/mentions";
+import { isLongPaste, pasteName } from "../lib/pasted";
+import { isRecalling, recallPrompt } from "../lib/promptHistory";
+import { toast } from "sonner";
 import { SnippetPickerContent, type PickerItem } from "./SnippetPicker";
 
 type SnippetTrigger = {
@@ -112,6 +119,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
   const [trigger, setTrigger] = useState<SnippetTrigger | null>(null);
   const [fileTrigger, setFileTrigger] = useState<FileTrigger | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const shiftHeld = useRef(false);
   const [isDragOver, setIsDragOver] = useState(false);
 
   const catalog = useModels();
@@ -122,6 +130,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
   );
   const hasImageAttachment = c.files.some((f) => f.kind === "image");
   const engine = useAcpStore((s) => s.engine);
+  const takesMidTurn = useAcpStore((s) => s.steers);
   const agentCommands = useAcpStore((s) => s.commands);
   const showVisionWarning = hasImageAttachment && !supportsVision && engine === "gear";
   const workspaceFiles = useWorkspaceFiles(workspaceRoot, fileTrigger !== null);
@@ -137,9 +146,22 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
     return () => window.clearTimeout(t);
   }, [fileTrigger]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     autoresize(c.textareaRef.current);
-  }, [c.value, c.textareaRef]);
+  }, [c.value, c.textareaRef, inPanel]);
+  // A narrower or wider panel wraps the text differently.
+  useEffect(() => {
+    const el = c.textareaRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let width = el.clientWidth;
+    const seen = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      autoresize(el);
+    });
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [c.textareaRef, inPanel]);
 
   const updateTrigger = () => {
     const el = c.textareaRef.current;
@@ -155,10 +177,17 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
 
   useEffect(updateTrigger, [c.value, c.textareaRef]);
 
+  const custom = useLibrary((s) => s.commands);
+  const slashOpen = trigger?.char === "/" && engine === "gear";
+  useEffect(() => {
+    if (slashOpen) void loadLibrary(workspaceRoot);
+  }, [slashOpen, workspaceRoot]);
+
   const filteredItems = useMemo<PickerItem[]>(() => {
     if (!trigger) return [];
     const q = trigger.query;
-    const cmdItems: PickerItem[] = Object.values(SLASH_COMMANDS)
+    // Gear's own commands act on Gear AI; an agent has its own.
+    const cmdItems: PickerItem[] = (engine === "gear" ? Object.values(SLASH_COMMANDS) : [])
       .filter(
         (c) => !q || c.name.includes(q) || c.label.toLowerCase().includes(q),
       )
@@ -168,7 +197,15 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
       engine !== "gear" && trigger.char === "/"
         ? matchCommands(agentCommands, q).map((a) => ({ kind: "agent", name: a.name, description: a.description, hint: a.hint, agent: engineLabel(engine) }))
         : [];
-    if (trigger.char === "/") return [...agentItems, ...cmdItems];
+    // The user's own commands and skills; agents list theirs themselves.
+    const own: PickerItem[] =
+      engine === "gear"
+        ? custom
+            .filter((x) => x.forUser && (!q || x.name.includes(q) || x.description.toLowerCase().includes(q)))
+            .sort((a, b) => Number(b.name.startsWith(q)) - Number(a.name.startsWith(q)))
+            .map((x) => ({ kind: "agent", name: x.name, description: x.description, hint: x.hint, agent: "Your" }))
+        : [];
+    if (trigger.char === "/") return [...agentItems, ...own, ...cmdItems];
     const snipItems: PickerItem[] = snippets
       .filter(
         (s) =>
@@ -179,7 +216,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
       )
       .map((snippet) => ({ kind: "snippet", snippet }));
     return [...cmdItems, ...snipItems];
-  }, [trigger, snippets, engine, agentCommands]);
+  }, [trigger, snippets, engine, agentCommands, custom]);
 
   const FILE_PICKER_CAP = 30;
   const filteredFiles = useMemo<string[]>(() => {
@@ -195,6 +232,13 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
     }
     return out;
   }, [fileTrigger, fileQuery, workspaceFiles.files]);
+
+  // Terminal, problems, changes… first, then files, then folders.
+  const attachEntries = useMemo<PickerEntry[]>(() => {
+    if (!fileTrigger) return [];
+    const mentions = matchMentions(fileQuery, workspaceFiles.files).map((mention) => ({ kind: "mention" as const, mention }));
+    return [...mentions.filter((m) => m.mention.icon !== "folder"), ...filteredFiles.map((path) => ({ kind: "file" as const, path })), ...mentions.filter((m) => m.mention.icon === "folder")];
+  }, [fileTrigger, fileQuery, workspaceFiles.files, filteredFiles]);
 
   const fileTriggerOpen = fileTrigger !== null;
   const snippetTriggerOpen = trigger !== null;
@@ -252,10 +296,30 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
     });
   };
 
+  const onPickEntry = async (entry: PickerEntry) => {
+    if (entry.kind === "file") return onPickFile(entry.path);
+    if (!fileTrigger) return;
+    const m = entry.mention;
+    c.setValue(`${c.value.slice(0, fileTrigger.start)}${c.value.slice(fileTrigger.end)}`);
+    setFileTrigger(null);
+    setActiveIndex(0);
+    const slow = m.icon === "web" ? toast.loading(`Reading ${m.label}…`) : undefined;
+    try {
+      const a = await m.get();
+      if (a) c.attachText(a.name, a.text);
+      else toast.info(m.empty);
+    } catch (e) {
+      toast.error(`Couldn't attach ${m.label}`, { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      if (slow !== undefined) toast.dismiss(slow);
+    }
+    c.textareaRef.current?.focus();
+  };
+
   const pickActive = () => {
     if (fileTrigger) {
-      const file = filteredFiles[activeIndex];
-      if (file) void onPickFile(file);
+      const entry = attachEntries[activeIndex];
+      if (entry) void onPickEntry(entry);
       return;
     }
     const it = filteredItems[activeIndex];
@@ -360,18 +424,27 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                     if (hasImages) {
                       e.preventDefault();
                       void c.addFiles(files);
+                      return;
                     }
+                  }
+                  // Shift held (paste as plain text) keeps it in the message.
+                  const text = e.clipboardData.getData("text/plain");
+                  if (text && isLongPaste(text) && !shiftHeld.current) {
+                    e.preventDefault();
+                    c.attachText(pasteName(text, c.files.map((f) => f.name)), text);
                   }
                 }}
                 onKeyDown={(e) => {
+                  shiftHeld.current = e.shiftKey;
                   // Shift+Tab switches the agent's mode, as in Claude Code.
-                  if (e.key === "Tab" && e.shiftKey && !pickerOpen && useAcpStore.getState().engine !== "gear" && useAcpStore.getState().modes.length > 1) {
+                  if (e.key === "Tab" && e.shiftKey && !pickerOpen && (engine === "gear" || useAcpStore.getState().modes.length > 1)) {
                     e.preventDefault();
-                    useAcpStore.getState().cycleMode();
+                    if (engine === "gear") cycleGearMode();
+                    else useAcpStore.getState().cycleMode();
                     return;
                   }
                   if (pickerOpen) {
-                    const items = fileTrigger ? filteredFiles : filteredItems;
+                    const items = fileTrigger ? attachEntries : filteredItems;
                     if (e.key === "ArrowDown") {
                       e.preventDefault();
                       setActiveIndex((i) =>
@@ -404,6 +477,18 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                       return;
                     }
                   }
+                  // Up in an empty box (or while browsing) brings back earlier messages.
+                  if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && (isRecalling() || (e.key === "ArrowUp" && !c.value))) {
+                    const el = e.currentTarget;
+                    const edge = e.key === "ArrowUp" ? !el.value.slice(0, el.selectionStart).includes("\n") : !el.value.slice(el.selectionEnd).includes("\n");
+                    const text = edge ? recallPrompt(e.key === "ArrowUp" ? -1 : 1, c.value) : null;
+                    if (text !== null) {
+                      e.preventDefault();
+                      c.setValue(text);
+                      requestAnimationFrame(() => el.setSelectionRange(text.length, text.length));
+                      return;
+                    }
+                  }
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
                     c.submit();
@@ -418,7 +503,9 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                 }
                 rows={1}
                 className={cn(
-                  "max-h-40 flex-1 resize-none bg-transparent text-[13px] leading-relaxed outline-none",
+                  // In the panel's column, flex-1 would size the box from its one row and ignore the height set for its text.
+                  inPanel ? "w-full shrink-0" : "flex-1",
+                  "max-h-[40vh] resize-none bg-transparent text-[13px] leading-relaxed outline-none",
                   "placeholder:text-muted-foreground/60",
                 )}
               />
@@ -428,6 +515,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                 <div className="flex min-w-0 items-center gap-1">
                   <AttachMenu />
                   <ModePicker />
+                  {engine === "gear" && <GearModePicker />}
                   {engine === "gear" && <ModelDropdown />}
                   {engine === "gear" && <EffortDropdown />}
                   <div className="flex-1" />
@@ -437,9 +525,9 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                       <HugeiconsIcon icon={StopIcon} size={13} />
                     </Button>
                   )}
-                  {/* While the agent works, a written message can still go: it is queued. */}
-                  {(!c.isBusy || (engine !== "gear" && c.canSend)) && (
-                    <Button type="button" size="icon" onClick={c.submit} disabled={!c.canSend} className="size-7 shrink-0 rounded-lg" aria-label={c.isBusy ? "Queue" : "Send"} title={c.isBusy ? `Queue: sent when ${engineLabel(engine)} finishes (Enter)` : "Send (Enter)"}>
+                  {/* While the agent works, a written message can still go. */}
+                  {(!c.isBusy || c.canSend) && (
+                    <Button type="button" size="icon" onClick={c.submit} disabled={!c.canSend} className="size-7 shrink-0 rounded-lg" aria-label={c.isBusy && engine !== "gear" && !takesMidTurn ? "Queue" : "Send"} title={c.isBusy ? (engine === "gear" ? "Send: Gear reads it after its current step (Enter)" : takesMidTurn ? `Send: ${engineLabel(engine)} reads it at its next step (Enter)` : `Queue: sent when ${engineLabel(engine)} finishes (Enter)`) : "Send (Enter)"}>
                       <HugeiconsIcon icon={ArrowUp02Icon} size={14} strokeWidth={2} />
                     </Button>
                   )}
@@ -449,12 +537,12 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
           </PopoverAnchor>
           {fileTrigger ? (
             <FilePickerContent
-              files={filteredFiles}
+              entries={attachEntries}
               activeIndex={activeIndex}
               indexing={workspaceFiles.indexing}
               truncated={workspaceFiles.truncated}
               hasWorkspace={workspaceRoot !== null}
-              onPick={(f) => void onPickFile(f)}
+              onPick={(e) => void onPickEntry(e)}
               onHover={setActiveIndex}
             />
           ) : (
@@ -611,7 +699,8 @@ function extOf(name: string): string {
 function autoresize(el: HTMLTextAreaElement | null) {
   if (!el) return;
   el.style.height = "auto";
-  el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  // The class caps it at part of the window; past that it scrolls.
+  el.style.height = `${el.scrollHeight}px`;
 }
 
 export type AiInputBarProps = { tabId: number };

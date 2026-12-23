@@ -15,6 +15,9 @@ export type SavedConversation = {
   startedAt: number;
   updatedAt: number;
   items: Item[];
+  pinned?: boolean;
+  /** The user named it: the title no longer follows the first message. */
+  renamed?: boolean;
   /** The agent's own session, to continue the conversation where the agent supports it. */
   sessionId?: string;
   /** Files the agent changed and their content from before, to review or undo later. */
@@ -63,7 +66,9 @@ export function compact(items: Item[], maxChars = MAX_CHARS): Item[] {
 
 export function upsert(list: SavedConversation[], conv: SavedConversation): SavedConversation[] {
   const rest = list.filter((c) => c.id !== conv.id);
-  return [{ ...conv, items: compact(conv.items) }, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
+  const prev = list.find((c) => c.id === conv.id);
+  const kept = prev && { pinned: prev.pinned, renamed: prev.renamed, title: prev.renamed ? prev.title : conv.title };
+  return [{ ...conv, ...kept, items: compact(conv.items) }, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 function readLegacy(): SavedConversation[] {

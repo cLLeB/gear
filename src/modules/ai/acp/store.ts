@@ -13,6 +13,7 @@ import { AcpClient, sliceLines } from "./client";
 import { loadHistory, mergeHistory, type SavedConversation, saveHistory, storableChanges, titleFor, upsert } from "./history";
 import { claim, noteBefore, startTurn } from "../lib/checkpoints";
 import { applyUpdate, type AuthMethod, autoAnswer, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest } from "./protocol";
+import { stepTracker } from "./steering";
 
 const ENGINE_KEY = "gear.ai.engine";
 const modeKey = (engine: EngineId) => `gear.ai.mode.${engine}`;
@@ -77,6 +78,14 @@ interface PendingPermission {
   resolve: (o: PermissionOutcome) => void;
 }
 
+export interface Queued {
+  id: number;
+  text: string;
+  images: { mimeType: string; data: string }[];
+  /** Handed to the running turn ("given" once the agent has it), but not read yet. */
+  steering?: "sending" | "given";
+}
+
 interface AcpState {
   engine: EngineId;
   status: Status;
@@ -95,9 +104,13 @@ interface AcpState {
   setMode: (modeId: string) => void;
   /** Slash commands the agent offers (its built-ins and the user's own). */
   commands: AgentCommand[];
-  /** Messages written while the agent was busy, sent in order as each turn ends. */
-  queued: { id: number; text: string; images: { mimeType: string; data: string }[] }[];
+  /** Messages written while the agent was busy: read at its next step if it can, else sent in order as each turn ends. */
+  queued: Queued[];
   unqueue: (id: number) => void;
+  /** Stop the running turn and send this waiting message now. */
+  sendQueuedNow: (id: number) => void;
+  /** The agent reads messages while it works, instead of after its turn. */
+  steers: boolean;
   /** Next mode in the agent's list (Shift+Tab, as in Claude Code). */
   cycleMode: () => void;
   reset: () => Promise<void>;
@@ -109,7 +122,11 @@ interface AcpState {
   newChat: () => Promise<void>;
   /** Show a saved conversation (read-only; sending starts a new chat). */
   openSaved: (id: string) => Promise<void>;
+  /** Rename or pin a saved conversation. */
+  updateSaved: (id: string, patch: Pick<SavedConversation, "title" | "renamed"> | Pick<SavedConversation, "pinned">) => void;
   deleteSaved: (id: string) => void;
+  /** Add a conversation held elsewhere (a Claude Code session from the terminal). */
+  adopt: (saved: SavedConversation) => void;
   /** Files the agent wrote in the live conversation, with their content from before. */
   changes: FileChange[];
   /** Put one file back as it was before the agent touched it (deleting it if the agent created it). */
@@ -134,6 +151,7 @@ let conversationStarted = 0;
 // transcript is already on screen, so those updates are dropped.
 let replaying = false;
 let resumed = false;
+const step = stepTracker();
 
 const cwdNow = () => app().workspaceRoot() ?? null;
 
@@ -142,6 +160,11 @@ function abs(path: string): string {
   const root = sessionCwd ?? cwdNow() ?? "";
   return `${root.replace(/[\\/]+$/, "")}/${path}`;
 }
+
+const promptParts = (c: AcpClient, text: string, images: { mimeType: string; data: string }[]) => [
+  { type: "text", text },
+  ...(c.info?.agentCapabilities?.promptCapabilities?.image ? images.map((i) => ({ type: "image", ...i })) : []),
+];
 
 export const useAcpStore = create<AcpState>((set, get) => {
   /** Write the live conversation into the history (nothing to save until the user said something). */
@@ -227,6 +250,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
   const handlers = {
     onUpdate: (sid: string, update: Parameters<typeof applyUpdate>[1]) => {
       if (replaying || sid !== sessionId) return;
+      if (step.begins(update)) showRead();
       set((s) => ({ items: applyUpdate(s.items, update) }));
       if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") trackToolCall(update as Parameters<typeof trackToolCall>[0]);
       const u = update as { sessionUpdate: string; currentModeId?: string; availableCommands?: { name: string; description?: string; input?: { hint?: string } | null }[] };
@@ -281,6 +305,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     client = c;
     try {
       const info = await c.start(saved.cwd);
+      set({ steers: c.canSteer });
       if (!info.agentCapabilities?.loadSession) {
         await stopClient();
         return false;
@@ -314,6 +339,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     client = c;
     try {
       const info = await c.start(cwd);
+      set({ steers: c.canSteer });
       try {
         const s = await c.newSession(cwd ?? ".");
         sessionId = s.sessionId;
@@ -337,6 +363,26 @@ export const useAcpStore = create<AcpState>((set, get) => {
       await stopClient();
       return false;
     }
+  };
+
+  /** Hand a waiting message to the running turn. It stays in the queue until the agent reads it. */
+  const steer = async (q: Queued) => {
+    const c = client;
+    const mark = (steering: Queued["steering"]) => set((s) => ({ queued: s.queued.map((x) => (x.id === q.id ? { ...x, steering } : x)) }));
+    if (!c?.canSteer || !sessionId) return;
+    mark("sending");
+    step.handedOver();
+    // Not taken: it goes when the turn ends, like any other.
+    const taken = await c.steer(sessionId, promptParts(c, q.text, q.images)).catch(() => false);
+    mark(taken ? "given" : undefined);
+  };
+
+  /** The agent has read what it was handed: it belongs to the conversation now. */
+  const showRead = () => {
+    const read = get().queued.filter((q) => q.steering);
+    if (!read.length) return;
+    set((s) => ({ queued: s.queued.filter((q) => !read.includes(q)), items: [...s.items, ...read.map((q): Item => ({ kind: "user", text: q.text, checkpoint: startTurn() }))] }));
+    persistSoon();
   };
 
   const stopClient = async () => {
@@ -368,7 +414,9 @@ export const useAcpStore = create<AcpState>((set, get) => {
     },
     send: async (text, images = []) => {
       if (get().status === "working" || get().status === "starting") {
-        set((s) => ({ queued: [...s.queued, { id: ++queueSeq, text, images }] }));
+        const q: Queued = { id: ++queueSeq, text, images };
+        set((s) => ({ queued: [...s.queued, q] }));
+        if (get().status === "working") await steer(q);
         return;
       }
       // Writing from a saved conversation continues it when the agent can
@@ -392,14 +440,27 @@ export const useAcpStore = create<AcpState>((set, get) => {
       if (!(await ensureSession()) || !client || !sessionId) return;
       set({ status: "working" });
       try {
-        const prompt = [{ type: "text", text }, ...(client.info?.agentCapabilities?.promptCapabilities?.image ? images.map((i) => ({ type: "image", ...i })) : [])];
-        const stop = await client.prompt(sessionId, prompt);
+        step.reset();
+        const turn = client.prompt(sessionId, promptParts(client, text, images));
+        // Written while the agent was starting: it can have them now.
+        for (const q of get().queued) void steer(q);
+        const stop = await turn;
+        // Stopping takes back what it hadn't read; otherwise the turn ends only once it has.
+        if (stop !== "cancelled") {
+          const unsent = get().queued.filter((q) => q.steering !== "given");
+          if (unsent.length < get().queued.length) {
+            set((s) => ({ queued: s.queued.filter((q) => q.steering === "given") }));
+            showRead();
+            set((s) => ({ queued: [...unsent, ...s.queued] }));
+          }
+        }
         persistSoon();
         set((s) => ({ status: "idle", items: stop === "refusal" ? [...s.items, { kind: "notice", tone: "error", text: "The agent declined to continue." }] : stop === "max_tokens" || stop === "max_turn_requests" ? [...s.items, { kind: "notice", tone: "info", text: "The agent stopped at its limit. Ask it to continue." }] : s.items }));
       } catch (e) {
         if (isAuthError(e)) set({ status: "signin", authMethods: client?.info?.authMethods ?? [] });
         else set({ status: "error", error: e instanceof Error ? e.message : String(e) });
       }
+      set((s) => ({ queued: s.queued.map((q) => ({ ...q, steering: undefined })) }));
       persist();
       // The next queued message goes once this turn is over (not after an error).
       const next = get().status === "idle" ? get().queued[0] : undefined;
@@ -410,6 +471,18 @@ export const useAcpStore = create<AcpState>((set, get) => {
     },
     queued: [],
     commands: [],
+    steers: false,
+    sendQueuedNow: (id) => {
+      const q = get().queued.find((x) => x.id === id);
+      if (!q) return;
+      // The end of a turn sends the first one waiting.
+      set((s) => ({ queued: [q, ...s.queued.filter((x) => x.id !== id)] }));
+      if (get().status === "working") get().cancel();
+      else if (get().status !== "starting") {
+        get().unqueue(id);
+        void get().send(q.text, q.images);
+      }
+    },
     unqueue: (id) => set((s) => ({ queued: s.queued.filter((q) => q.id !== id) })),
     cancel: () => {
       if (client && sessionId) client.cancel(sessionId);
@@ -493,6 +566,16 @@ export const useAcpStore = create<AcpState>((set, get) => {
       await stopClient();
       startFresh();
       set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id, changes: saved.changes ?? [] });
+    },
+    updateSaved: (id, patch) => {
+      const history = get().history.map((c) => (c.id === id ? { ...c, ...patch } : c));
+      saveHistory(history);
+      set({ history });
+    },
+    adopt: (saved) => {
+      const history = upsert(get().history, saved);
+      saveHistory(history);
+      set({ history });
     },
     deleteSaved: (id) => {
       const history = get().history.filter((c) => c.id !== id);

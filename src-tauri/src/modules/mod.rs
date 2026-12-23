@@ -4,6 +4,8 @@ pub mod app_menu;
 pub mod bench;
 pub mod browser;
 pub mod chronicle;
+pub mod claude_sessions;
+pub mod claude_usage;
 pub mod control;
 pub mod dap;
 pub mod db;

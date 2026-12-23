@@ -4,6 +4,11 @@ import { applyUpdate, autoAnswer, isAuthError, type Item, lastAgentText, type Se
 const fold = (updates: SessionUpdate[], start: Item[] = []) => updates.reduce(applyUpdate, start);
 
 describe("ACP conversation reducer", () => {
+  it("keeps separate replies apart and streamed pieces together", () => {
+    const say = (text: string, messageId: string) => ({ sessionUpdate: "agent_message_chunk", content: { type: "text", text }, messageId }) as const;
+    const items = [say("one ", "a"), say("two", "a"), say("PINE", "b"), say("APPLE", "b")].reduce<Item[]>((all, u) => applyUpdate(all, u), []);
+    expect(items).toEqual([{ kind: "agent", text: "one two\n\nPINEAPPLE", messageId: "b" }]);
+  });
   it("joins streamed message and thought chunks", () => {
     const items = fold([
       { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Looking " } },

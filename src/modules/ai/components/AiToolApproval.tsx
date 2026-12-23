@@ -15,6 +15,8 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ToolUIPart } from "ai";
 import { memo } from "react";
+import { isEditTool, ruleFor, usePermissions } from "../lib/permissions";
+import { useChatStore } from "../store/chatStore";
 
 type Props = {
   part: Extract<ToolUIPart, { state: "approval-requested" }>;
@@ -31,7 +33,23 @@ const TOOL_META: Record<string, { label: string; icon: typeof FilePlusIcon }> =
     bash_run: { label: "Run shell command", icon: TerminalIcon },
     bash_background: { label: "Spawn background process", icon: TerminalIcon },
     web_fetch: { label: "Read a web page", icon: Globe02Icon },
+    remember: { label: "Remember this for future chats", icon: ToolsIcon },
   };
+
+/** The "don't ask again" choice for a call, when there is a safe one. */
+function alwaysAllow(tool: string, input: Record<string, unknown>): { label: string; title: string; apply: () => void } | null {
+  if (isEditTool(tool)) {
+    if (usePermissions.getState().mode !== "ask") return null;
+    return { label: "Accept all edits", title: "Edit files in this project without asking from now on (switch back in the mode menu)", apply: () => usePermissions.getState().setMode("edits") };
+  }
+  const rule = ruleFor(tool, input, useChatStore.getState().live.getWorkspaceRoot());
+  if (!rule) return null;
+  return {
+    label: rule.prefix ? `Always allow ${rule.prefix}` : "Always allow this tool",
+    title: "In this project. Remove it any time from the mode menu.",
+    apply: () => usePermissions.getState().addRule(rule),
+  };
+}
 
 function AiToolApprovalImpl({ part, toolName, onRespond }: Props) {
   const mcp = /^mcp__(.+?)__(.+)$/.exec(toolName);
@@ -39,6 +57,7 @@ function AiToolApprovalImpl({ part, toolName, onRespond }: Props) {
   const label = meta?.label ?? toolName;
   const Icon = meta?.icon ?? ToolsIcon;
   const input = part.input as Record<string, unknown>;
+  const always = alwaysAllow(toolName, input);
 
   return (
     <div className="overflow-hidden rounded-xl border border-amber-500/40 bg-amber-500/[0.07] shadow-sm" data-ai-approval>
@@ -68,11 +87,27 @@ function AiToolApprovalImpl({ part, toolName, onRespond }: Props) {
           <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={2} />
           Deny
         </Button>
+        {always && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              always.apply();
+              onRespond(true);
+            }}
+            className="h-7 min-w-0 shrink rounded-lg text-[11px]"
+            title={always.title}
+            data-ai-always
+          >
+            <span className="truncate">{always.label}</span>
+          </Button>
+        )}
         <Button
           size="sm"
           variant="default"
           onClick={() => onRespond(true)}
           className="h-7 gap-1.5 rounded-lg text-[11px]"
+          data-ai-approve
         >
           <HugeiconsIcon icon={Tick02Icon} size={12} strokeWidth={2} />
           Approve
@@ -164,6 +199,14 @@ function PreviewBlock({
           {edits.length} edit{edits.length === 1 ? "" : "s"} · review in the
           diff tab
         </div>
+      </div>
+    );
+  }
+  if (toolName === "remember") {
+    return (
+      <div className="space-y-0.5 text-[11.5px]">
+        <div>{String(input.note ?? "")}</div>
+        <div className="text-[10.5px] text-muted-foreground/80">{input.scope === "project" ? "Saved in this project's AGENTS.md" : "Saved for every project, in ~/.gear/AGENTS.md"}</div>
       </div>
     );
   }

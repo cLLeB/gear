@@ -26,6 +26,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { lintCommitMessage } from "./commitLint";
 import { useFeature } from "@/modules/settings/useFeature";
+import { ReviewButton } from "@/modules/ai/review/ReviewButton";
 import {
   Tooltip,
   TooltipContent,
@@ -806,36 +807,39 @@ export const SourceControlPanel = memo(function SourceControlPanel({
                 </span>
               </div>
 
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <label className="flex w-fit cursor-pointer items-center gap-1.5 text-[10.5px] text-muted-foreground select-none">
-                    <Checkbox
-                      checked={scm.amend}
-                      disabled={!!scm.actionBusy}
-                      onCheckedChange={(next) => scm.setAmend(next === true)}
-                      className="size-3"
-                    />
-                    <span
-                      className={cn(
-                        scm.amend && "font-medium text-foreground/85",
-                      )}
-                    >
-                      Amend last commit
-                    </span>
-                  </label>
-                </TooltipTrigger>
-                <TooltipContent
-                  side="bottom"
-                  className={cn(
-                    SOURCE_CONTROL_TOOLTIP_CLASS,
-                    "max-w-64 text-[10.5px]",
-                  )}
-                >
-                  Replaces the previous commit instead of adding one. If it was
-                  already pushed, the remote will reject the next push until you
-                  force it.
-                </TooltipContent>
-              </Tooltip>
+              <div className="flex items-center justify-between gap-2">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <label className="flex w-fit cursor-pointer items-center gap-1.5 text-[10.5px] text-muted-foreground select-none">
+                      <Checkbox
+                        checked={scm.amend}
+                        disabled={!!scm.actionBusy}
+                        onCheckedChange={(next) => scm.setAmend(next === true)}
+                        className="size-3"
+                      />
+                      <span
+                        className={cn(
+                          scm.amend && "font-medium text-foreground/85",
+                        )}
+                      >
+                        Amend last commit
+                      </span>
+                    </label>
+                  </TooltipTrigger>
+                  <TooltipContent
+                    side="bottom"
+                    className={cn(
+                      SOURCE_CONTROL_TOOLTIP_CLASS,
+                      "max-w-64 text-[10.5px]",
+                    )}
+                  >
+                    Replaces the previous commit instead of adding one. If it was
+                    already pushed, the remote will reject the next push until you
+                    force it.
+                  </TooltipContent>
+                </Tooltip>
+                <ReviewButton />
+              </div>
 
               <div className="grid w-full grid-cols-2 gap-1.5">
                 <Tooltip>

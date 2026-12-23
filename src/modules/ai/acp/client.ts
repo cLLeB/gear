@@ -33,6 +33,9 @@ export class AcpClient {
   private nextId = 1;
   private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void }>();
   private exited = false;
+  private stopped = false;
+  /** Starting, with another way to start left: an exit isn't final yet. */
+  private retries = false;
   private stderr: string[] = [];
   info: InitializeResult | null = null;
 
@@ -48,9 +51,29 @@ export class AcpClient {
   }
 
   async start(cwd: string | null): Promise<InitializeResult> {
+    const { fallback, launch } = this.def;
+    if (!fallback) return this.launch(cwd, launch.args);
+    this.retries = true;
+    try {
+      return await this.launch(cwd, launch.args);
+    } catch (e) {
+      // `name@*` has a folder of its own, takes any version already there and
+      // needs no network, so npm has nothing to replace or look up.
+      if (!this.exited || this.stopped || !this.stderr.some((l) => /^npm (error|ERR!)/.test(l))) throw e;
+      await invoke("acp_stop", { id: this.id }).catch(() => {});
+      this.retries = false;
+      this.exited = false;
+      this.stderr = [];
+      return await this.launch(cwd, fallback);
+    } finally {
+      this.retries = false;
+    }
+  }
+
+  private async launch(cwd: string | null, args: string[]): Promise<InitializeResult> {
     const channel = new Channel<AgentOutput>();
     channel.onmessage = (m) => this.onOutput(m);
-    await invoke("acp_start", { id: this.id, program: this.def.launch.program, args: this.def.launch.args, cwd, env: null, onOutput: channel });
+    await invoke("acp_start", { id: this.id, program: this.def.launch.program, args, cwd, env: null, onOutput: channel });
     this.info = await this.request<InitializeResult>("initialize", {
       protocolVersion: PROTOCOL_VERSION,
       clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false },
@@ -90,6 +113,16 @@ export class AcpClient {
     return r.stopReason;
   }
 
+  get canSteer(): boolean {
+    return this.info?._meta?.steering?.supported === true;
+  }
+
+  /** Put a message into the running turn. False when no turn was running any more: send it as a prompt. */
+  async steer(sessionId: string, prompt: { type: string; [k: string]: unknown }[]): Promise<boolean> {
+    const r = await this.request<{ outcome?: string }>("_session/steering", { sessionId, prompt, _meta: { steering: { idleBehavior: "promptRequired" } } });
+    return r?.outcome !== "promptRequired";
+  }
+
   cancel(sessionId: string): void {
     this.notify("session/cancel", { sessionId });
   }
@@ -101,6 +134,7 @@ export class AcpClient {
   async stop(): Promise<void> {
     this.failPending(new RpcError("The agent was stopped.", -1));
     this.exited = true;
+    this.stopped = true;
     await invoke("acp_stop", { id: this.id }).catch(() => {});
   }
 
@@ -134,7 +168,7 @@ export class AcpClient {
       this.exited = true;
       this.stderr = m.stderr.length ? m.stderr : this.stderr;
       this.failPending(new RpcError(this.exitMessage(m.code), -1));
-      this.handlers.onExit?.(m.code, this.stderr);
+      if (!this.retries) this.handlers.onExit?.(m.code, this.stderr);
       return;
     }
     let msg: { id?: number | string; method?: string; params?: unknown; result?: unknown; error?: { code: number; message: string; data?: unknown } };

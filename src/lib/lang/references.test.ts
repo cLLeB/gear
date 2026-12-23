@@ -41,6 +41,10 @@ describe("findDefinition", () => {
 });
 
 describe("unusedBindings", () => {
+  it("leaves exported ones alone", () => {
+    expect(unusedBindings("export const a = 1;\nexport const { b, c } = x();\nconst d = 2;\n", "typescript").map((u) => u.binding.name)).toEqual(["d"]);
+  });
+
   it("reports a declared-but-never-read local", () => {
     const src = "function f() {\n  const used = 1;\n  const dead = 2;\n  return used;\n}\n";
     const unused = unusedBindings(src, "javascript").map((u) => u.binding.name);

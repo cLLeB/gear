@@ -8,7 +8,9 @@
 //! Gear's commands. Navigation is limited to web schemes, so a page cannot
 //! send the webview to `file:` or app-internal URLs.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
@@ -61,6 +63,42 @@ enum BrowserEvent {
         key: String,
         combo: String,
     },
+    /// The element the user picked for the AI, as JSON (or `cancelled`).
+    Picked {
+        key: String,
+        data: String,
+    },
+}
+
+/// Views where the user is picking an element, with the token its answer must
+/// carry: a page can't report a pick that wasn't asked for.
+static PICKING: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+const PICK_SCRIPT: &str = include_str!("browser_pick.js");
+const MAX_PICK: usize = 64 * 1024;
+
+fn pick_script(token: &str, stop: bool) -> String {
+    PICK_SCRIPT
+        .replace("__TOKEN__", token)
+        .replace("__STOP__", if stop { "true" } else { "false" })
+}
+
+/// The JSON a `gear-pick:<token>:<data>` URL carries, if `token` is the one expected.
+pub(crate) fn picked_data(url: &Url, token: &str) -> Option<String> {
+    if url.scheme() != "gear-pick" || token.is_empty() || url.as_str().len() > MAX_PICK * 3 {
+        return None;
+    }
+    let data = url.path().strip_prefix(token)?.strip_prefix(':')?;
+    let data = percent_decode(data);
+    (data.len() <= MAX_PICK && serde_json::from_str::<serde_json::Value>(&data).is_ok())
+        .then_some(data)
+}
+
+fn take_pick(key: &str, url: &Url) -> Option<String> {
+    let mut picking = PICKING.lock().ok()?;
+    let map = picking.as_mut()?;
+    let data = picked_data(url, map.get(key)?)?;
+    map.remove(key);
+    Some(data)
 }
 
 /// Gear shortcuts the page hands back to Gear (`mod` is Ctrl, or Cmd on
@@ -304,6 +342,21 @@ pub async fn browser_open<R: Runtime>(
                 }
                 return false;
             }
+            if url.scheme() == "gear-pick" {
+                if let Some(data) = take_pick(&k1, url) {
+                    if let Some(main) = a1.get_webview("main") {
+                        let _ = main.set_focus();
+                    }
+                    emit(
+                        &a1,
+                        BrowserEvent::Picked {
+                            key: k1.clone(),
+                            data,
+                        },
+                    );
+                }
+                return false;
+            }
             if allowed_url(url) {
                 emit(
                     &a1,
@@ -454,6 +507,29 @@ pub fn browser_command<R: Runtime>(
     }
 }
 
+/// Starts (or stops) picking an element in the page for the AI.
+#[tauri::command]
+pub fn browser_pick<R: Runtime>(app: AppHandle<R>, key: String, on: bool) -> Result<(), String> {
+    let w = webview(&app, &key)?;
+    let mut token = String::new();
+    {
+        let mut picking = PICKING.lock().map_err(|e| e.to_string())?;
+        let map = picking.get_or_insert_with(HashMap::new);
+        if on {
+            let mut bytes = [0u8; 16];
+            getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
+            token = bytes.iter().map(|b| format!("{b:02x}")).collect();
+            map.insert(key, token.clone());
+        } else {
+            map.remove(&key);
+        }
+    }
+    if on {
+        let _ = w.set_focus();
+    }
+    w.eval(pick_script(&token, !on)).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn browser_set_zoom<R: Runtime>(
     app: AppHandle<R>,
@@ -512,6 +588,22 @@ mod tests {
         let script = shortcut_script();
         assert!(script.contains("\"mod+shift+p\""));
         assert!(script.contains("e.isTrusted"));
+    }
+
+    #[test]
+    fn picks_need_the_token_they_were_asked_with() {
+        let u = |s: &str| Url::parse(s).unwrap();
+        let ok = u("gear-pick:abc:%7B%22name%22%3A%22a%3Ab%22%7D");
+        assert_eq!(
+            picked_data(&ok, "abc").as_deref(),
+            Some(r#"{"name":"a:b"}"#)
+        );
+        assert_eq!(picked_data(&ok, "other"), None);
+        assert_eq!(picked_data(&ok, ""), None);
+        assert_eq!(picked_data(&u("gear-pick:abc:not-json"), "abc"), None);
+        assert_eq!(picked_data(&u("https://x.test/abc:%7B%7D"), "abc"), None);
+        assert!(pick_script("t0k", false).contains("const TOKEN = \"t0k\""));
+        assert!(pick_script("", true).contains("\"true\" === \"true\""));
     }
 
     #[test]

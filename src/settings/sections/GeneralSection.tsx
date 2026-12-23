@@ -1,3 +1,4 @@
+import { EditorImportDialog, openEditorImport } from "@/modules/vscode/ImportDialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -697,6 +698,10 @@ export function GeneralSection() {
           >
             Import settings
           </Button>
+          <Button variant="outline" className="h-8 rounded-none px-3 text-[12px]" onClick={openEditorImport}>
+            Import from VS Code or Cursor…
+          </Button>
+          <EditorImportDialog />
           <input
             ref={importInputRef}
             type="file"

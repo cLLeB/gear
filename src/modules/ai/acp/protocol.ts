@@ -67,6 +67,8 @@ export interface InitializeResult {
   agentCapabilities?: { loadSession?: boolean; promptCapabilities?: { image?: boolean; embeddedContext?: boolean }; mcpCapabilities?: { http?: boolean; sse?: boolean } };
   authMethods?: AuthMethod[];
   agentInfo?: { name: string; version?: string; title?: string } | null;
+  /** Extensions the agent offers; steering is a message put into the running turn. */
+  _meta?: { steering?: { supported?: boolean } } | null;
 }
 
 export interface NewSessionResult {
@@ -90,7 +92,7 @@ export interface ToolItem {
 export type Item =
   /** checkpoint: the turn this message started, to restore files to before it. */
   | { kind: "user"; text: string; checkpoint?: number }
-  | { kind: "agent"; text: string }
+  | { kind: "agent"; text: string; /** The reply its last text came from. */ messageId?: string }
   | { kind: "thought"; text: string }
   | ToolItem
   | { kind: "plan"; entries: PlanEntry[] }
@@ -118,8 +120,13 @@ export function applyUpdate(items: Item[], u: SessionUpdate): Item[] {
       const text = blockText((u as { content: ContentBlock }).content);
       if (!text) return items;
       const last = items[items.length - 1];
-      if (last && last.kind === kind) return [...items.slice(0, -1), { ...last, text: last.text + text }];
-      return [...items, { kind, text } as Item];
+      const id = (u as { messageId?: string | null }).messageId ?? undefined;
+      if (last && last.kind === kind) {
+        // Two replies in a row are two paragraphs, not one run-on line.
+        const next = kind === "agent" && id && (last as { messageId?: string }).messageId && id !== (last as { messageId?: string }).messageId;
+        return [...items.slice(0, -1), { ...last, text: last.text + (next ? "\n\n" : "") + text, ...(kind === "agent" && id ? { messageId: id } : {}) } as Item];
+      }
+      return [...items, { kind, text, ...(kind === "agent" && id ? { messageId: id } : {}) } as Item];
     }
     case "tool_call":
     case "tool_call_update": {

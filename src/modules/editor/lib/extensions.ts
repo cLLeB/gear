@@ -80,7 +80,7 @@ export function buildSharedExtensions(): Extension[] {
         padding: "8px",
       },
       ".cm-scroller": {
-        fontFamily: detectMonoFontFamily(),
+        fontFamily: `var(--editor-font-family, ${detectMonoFontFamily()})`,
         fontSize: "calc(var(--editor-font-size, 13px) * var(--app-zoom, 1))",
         lineHeight: "1.55",
         backgroundColor: "transparent !important",

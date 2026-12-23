@@ -17,6 +17,7 @@ import {
   Folder01Icon,
   FolderAddIcon,
   FolderOpenIcon,
+  Globe02Icon,
   GlobalSearchIcon,
   RobotIcon,
   SparklesIcon,
@@ -50,6 +51,10 @@ const TOOL_META: Record<string, { label: string; icon: typeof File01Icon }> = {
   open_preview: { label: "Preview", icon: EyeIcon },
   run_subagent: { label: "Subagent", icon: RobotIcon },
   todo_write: { label: "Todos", icon: CheckListIcon },
+  remember: { label: "Remember", icon: SparklesIcon },
+  use_skill: { label: "Skill", icon: SparklesIcon },
+  web_fetch: { label: "Read page", icon: Globe02Icon },
+  web_search: { label: "Web search", icon: GlobalSearchIcon },
 };
 
 const STATUS_DOT: Record<ToolPart["state"], string> = {
@@ -91,17 +96,25 @@ function deriveSummary(toolName: string, input: unknown): string | null {
       return str("command");
     case "bash_logs":
     case "bash_kill":
-      return str("id");
+      return typeof i.handle === "number" ? `#${i.handle}` : null;
     case "grep":
       return str("pattern") ?? str("query");
     case "glob":
       return str("pattern");
+    case "web_fetch":
+      return str("url");
+    case "remember":
+      return str("note");
+    case "use_skill":
+      return str("name");
+    case "web_search":
+      return str("query");
     case "suggest_command":
       return str("intent") ?? str("description");
     case "open_preview":
       return str("path") ?? str("url");
     case "run_subagent":
-      return str("agent") ?? str("task");
+      return str("description") ?? str("type");
     case "todo_write": {
       const items = Array.isArray(i.todos) ? i.todos : null;
       return items
@@ -146,7 +159,8 @@ const ToolImpl = ({
 }: ToolProps) => {
   const meta = TOOL_META[toolName];
   const Icon = meta?.icon ?? ToolsIcon;
-  const label = meta?.label ?? toolName;
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(toolName);
+  const label = meta?.label ?? (mcp ? `${mcp[1]} · ${mcp[2]}` : toolName);
   const summary = deriveSummary(toolName, input);
   const isError = state === "output-error";
   const open = defaultOpen ?? isError;

@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import { PreviewAddressBar, type PreviewAddressBarHandle } from "./PreviewAddressBar";
 import { IS_MAC } from "@/lib/platform";
 import { type BrowserEvent, DEVICES, type Device, keyEventInit } from "./lib/nativeBrowser";
+import { sendToAi } from "@/modules/ai/lib/sendToAi";
+import { describePick, parsePick } from "./lib/pickedElement";
 import { useNativeView } from "./lib/useNativeView";
 
 export type PreviewPaneHandle = {
@@ -32,6 +34,7 @@ type Props = {
 export const PreviewPane = forwardRef<PreviewPaneHandle, Props>(function PreviewPane({ tabId, url, visible, onUrlChange, onTitleChange }, ref) {
   const addressRef = useRef<PreviewAddressBarHandle>(null);
   const [loading, setLoading] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [device, setDevice] = useState<Device>(DEVICES[0]);
 
@@ -42,6 +45,8 @@ export const PreviewPane = forwardRef<PreviewPaneHandle, Props>(function Preview
         break;
       case "loading":
         setLoading(true);
+        // The picker lives in the page that is going away.
+        setPicking(false);
         break;
       case "loaded":
         setLoading(false);
@@ -66,6 +71,12 @@ export const PreviewPane = forwardRef<PreviewPaneHandle, Props>(function Preview
         if (e.combo === "mod+l") addressRef.current?.focus();
         else window.dispatchEvent(new KeyboardEvent("keydown", keyEventInit(e.combo, IS_MAC)));
         break;
+      case "picked": {
+        setPicking(false);
+        const p = parsePick(e.data);
+        if (p) sendToAi({ name: `${p.name} on ${p.url.replace(/^https?:\/\//, "").slice(0, 40)}`, text: describePick(p) });
+        break;
+      }
       case "blocked":
         toast.info(`The browser pane opens only web pages; ${e.url.split(":")[0]}: links were blocked.`, { action: { label: "Open outside Gear", onClick: () => void openUrl(e.url).catch(() => {}) } });
         break;
@@ -99,6 +110,15 @@ export const PreviewPane = forwardRef<PreviewPaneHandle, Props>(function Preview
           url
             ? {
                 loading,
+                picking,
+                onPick: () => {
+                  const on = !picking;
+                  setPicking(on);
+                  view.pick(on).catch((err) => {
+                    setPicking(false);
+                    toast.error("Can't pick on this page", { description: String(err) });
+                  });
+                },
                 onBack: () => view.command("back"),
                 onForward: () => view.command("forward"),
                 onStop: () => {

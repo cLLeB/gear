@@ -3,6 +3,7 @@
 // without configuring tasks first.
 
 import { app } from "@/app/appBridge";
+import { reportCommand } from "@/modules/problems/check";
 import { quickPick } from "@/modules/quick-pick";
 import { getFeature } from "@/modules/settings/useFeature";
 import { toast } from "sonner";
@@ -33,6 +34,7 @@ export function handleProblemsForCommand(cmd: FinishedCommand): void {
     ...p,
     path: resolveProblemPath(p.file, cmd.cwd),
   }));
+  reportCommand(cmd.command, cmd.cwd, cmd.exitCode, problems);
   if (problems.length === 0) {
     byLeaf.delete(cmd.leafId);
     return;

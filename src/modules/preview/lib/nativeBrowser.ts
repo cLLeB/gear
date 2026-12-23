@@ -14,7 +14,9 @@ export type BrowserEvent =
   | { kind: "downloadFinished"; key: string; url: string; path: string | null; success: boolean }
   | { kind: "blocked"; key: string; url: string }
   /** A Gear shortcut pressed while the page had focus, e.g. "mod+shift+p". */
-  | { kind: "shortcut"; key: string; combo: string };
+  | { kind: "shortcut"; key: string; combo: string }
+  /** The element picked for the AI, as JSON. */
+  | { kind: "picked"; key: string; data: string };
 
 const KEY_NAMES: Record<string, string> = { tab: "Tab", arrowleft: "ArrowLeft", arrowright: "ArrowRight", arrowup: "ArrowUp", arrowdown: "ArrowDown", enter: "Enter" };
 
@@ -107,6 +109,7 @@ export const browser = {
   navigate: (key: string, url: string) => invoke<void>("browser_navigate", { key, url }),
   command: (key: string, command: "back" | "forward" | "reload" | "stop" | "hardReload") => invoke<void>("browser_command", { key, command }),
   setZoom: (key: string, factor: number) => invoke<void>("browser_set_zoom", { key, factor }),
+  pick: (key: string, on: boolean) => invoke<void>("browser_pick", { key, on }),
   devtools: (key: string) => invoke<void>("browser_devtools", { key }),
   close: (key: string) => invoke<void>("browser_close", { key }),
 };

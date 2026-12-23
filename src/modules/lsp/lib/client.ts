@@ -13,6 +13,7 @@ import {
   keymap,
   ViewPlugin,
 } from "@codemirror/view";
+import { toast } from "sonner";
 import {
   LanguageServerClient,
   languageServerPlugin,
@@ -23,16 +24,27 @@ import {
   locationsPanel,
   openLocationsPanel,
 } from "./locationsPanel";
-import { fileUriToPath } from "./uri";
+import type { LspCodeAction, LspCommand } from "./codeActions";
+import type { LspSignatureHelp } from "./signatureHelp";
+import { showServerDiagnostics } from "@/modules/diagnostics/serverDiagnostics";
+import { setServerProblems } from "@/modules/problems/store";
+import { editorViewForPath } from "@/modules/editor/lib/activeEditor";
+import { fileUriToPath, uriKey } from "./uri";
+import { applyWorkspaceEdit } from "./workspaceEdit";
 
 export {
   languageServerWithTransport,
   SynchronizationMethod,
 } from "codemirror-languageserver";
 
+const SEVERITY: Record<number, "error" | "warning" | "info" | "hint"> = { 1: "error", 2: "warning", 3: "info", 4: "hint" };
+const sourceOf = (d: { source?: string; code?: unknown }) => [d.source, typeof d.code === "string" || typeof d.code === "number" ? `(${d.code})` : ""].filter(Boolean).join(" ");
+
 type LspPos = { line: number; character: number };
 type LspRange = { start: LspPos };
 type LspLocation = { uri: string; range: LspRange };
+/** A diagnostic as the server sent it (code and data included, which its fixes need back). */
+export type LspRawDiagnostic = { range: { start: LspPos; end: LspPos }; message: string; severity?: number; source?: string; code?: unknown; data?: unknown };
 export type LspInlayHint = {
   position: LspPos;
   label: string | { value: string }[];
@@ -410,8 +422,98 @@ export class GearLspClient extends LanguageServerClient {
       ...params.capabilities.textDocument,
       publishDiagnostics: { relatedInformation: true },
       inlayHint: { dynamicRegistration: false },
+      codeAction: {
+        codeActionLiteralSupport: { codeActionKind: { valueSet: ["", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports", "source.fixAll"] } },
+        isPreferredSupport: true,
+        disabledSupport: true,
+        dataSupport: true,
+        resolveSupport: { properties: ["edit"] },
+      },
+      signatureHelp: {
+        contextSupport: false,
+        signatureInformation: { documentationFormat: ["plaintext"], parameterInformation: { labelOffsetSupport: true }, activeParameterSupport: true },
+      },
     } as typeof params.capabilities.textDocument;
+    params.capabilities.workspace = {
+      ...params.capabilities.workspace,
+      applyEdit: true,
+      workspaceEdit: { documentChanges: true, resourceOperations: ["create"] },
+    };
     return params;
+  }
+
+  private known = new Map<string, LspRawDiagnostic[]>();
+  /** What the server last said about a file, in its own form. */
+  diagnosticsOf(uri: string): readonly LspRawDiagnostic[] {
+    return this.known.get(uriKey(uri)) ?? [];
+  }
+
+  async codeActions(params: { textDocument: { uri: string }; range: { start: LspPos; end: LspPos }; context: { diagnostics: readonly LspRawDiagnostic[]; triggerKind: number } }): Promise<LspCodeAction[]> {
+    return ((await this.raw.request("textDocument/codeAction", params, 8000)) as LspCodeAction[] | null) ?? [];
+  }
+
+  async codeActionResolve(action: LspCodeAction): Promise<LspCodeAction | null> {
+    return (await this.raw.request("codeAction/resolve", action, 8000)) as LspCodeAction | null;
+  }
+
+  /** What the user picked, to name the edits its command sends back. */
+  doing = "Change";
+
+  async executeCommand(c: LspCommand): Promise<void> {
+    this.doing = c.title || "Change";
+    await this.raw.request("workspace/executeCommand", { command: c.command, arguments: c.arguments }, 20_000);
+  }
+
+  async signatureHelp(params: { textDocument: { uri: string }; position: LspPos }): Promise<LspSignatureHelp | null> {
+    return (await this.raw.request("textDocument/signatureHelp", params, 5000)) as LspSignatureHelp | null;
+  }
+
+  // The lib puts a server's messages in the editor directly, where Gear's own
+  // checker then replaces them, and only knows a file by the exact text of its
+  // address (servers on Windows may answer file:///c%3A/x for file:///C:/x).
+  protected override processNotification(notification: Parameters<LanguageServerClient["processNotification"]>[0]): void {
+    if (notification.method === "textDocument/publishDiagnostics") {
+      const { params } = notification;
+      const key = uriKey(params.uri);
+      if (params.diagnostics.length) this.known.set(key, params.diagnostics as LspRawDiagnostic[]);
+      else this.known.delete(key);
+      const list = params.diagnostics as LspRawDiagnostic[];
+      const path = fileUriToPath(params.uri);
+      if (path) setServerProblems(path, list.map((d) => ({ path, line: d.range.start.line + 1, column: d.range.start.character + 1, severity: SEVERITY[d.severity ?? 1] ?? "error", message: d.message, source: sourceOf(d) })));
+      for (const p of (this as unknown as { plugins: { documentUri: string; view: EditorView }[] }).plugins) {
+        if (uriKey(p.documentUri) !== key) continue;
+        const { doc } = p.view.state;
+        showServerDiagnostics(
+          p.view,
+          list.map((d) => {
+            const from = offsetOf(doc, d.range.start);
+            return { from, to: Math.max(from, offsetOf(doc, d.range.end)), severity: SEVERITY[d.severity ?? 1] ?? "error", message: d.message, source: sourceOf(d) };
+          }),
+        );
+      }
+      return;
+    }
+    super.processNotification(notification);
+  }
+
+  // The lib only applies the part of a rename that is in the open file, so
+  // the edit is applied here, to every file, and the lib gets nothing to do.
+  override async textDocumentRename(params: Parameters<LanguageServerClient["textDocumentRename"]>[0]): ReturnType<LanguageServerClient["textDocumentRename"]> {
+    const nothing = null as unknown as Awaited<ReturnType<LanguageServerClient["textDocumentRename"]>>;
+    const path = fileUriToPath(params.textDocument.uri);
+    const docNow = () => (path ? editorViewForPath(path)?.state.doc : undefined);
+    const asked = docNow();
+    let edit: unknown;
+    try {
+      edit = await super.textDocumentRename(params);
+    } catch (e) {
+      toast.error("Couldn't rename that", { description: e instanceof Error ? e.message : String((e as { message?: unknown } | null)?.message ?? e) });
+      return nothing;
+    }
+    // The positions in the answer are for the text as it was.
+    if (docNow() !== asked) toast.info("The file changed while renaming: try again");
+    else if (!(await applyWorkspaceEdit(edit, `Renamed to ${params.newName}`))) toast.info("Nothing to rename here");
+    return nothing;
   }
 
   // Not in the bundled lib's typed request map; see textDocumentReferences.

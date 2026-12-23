@@ -1,3 +1,4 @@
+import { EditorImportDialog } from "@/modules/vscode/ImportDialog";
 import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -198,6 +199,7 @@ import { MergeEditorDialog } from "@/modules/merge/MergeEditorDialog";
 import { RebaseEditorDialog } from "@/modules/git-actions/RebaseEditorDialog";
 import { DebugPanel } from "@/modules/debug/DebugPanel";
 import { TestPanel } from "@/modules/testing/TestPanel";
+import { ProblemsPanel } from "@/modules/problems/ProblemsPanel";
 import { DatabasePanel } from "@/modules/database/DatabasePanel";
 import { ContainersPanel } from "@/modules/containers/ContainersPanel";
 import { ExtensionsPanel } from "@/modules/extensions/ExtensionsPanel";
@@ -215,6 +217,9 @@ import { InlineEditOverlay } from "@/modules/ai/inline/InlineEditOverlay";
 import { AcpNotificationsBridge } from "@/modules/ai/acp/AcpNotificationsBridge";
 import { openInlineEdit } from "@/modules/ai/inline/inlineEdit";
 import { refreshCatalog } from "@/modules/ai/catalog/refresh";
+import { UsageDialog } from "@/modules/ai/components/UsageDialog";
+import { startAutoCheck } from "@/modules/ai/lib/autoCheck";
+import { ChatLibrary } from "@/modules/ai/library/ChatLibrary";
 import { refreshVersions } from "@/lib/versions";
 import { installTerminalFeatures } from "@/modules/terminal/features";
 import { useLastCommandStore } from "@/modules/terminal/features/lastCommandStore";
@@ -280,7 +285,7 @@ function readSidebarWidth(): number {
 function readSidebarView(): SidebarViewId {
 	try {
 		const stored = window.localStorage.getItem(SIDEBAR_VIEW_STORAGE_KEY);
-		if (stored === "explorer" || stored === "search" || stored === "source-control" || stored === "debug" || stored === "tests" || stored === "database" || stored === "containers" || stored === "extensions" || stored === "remote" || stored === "k8s") return stored;
+		if (stored === "explorer" || stored === "search" || stored === "source-control" || stored === "debug" || stored === "tests" || stored === "problems" || stored === "database" || stored === "containers" || stored === "extensions" || stored === "remote" || stored === "k8s") return stored;
 	} catch {
 		// ignore
 	}
@@ -482,6 +487,12 @@ export default function App() {
 			persistSidebarView("tests");
 		};
 		window.addEventListener("gear:show-testing-panel", showTests);
+		const showProblems = () => {
+			const panel = sidebarRef.current;
+			if (panel && panel.getSize().asPercentage <= 0) panel.resize(`${sidebarWidthRef.current}px`);
+			persistSidebarView("problems");
+		};
+		window.addEventListener("gear:show-problems-panel", showProblems);
 		const showDb = () => {
 			const panel = sidebarRef.current;
 			if (panel && panel.getSize().asPercentage <= 0) panel.resize(`${sidebarWidthRef.current}px`);
@@ -517,6 +528,7 @@ export default function App() {
 		return () => {
 			window.removeEventListener("gear:show-debug-panel", show);
 			window.removeEventListener("gear:show-testing-panel", showTests);
+			window.removeEventListener("gear:show-problems-panel", showProblems);
 			window.removeEventListener("gear:show-database-panel", showDb);
 			window.removeEventListener("gear:show-containers-panel", showContainers);
 			window.removeEventListener("gear:show-extensions-panel", showExtensions);
@@ -888,6 +900,7 @@ export default function App() {
 	useEffect(() => {
 		if (keysLoaded) void ensureUsableEngine(hasAnyKey(apiKeys) || hasLocalModel);
 	}, [keysLoaded, apiKeys, hasLocalModel]);
+	useEffect(() => startAutoCheck(), []);
 	// Keep the model catalog current: on start, when keys change, and every few hours.
 	useEffect(() => {
 		if (!keysLoaded) return;
@@ -2690,6 +2703,8 @@ export default function App() {
 														<DebugPanel />
 													) : sidebarView === "tests" ? (
 														<TestPanel />
+													) : sidebarView === "problems" ? (
+														<ProblemsPanel />
 													) : sidebarView === "k8s" ? (
 														<K8sPanel />
 													) : sidebarView === "remote" ? (
@@ -2826,6 +2841,8 @@ export default function App() {
 														<DebugPanel />
 													) : sidebarView === "tests" ? (
 														<TestPanel />
+													) : sidebarView === "problems" ? (
+														<ProblemsPanel />
 													) : sidebarView === "k8s" ? (
 														<K8sPanel />
 													) : sidebarView === "remote" ? (
@@ -2991,6 +3008,9 @@ export default function App() {
 						) : null}
 					</AnimatePresence>
 
+					<ChatLibrary />
+					<UsageDialog />
+					<EditorImportDialog />
 					<ShortcutsDialog
 						open={shortcutsOpen}
 						onOpenChange={setShortcutsOpen}

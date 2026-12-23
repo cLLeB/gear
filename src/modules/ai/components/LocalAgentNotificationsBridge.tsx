@@ -3,6 +3,7 @@ import { useWindowFocus } from "@/modules/agents/lib/useWindowFocus";
 import { useAgentStore } from "@/modules/agents/store/agentStore";
 import type { AgentStatus } from "@/modules/agents/lib/types";
 import { useEffect, useRef } from "react";
+import { useAskStore } from "../store/askStore";
 import { useChatStore } from "../store/chatStore";
 
 const AGENT = "Gear";
@@ -63,7 +64,8 @@ export function LocalAgentNotificationsBridge() {
       });
 
     if (status === "awaiting-approval") {
-      fire("attention", "Gear needs your approval", "Approve a tool to continue");
+      if (useAskStore.getState().pending.length) fire("attention", "Gear has a question", "Answer it to continue");
+      else fire("attention", "Gear needs your approval", "Approve a tool to continue");
     } else if (status === "error") {
       fire("error", "Gear run failed", error ?? undefined);
     } else if (status === "idle" && isBusy(was)) {

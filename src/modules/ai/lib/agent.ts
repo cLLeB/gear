@@ -28,6 +28,11 @@ import { prepareAgentPrompt } from "./prompt";
 import { createProxyFetch, proxyFetch } from "./proxyFetch";
 import { mcpInstructions, mcpTools } from "../mcp/manager";
 import { buildWebFetchTool, buildWebSearchTool } from "../tools/web";
+import { loadLibrary, skillsPrompt } from "../custom/library";
+import { buildSkillTools } from "../tools/skill";
+import { fallbackFor, overrideOptions, withFallback } from "./fallback";
+import { toast } from "sonner";
+import { hasQueued } from "../store/queueStore";
 import { effortProviderOptions } from "./effort";
 import { modelSummarizer, summarizeIfNeeded } from "./summarize";
 import { usePreferencesStore } from "@/modules/settings/preferences";
@@ -55,6 +60,9 @@ const TOOL_LABELS: Record<string, (input: Record<string, unknown>) => string> =
     todo_write: (i) =>
       `Updating plan (${Array.isArray(i.todos) ? i.todos.length : 0} items)`,
     run_subagent: (i) => `Spawning ${String(i.type ?? "subagent")} subagent`,
+    use_skill: (i) => `Loading the ${String(i.name ?? "")} skill`,
+    remember: () => "Remembering that",
+    ask_user: () => "Waiting for your answer",
     web_fetch: (i) => `Reading ${ellipsize(String(i.url ?? "").replace(/^https?:\/\//, ""), 60)}`,
     web_search: (i) => `Searching the web for ${ellipsize(String(i.query ?? ""), 50)}`,
   };
@@ -357,7 +365,7 @@ export type RunAgentOptions = {
 
 export async function runAgentStream(opts: RunAgentOptions) {
   const modelId = opts.modelId ?? DEFAULT_MODEL_ID;
-  const model = await buildConfiguredLanguageModel(modelId, opts.keys, {
+  const local: LocalProviderConfig = {
     lmstudioBaseURL: opts.lmstudioBaseURL,
     lmstudioModelId: opts.lmstudioModelId,
     mlxBaseURL: opts.mlxBaseURL,
@@ -367,11 +375,32 @@ export async function runAgentStream(opts: RunAgentOptions) {
     openaiCompatibleBaseURL: opts.openaiCompatibleBaseURL,
     openaiCompatibleModelId: opts.openaiCompatibleModelId,
     openrouterModelId: opts.openrouterModelId,
-  });
+  };
+  const prefs = usePreferencesStore.getState();
+  const chosen = await buildConfiguredLanguageModel(modelId, opts.keys, local);
+  // Overloaded or rate limited: wait, retry, then carry on with a similar model.
+  const backup = fallbackFor(modelId);
+  const model: LanguageModel =
+    backup && typeof chosen !== "string"
+      ? withFallback(
+          chosen,
+          async () => {
+            const m = await buildConfiguredLanguageModel(backup.id, opts.keys, local);
+            return typeof m === "string" ? null : overrideOptions(m, { providerOptions: effortProviderOptions(prefs.reasoningEffort, backup) });
+          },
+          {
+            retry: () => opts.onStep?.(`${getModel(modelId).label} is busy, trying again`),
+            fallback: () => toast.info(`${getModel(modelId).label} is overloaded`, { description: `Continuing this reply with ${backup.label}.` }),
+          },
+        )
+      : chosen;
   const provider = getModel(modelId).provider;
 
   // MCP servers from .mcp.json / ~/.gear/mcp.json. A broken server never blocks the chat.
+  // Skills, commands and subagents from .claude/, .agents/ and .gear/.
+  const library = await loadLibrary(opts.toolContext.getWorkspaceRoot()).catch(() => null);
   const extraTools = {
+    ...buildSkillTools(),
     ...(await mcpTools(opts.toolContext.getWorkspaceRoot()).catch(() => ({}))),
     ...(await buildWebSearchTool(provider)),
     ...buildWebFetchTool(opts.toolContext.getSessionId),
@@ -384,9 +413,12 @@ export async function runAgentStream(opts: RunAgentOptions) {
       opts.agentPersona ?? null,
       opts.customInstructions,
       opts.projectMemory ?? null,
-    ) + (serverNotes ? `\n\n## MCP SERVERS\nTools named mcp__<server>__<tool> come from these servers.\n${serverNotes}` : "");
+    ) +
+    skillsPrompt(library?.commands ?? []) +
+    (serverNotes ? `\n\n## MCP SERVERS\nTools named mcp__<server>__<tool> come from these servers.\n${serverNotes}` : "");
 
-  const history = await convertToModelMessages(opts.uiMessages);
+  // A run stopped mid-tool leaves a call without a result, which providers reject.
+  const history = await convertToModelMessages(opts.uiMessages, { ignoreIncompleteToolCalls: true });
   const prunedHistory = pruneMessages({
     messages: history,
     reasoning: modelKeepsReasoning(modelId) ? "none" : "before-last-message",
@@ -416,15 +448,17 @@ export async function runAgentStream(opts: RunAgentOptions) {
     provider,
   );
 
-  const prefs = usePreferencesStore.getState();
   const maxSteps = prefs.agentMaxSteps;
   let stepsSeen = 0;
   return streamText({
     model,
+    // The fallback does its own retries.
+    maxRetries: backup ? 0 : 2,
     system: prompt.system,
     messages: prompt.messages,
     tools: { ...extraTools, ...buildTools(opts.toolContext) },
-    stopWhen: stepCountIs(maxSteps),
+    // A message written meanwhile is taken up right after the current step.
+    stopWhen: [stepCountIs(maxSteps), () => hasQueued(opts.toolContext.getSessionId())],
     // Long runs grow inside one turn too: summarize between steps when needed.
     prepareStep: async ({ messages }) => {
       const s = await summarizeIfNeeded(messages, contextLimit, summarizer, opts.abortSignal);

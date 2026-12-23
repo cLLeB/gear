@@ -1,7 +1,6 @@
 // Editor commands for code and prose tools (see codeTools.ts / prose.ts) plus
 // clipboard history, snippets, scratchpad, file info, hex view and data URIs.
 
-import { snippet } from "@codemirror/autocomplete";
 import { indentUnit } from "@codemirror/language";
 import { EditorSelection } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
@@ -14,11 +13,11 @@ import { native } from "@/modules/ai/lib/native";
 import { clearClipHistory, clipHistory } from "@/modules/clipboard/history";
 import { openTextViewer } from "@/modules/compare/CompareDialog";
 import { confirmPick, inputBox, quickPick } from "@/modules/quick-pick";
-import { getFeature } from "@/modules/settings/useFeature";
 import { guardedPasteIntoLeaf } from "@/modules/terminal/lib/rendererPool";
 import { readTerminalClipboard, writeTerminalClipboard } from "@/modules/terminal/lib/terminalClipboard";
 import { currentWorkspaceEnv } from "@/modules/workspace";
 import { getActiveEditor } from "../activeEditor";
+import { insertSnippet, loadSnippets, snippetsFor, vscodeLanguage } from "../snippets/library";
 import type { CodeActionDescriptor } from "../codeActions";
 import { replaceTarget } from "./commands";
 import {
@@ -292,67 +291,59 @@ export async function pasteFromHistory(): Promise<void> {
 
 // ── snippets ──────────────────────────────────────────────────────────────
 
-interface UserSnippet {
-  name: string;
-  body: string;
-  lang?: string;
-}
-
-const BUILTIN_SNIPPETS: UserSnippet[] = [
-  { name: "React component", lang: "js", body: "export function ${1:Component}(${2:props}) {\n\treturn <div>${3}</div>;\n}\n" },
-  { name: "useEffect", lang: "js", body: "useEffect(() => {\n\t${1}\n\treturn () => {${2}};\n}, [${3}]);" },
-  { name: "Vitest test", lang: "js", body: 'describe("${1:subject}", () => {\n\tit("${2:does something}", () => {\n\t\texpect(${3}).toBe(${4});\n\t});\n});' },
-  { name: "async function", lang: "js", body: "async function ${1:name}(${2}) {\n\t${3}\n}" },
-  { name: "Python main guard", lang: "py", body: 'def main() -> None:\n\t${1:pass}\n\n\nif __name__ == "__main__":\n\tmain()\n' },
-  { name: "Python dataclass", lang: "py", body: "@dataclass\nclass ${1:Name}:\n\t${2:field}: ${3:str}\n" },
-  { name: "Rust test module", lang: "rs", body: "#[cfg(test)]\nmod tests {\n\tuse super::*;\n\n\t#[test]\n\tfn ${1:works}() {\n\t\t${2}\n\t}\n}" },
-  { name: "Go error check", lang: "go", body: "if err != nil {\n\treturn ${1:nil, }err\n}" },
-  { name: "Go table test", lang: "go", body: 'func Test${1:Name}(t *testing.T) {\n\ttests := []struct {\n\t\tname string\n\t\t${2}\n\t}{\n\t\t{name: "${3}"},\n\t}\n\tfor _, tt := range tests {\n\t\tt.Run(tt.name, func(t *testing.T) {\n\t\t\t${4}\n\t\t})\n\t}\n}' },
-  { name: "Bash strict header", lang: "sh", body: "#!/usr/bin/env bash\nset -euo pipefail\nIFS=$'\\n\\t'\n\n${1}" },
-  { name: "Markdown details", body: "<details>\n<summary>${1:Summary}</summary>\n\n${2}\n\n</details>" },
-  { name: "TODO with date", body: "TODO(${1:me}, ${CURRENT_YEAR}-${CURRENT_MONTH}-${CURRENT_DATE}): ${2}" },
-];
-
-function expandVariables(body: string): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const ed = getActiveEditor();
-  const vars: Record<string, string> = {
-    CURRENT_YEAR: String(d.getFullYear()),
-    CURRENT_MONTH: pad(d.getMonth() + 1),
-    CURRENT_DATE: pad(d.getDate()),
-    CURRENT_HOUR: pad(d.getHours()),
-    CURRENT_MINUTE: pad(d.getMinutes()),
-    TM_FILENAME: ed?.path ? baseName(ed.path) : "",
-    TM_FILENAME_BASE: ed?.path ? baseName(ed.path).replace(/\.[^.]+$/, "") : "",
-    UUID: crypto.randomUUID(),
-  };
-  return body.replace(/\$\{([A-Z_]+)\}|\$([A-Z_]{4,})/g, (m, a?: string, b?: string) => vars[(a ?? b)!] ?? m);
-}
-
-export function userSnippets(): UserSnippet[] {
-  try {
-    const raw = getFeature("editor.snippets");
-    const parsed = JSON.parse(raw || "[]") as unknown;
-    return Array.isArray(parsed) ? parsed.filter((s): s is UserSnippet => !!s && typeof s.name === "string" && typeof s.body === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
 export async function insertSnippetCmd(view: EditorView, lang: string): Promise<void> {
-  const fam = family(view, lang);
-  const all = [...userSnippets().map((s) => ({ ...s, user: true })), ...BUILTIN_SNIPPETS.map((s) => ({ ...s, user: false }))].filter((s) => !s.lang || s.lang === fam || s.lang === lang);
+  const path = getActiveEditor()?.path ?? "";
+  await loadSnippets();
   const pick = await quickPick(
-    all.map((s) => ({ label: s.name, description: s.user ? "your snippet" : "built-in", detail: s.body.replace(/\s+/g, " ").slice(0, 100), value: s })),
-    { title: "Insert snippet", placeholder: "Add your own under Settings → Features → Snippets", emptyText: "No snippets for this language" },
+    snippetsFor(path, lang).map((s) => ({ label: s.name, description: [s.prefixes[0], s.from].filter(Boolean).join(" · "), detail: s.body.replace(/\s+/g, " ").slice(0, 100), value: s })),
+    { title: "Insert snippet", placeholder: "Or type its short name in the editor and press Tab", emptyText: "No snippets for this language" },
   );
   if (!pick) return;
   const sel = view.state.selection.main;
-  // CodeMirror snippets use ${n:placeholder} / ${n} like VS Code; tabs follow the file's indent.
-  const body = expandVariables(pick.body).replace(/\$(\d+)/g, "${$1}").replace(/\t/g, view.state.facet(indentUnit));
-  snippet(body.replace(/\$\{SELECTION\}|\$\{TM_SELECTED_TEXT\}/g, view.state.sliceDoc(sel.from, sel.to)))(view, null, sel.from, sel.to);
+  insertSnippet(view, pick, path, sel.from, sel.to, view.state.sliceDoc(sel.from, sel.to));
   view.focus();
+}
+
+/** Save the selection as a snippet of this project, in VS Code's format so everyone gets it. */
+export async function newSnippetCmd(view: EditorView, lang: string): Promise<void> {
+  const root = app().workspaceRoot();
+  const { from, to } = view.state.selection.main;
+  if (!root) return void toast.error("Open a project folder first");
+  if (from === to) return void toast.info("Select the code to keep as a snippet first");
+  const prefix = (await inputBox({ title: "New snippet: what do you type to get it?", placeholder: "for example apiget", validate: (v) => (/\s/.test(v.trim()) || !v.trim() ? "One word, without spaces" : null) }))?.trim();
+  if (!prefix) return;
+  const name = (await inputBox({ title: "New snippet: its name", value: prefix }))?.trim() || prefix;
+  const lines = view.state.sliceDoc(from, to).split("\n");
+  const indent = Math.min(...lines.filter((l) => l.trim()).map((l) => (l === lines[0] ? Infinity : /^\s*/.exec(l)![0].length)), /^\s*/.exec(view.state.doc.lineAt(from).text)![0].length);
+  const unit = view.state.facet(indentUnit);
+  const body = lines.map((l, i) => {
+    const cut = (i ? l.slice(Math.min(indent, /^\s*/.exec(l)![0].length)) : l.trimStart()).replace(/\\(?=[$}\\])|\$(?=[\w{])/g, "\\$&");
+    const lead = /^\s*/.exec(cut)![0];
+    return "\t".repeat(Math.floor(lead.length / unit.length)) + cut.slice(Math.floor(lead.length / unit.length) * unit.length);
+  });
+  const file = `${root}/.vscode/project.code-snippets`;
+  const old = await native.readFile(file).then((r) => (r.kind === "text" ? r.content : null), () => null);
+  let all: Record<string, unknown> = {};
+  if (old !== null) {
+    try {
+      all = JSON.parse(old) as Record<string, unknown>;
+    } catch {
+      // Comments would be lost by rewriting it.
+      await writeTerminalClipboard(JSON.stringify({ [name]: { prefix, body } }, null, 2));
+      return void toast.info("That file has comments, so the snippet was copied for you to paste into it", { action: { label: "Open", onClick: () => app().openFile(file) } });
+    }
+  }
+  if (name in all && !(await confirmPick(`Replace the snippet “${name}”?`, "Replace it"))) return;
+  const path = getActiveEditor()?.path ?? "";
+  all[name] = { prefix, scope: vscodeLanguage(path, lang), body };
+  try {
+    if (old === null) await native.createDir(`${root}/.vscode`).catch(() => {});
+    await native.writeFile(file, `${JSON.stringify(all, null, 2)}\n`, "user");
+    await loadSnippets();
+    toast.success(`Type ${prefix} and press Tab to use it`, { action: { label: "Edit", onClick: () => app().openFile(file) } });
+  } catch (e) {
+    toast.error("Couldn't save the snippet", { description: e instanceof Error ? e.message : String(e) });
+  }
 }
 
 // ── scratchpad, file info, hex, data URI ──────────────────────────────────
@@ -465,6 +456,7 @@ export const CODE_TOOL_ACTIONS: CodeActionDescriptor[] = [
   { id: "md.renumberLists", label: "Markdown: Renumber ordered lists", keywords: ["markdown", "list", "numbers", "renumber", "ordered"], run: (v) => renumberListsCmd(v) },
   { id: "md.htmlToMarkdown", label: "Markdown: Convert HTML / paste rich text as Markdown", keywords: ["html", "markdown", "paste", "convert", "rich text", "web page"], run: (v) => void htmlToMarkdownCmd(v) },
   { id: "text.lineNumbers", label: "Add / remove line numbers…", keywords: ["line numbers", "numbering", "prefix", "strip"], run: (v) => void lineNumbersCmd(v) },
+  { id: "text.newSnippet", label: "New snippet from the selection…", keywords: ["snippet", "template", "save", "create", "code-snippets"], run: (v, l) => void newSnippetCmd(v, l) },
   { id: "text.insertSnippet", label: "Insert snippet…", keywords: ["snippet", "template", "boilerplate", "tab stops"], run: (v, l) => void insertSnippetCmd(v, l) },
 ];
 

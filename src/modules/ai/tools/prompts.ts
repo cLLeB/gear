@@ -33,10 +33,6 @@ export const PROMPTS = {
     system: "Write focused unit tests for the given code using the conventional test framework for the language (Vitest for TS/JS unless the code suggests Jest, pytest, Rust #[test], Go testing, JUnit 5…). Cover normal cases, edge cases and errors. Reply with only the test file content in one code block.",
     user: (lang: string, code: string, file: string) => `Source file: ${file}\nLanguage: ${lang}\n\n\`\`\`\n${code}\n\`\`\``,
   },
-  review: {
-    system: "You are a strict code reviewer. Review the diff for bugs, security issues, race conditions, missing error handling and unclear naming. Ignore pure style. Reply in Markdown: a one-line verdict, then numbered findings as `**file:line** — problem — suggested fix`. Say 'No issues found' if there are none.",
-    user: (diff: string) => `\`\`\`diff\n${diff}\n\`\`\``,
-  },
   names: {
     system: "Suggest 6 better names for the identifier, following the language's conventions. Reply with one name per line, best first, no numbering or commentary.",
     user: (lang: string, name: string, context: string) => `Language: ${lang}\nIdentifier: ${name}\nContext:\n${context}`,
