@@ -71,6 +71,7 @@ export const FEATURE_DEFAULTS = {
   "editor.gitGutter": true,
   "editor.aiEdits": true,
   "editor.nextEdit": true,
+  "editor.linkedTags": true,
   "explorer.updateImports": true,
   "editor.inlayHints": true,
   "git.commitLint": "conventional",
@@ -170,6 +171,11 @@ export const FEATURE_META: Record<FeatureKey, Meta> = {
   "editor.aiEdits": {
     label: "Show what the AI changed",
     description: "Files the AI edited show each change with the lines it replaced, to keep or undo.",
+    section: "Editor",
+  },
+  "editor.linkedTags": {
+    label: "Edit paired tags together",
+    description: "Changing <div> changes its </div> too, in HTML, JSX, Vue, Svelte and Astro.",
     section: "Editor",
   },
   "editor.nextEdit": {

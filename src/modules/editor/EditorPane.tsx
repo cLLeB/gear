@@ -95,6 +95,7 @@ import {
   triggerInlineCompletion,
 } from "./lib/autocomplete/inlineExtension";
 import { nextEdit } from "./lib/autocomplete/nextEdit";
+import { linkedTags } from "./lib/linkedTags";
 import { getKey } from "@/modules/ai/lib/keyring";
 import { onKeysChanged } from "@/modules/settings/store";
 
@@ -475,6 +476,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
             },
           ]),
         ),
+        linkedTags(),
         colorSwatches(),
         todoHighlight(),
         errorLens(),
