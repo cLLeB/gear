@@ -1,7 +1,7 @@
 import type { UIMessage } from "@ai-sdk/react";
 
 const CONTEXT_BLOCK_RE =
-  /<(?:file|selection|snippet)[^>]*>[\s\S]*?<\/(?:file|selection|snippet)>/g;
+  /<(?:file|selection|snippet|note|terminal-context|env)\b[^>]*>[\s\S]*?<\/(?:file|selection|snippet|note|terminal-context|env)>/g;
 const GEAR_CMD_RE = /<Gear-command[^>]*\/>/g;
 
 function cleanUserText(text: string): string {
@@ -11,10 +11,17 @@ function cleanUserText(text: string): string {
     .trim();
 }
 
-export function exportConversationAsMarkdown(
-  messages: UIMessage[],
-  title: string,
-): void {
+export const fileNameFor = (title: string): string => {
+  const safe = (title || "conversation")
+    .replace(/[^\w\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .toLowerCase()
+    .slice(0, 60);
+  return `${safe || "conversation"}.md`;
+};
+
+export function conversationMarkdown(messages: UIMessage[], title: string): string {
   const date = new Date().toLocaleString();
   const lines: string[] = [`# ${title || "Conversation"}`, ``, `_Exported ${date}_`, ``];
 
@@ -42,18 +49,16 @@ export function exportConversationAsMarkdown(
     lines.push(``);
   }
 
-  const markdown = lines.join("\n");
+  return lines.join("\n");
+}
+
+export function exportConversationAsMarkdown(messages: UIMessage[], title: string): void {
+  const markdown = conversationMarkdown(messages, title);
   const blob = new Blob([markdown], { type: "text/markdown" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  const safeName = (title || "conversation")
-    .replace(/[^\w\s-]/g, "")
-    .trim()
-    .replace(/\s+/g, "-")
-    .toLowerCase()
-    .slice(0, 60);
-  a.download = `${safeName || "conversation"}.md`;
+  a.download = fileNameFor(title);
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

@@ -67,6 +67,7 @@ const TOOL_META: Record<string, { label: string; icon: typeof File01Icon }> = {
   browser_read: { label: "Read page", icon: Globe02Icon },
   browser_act: { label: "Browser", icon: Globe02Icon },
   browser_screenshot: { label: "Screenshot", icon: EyeIcon },
+  generate_image: { label: "Picture", icon: SparklesIcon },
   browser_console: { label: "Page errors", icon: Globe02Icon },
   run_subagent: { label: "Subagent", icon: RobotIcon },
   todo_write: { label: "Todos", icon: CheckListIcon },
@@ -114,6 +115,7 @@ function deriveSummary(toolName: string, input: unknown): string | null {
       return str("command");
     case "terminal_send":
       return [str("text"), Array.isArray(i.keys) ? i.keys.join(" ") : null].filter(Boolean).join(" · ");
+    case "generate_image":
     case "delete_path":
     case "read_notebook":
     case "read_file":
@@ -424,10 +426,10 @@ function renderToolOutput(toolName: string, output: unknown): ReactNode | null {
   if (!output || typeof output !== "object") return null;
   const o = output as Record<string, unknown>;
 
-  if (toolName === "browser_screenshot" && typeof o.shot === "string") {
+  if ((toolName === "browser_screenshot" || toolName === "generate_image") && typeof o.shot === "string") {
     const url = pictureUrl(o.shot);
     return url ? (
-      <img src={url} alt={`The page at ${String(o.url ?? "")}`} className="max-h-72 max-w-full rounded-md border border-border/60 object-contain object-top" data-browser-shot />
+      <img src={url} alt={toolName === "generate_image" ? "The picture that was drawn" : `The page at ${String(o.url ?? "")}`} className="max-h-72 max-w-full rounded-md border border-border/60 object-contain object-top" data-browser-shot />
     ) : (
       <div className="text-[11px] italic text-muted-foreground">This picture is no longer kept.</div>
     );

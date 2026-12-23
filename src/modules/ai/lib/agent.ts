@@ -31,6 +31,7 @@ import type { ProviderKeys } from "./keyring";
 import { prepareAgentPrompt } from "./prompt";
 import { createProxyFetch, proxyFetch } from "./proxyFetch";
 import { mcpInstructions, mcpTools } from "../mcp/manager";
+import { buildImageTools } from "../tools/image";
 import { buildBrowserTools } from "../tools/browser";
 import { buildWebFetchTool, buildWebSearchTool } from "../tools/web";
 import { loadLibrary, skillsPrompt } from "../custom/library";
@@ -88,6 +89,7 @@ const TOOL_LABELS: Record<string, (input: Record<string, unknown>) => string> =
     browser_console: () => "Checking the page for errors",
     read_mcp_resource: (i) => `Reading ${ellipsize(String(i.uri ?? ""), 60)}`,
     remember: () => "Remembering that",
+    generate_image: () => "Drawing a picture",
     ask_user: () => "Waiting for your answer",
     present_plan: () => "Waiting for you to look at the plan",
     web_fetch: (i) => `Reading ${ellipsize(String(i.url ?? "").replace(/^https?:\/\//, ""), 60)}`,
@@ -433,6 +435,7 @@ export async function runAgentStream(opts: RunAgentOptions) {
     ...(await buildWebSearchTool(provider)),
     ...buildWebFetchTool(opts.toolContext.getSessionId),
     ...buildBrowserTools(opts.toolContext, provider),
+    ...buildImageTools(opts.toolContext),
   };
   const settings = await loadAgentSettings(opts.toolContext.getWorkspaceRoot());
   mentionWaiting(settings, () => void import("./hookActions").then((m) => m.reviewHooks()));

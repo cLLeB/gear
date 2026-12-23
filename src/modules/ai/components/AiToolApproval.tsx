@@ -36,6 +36,7 @@ const TOOL_META: Record<string, { label: string; icon: typeof FilePlusIcon }> =
     create_directory: { label: "Create directory", icon: FolderAddIcon },
     move_path: { label: "Move or rename", icon: FileEditIcon },
     copy_path: { label: "Copy", icon: FilePlusIcon },
+    generate_image: { label: "Draw a picture (costs money)", icon: FilePlusIcon },
     delete_path: { label: "Delete, with everything in it", icon: Cancel01Icon },
     edit_notebook: { label: "Edit a notebook cell", icon: FileEditIcon },
     terminal_open: { label: "Open a terminal", icon: TerminalIcon },
@@ -175,6 +176,14 @@ function PreviewBlock({
       <div className="space-y-1">
         {input.id === undefined && <div className="text-[10.5px] text-amber-600 dark:text-amber-400">In your own terminal, the one in front</div>}
         <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-relaxed">{[input.text, keys && `[${keys}]`].filter(Boolean).join(" ")}</pre>
+      </div>
+    );
+  }
+  if (toolName === "generate_image") {
+    return (
+      <div className="space-y-1 text-[11.5px]">
+        <div className="max-h-32 overflow-y-auto whitespace-pre-wrap">{String(input.prompt ?? "")}</div>
+        <div className="break-all font-mono text-[11px] text-muted-foreground">→ {String(input.path ?? "")}</div>
       </div>
     );
   }
