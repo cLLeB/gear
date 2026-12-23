@@ -110,6 +110,7 @@ import {
 	useShortcutLabel,
 } from "@/modules/shortcuts";
 import { SidebarRail, type SidebarViewId } from "@/modules/sidebar";
+import { OPEN_SEARCH_EVENT, seedFromSelection } from "@/modules/search/store";
 import { SearchPanel, type SearchPanelHandle } from "@/modules/search/SearchPanel";
 import { initWrapped, WrappedHost } from "@/modules/wrapped";
 import {
@@ -572,9 +573,14 @@ export default function App() {
 	const findInFiles = useCallback(() => {
 		const panel = sidebarRef.current;
 		if (panel && panel.getSize().asPercentage <= 0) panel.resize(`${sidebarWidthRef.current}px`);
+		seedFromSelection();
 		if (sidebarView !== "search") persistSidebarView("search");
 		requestAnimationFrame(() => searchPanelRef.current?.focus());
 	}, [persistSidebarView, sidebarView]);
+	useEffect(() => {
+		window.addEventListener(OPEN_SEARCH_EVENT, findInFiles);
+		return () => window.removeEventListener(OPEN_SEARCH_EVENT, findInFiles);
+	}, [findInFiles]);
 
 	const toggleExplorerFocus = useCallback(() => {
 		const explorer = explorerRef.current;

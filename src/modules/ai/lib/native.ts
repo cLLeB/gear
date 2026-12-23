@@ -205,6 +205,8 @@ export const native = {
     glob?: string[];
     caseInsensitive?: boolean;
     maxResults?: number;
+    /** Dotfiles too, except inside .git. */
+    hidden?: boolean;
   }) =>
     invoke<GrepResponse>("fs_grep", {
       pattern: params.pattern,
@@ -212,6 +214,7 @@ export const native = {
       glob: params.glob ?? null,
       caseInsensitive: params.caseInsensitive ?? null,
       maxResults: params.maxResults ?? null,
+      hidden: params.hidden ?? null,
       workspace: currentWorkspaceEnv(),
     }),
   glob: (params: { pattern: string; root: string; maxResults?: number }) =>

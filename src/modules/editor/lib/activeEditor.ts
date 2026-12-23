@@ -90,12 +90,25 @@ export interface EditorFile {
   save: () => Promise<void>;
 }
 const files = new WeakMap<EditorView, EditorFile>();
+const paths = new WeakMap<EditorView, string>();
+
+/** Open files with unsaved changes, with their text as the editor has it. */
+export function dirtyEditors(): { path: string; text: string }[] {
+  const out: { path: string; text: string }[] = [];
+  for (const list of byPath.values()) {
+    const view = list.find((v) => v.dom.isConnected && files.get(v)?.isDirty());
+    const path = view && paths.get(view);
+    if (view && path) out.push({ path, text: view.state.doc.toString() });
+  }
+  return out;
+}
 
 /** The file behind an editor: whether it has unsaved changes, and saving it. */
 export const editorFile = (view: EditorView): EditorFile | null => files.get(view) ?? null;
 
 export function registerEditorView(path: string, view: EditorView, file?: EditorFile): void {
   if (file) files.set(view, file);
+  paths.set(view, path);
   const k = pathKey(path);
   byPath.set(k, [...(byPath.get(k) ?? []).filter((v) => v !== view), view]);
 }

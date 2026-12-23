@@ -1,4 +1,4 @@
-// Workspace palette tools: replace in files, workspace symbols, largest files,
+// Workspace palette tools: workspace symbols, largest files,
 // code statistics, .gitignore generator and LICENSE file.
 
 import { invoke } from "@tauri-apps/api/core";
@@ -6,8 +6,8 @@ import { toast } from "sonner";
 import { app } from "@/app/appBridge";
 import { native } from "@/modules/ai/lib/native";
 import { confirmPick, inputBox, quickPick } from "@/modules/quick-pick";
+import { openSearch } from "@/modules/search/store";
 import { currentWorkspaceEnv } from "./env";
-import { parseFindQuery, previewLine, replaceInText } from "./replace";
 import { parseSymbol, SYMBOL_GREP_PATTERN } from "./symbols";
 import { detectTemplates, fetchUpstreamBodies, GITIGNORE_TEMPLATES, LICENSES, mergeGitignore } from "./templates";
 
@@ -25,83 +25,6 @@ function formatBytes(n: number): string {
     i++;
   }
   return `${i ? n.toFixed(1) : n} ${units[i]}`;
-}
-
-// ── replace in files ──────────────────────────────────────────────────────
-
-export async function replaceInFiles(): Promise<void> {
-  const root = requireRoot();
-  if (!root) return;
-  const find = await inputBox({ title: "Find in files", placeholder: "text, or /regex/ with optional i (ignore case) and w (whole word) flags" });
-  if (!find) return;
-  let query;
-  try {
-    query = parseFindQuery(find);
-  } catch (e) {
-    toast.error("Invalid regular expression", { description: String(e) });
-    return;
-  }
-  const replacement = await inputBox({
-    title: `Replace “${find}” with…`,
-    placeholder: query.isRegex ? "$1, $<name>, $& insert groups; \\U \\L \\u \\l change case" : "replacement text",
-  });
-  if (replacement === undefined) return;
-  const globInput = await inputBox({ title: "Only in files matching (optional)", placeholder: "e.g. src/**/*.ts  — comma-separate several; empty for all" });
-  if (globInput === undefined) return;
-  const glob = globInput.split(",").map((g) => g.trim()).filter(Boolean);
-
-  const res = await native
-    .grep({ pattern: query.grepPattern, root, glob: glob.length ? glob : undefined, caseInsensitive: query.caseInsensitive, maxResults: 2000 })
-    .catch((e) => {
-      toast.error("Search failed", { description: String(e) });
-      return null;
-    });
-  if (!res) return;
-  if (!res.hits.length) {
-    toast.info("No matches");
-    return;
-  }
-  const files = [...new Set(res.hits.map((h) => h.path))];
-  const pick = await quickPick(
-    [
-      { label: `Replace in ${files.length} file${files.length === 1 ? "" : "s"}`, description: `${res.hits.length}${res.truncated ? "+" : ""} matching lines`, value: null },
-      ...res.hits.map((h) => ({
-        label: previewLine(h.text, query, replacement).slice(0, 160),
-        description: `${h.rel}:${h.line}`,
-        detail: h.text.trim().slice(0, 160),
-        value: h,
-      })),
-    ],
-    { title: `Preview: ${find} → ${replacement || "(empty)"}`, placeholder: "Pick the first row to apply, or a match to open it" },
-  );
-  if (pick === undefined) return;
-  if (pick) {
-    app().openFile(pick.path, pick.line);
-    return;
-  }
-  if (res.truncated && !(await confirmPick("Only the first 2000 matching lines were found", "Replace in the files found so far", "Narrow the search with a file filter to cover everything."))) return;
-  let changedFiles = 0;
-  let total = 0;
-  const failed: string[] = [];
-  for (const path of files) {
-    const read = await native.readFile(path).catch(() => null);
-    if (read?.kind !== "text") {
-      failed.push(path);
-      continue;
-    }
-    const { text, count } = replaceInText(read.content, query, replacement);
-    if (!count) continue;
-    try {
-      await native.writeFile(path, text, "user");
-      changedFiles++;
-      total += count;
-    } catch {
-      failed.push(path);
-    }
-  }
-  toast.success(`Replaced ${total} occurrence${total === 1 ? "" : "s"} in ${changedFiles} file${changedFiles === 1 ? "" : "s"}`, {
-    description: failed.length ? `Skipped ${failed.length}: ${failed.slice(0, 3).join(", ")}` : undefined,
-  });
 }
 
 // ── workspace symbols ─────────────────────────────────────────────────────
@@ -241,7 +164,7 @@ export async function addLicense(): Promise<void> {
 }
 
 export const WORKSPACE_TOOL_ACTIONS = [
-  { id: "workspace.replaceInFiles", label: "Workspace: Replace in files…", keywords: ["find", "replace", "search", "rename", "refactor", "regex", "sed", "project-wide"], run: replaceInFiles },
+  { id: "workspace.replaceInFiles", label: "Workspace: Replace in files", keywords: ["find", "replace", "search", "rename", "refactor", "regex", "sed", "project-wide"], run: () => openSearch({ replaceOpen: true }) },
   { id: "workspace.symbols", label: "Workspace: Go to symbol in workspace…", keywords: ["symbol", "function", "class", "definition", "ctrl+t", "navigate", "#"], run: goToWorkspaceSymbol },
   { id: "workspace.largestFiles", label: "Workspace: Show largest files", keywords: ["size", "disk", "big", "large", "space", "bloat"], run: largestFiles },
   { id: "workspace.codeStats", label: "Workspace: Code statistics (lines per language)", keywords: ["cloc", "loc", "lines of code", "sloc", "tokei", "count", "languages"], run: codeStatistics },

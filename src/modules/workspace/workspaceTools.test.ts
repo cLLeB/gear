@@ -1,31 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { expandReplacement, parseFindQuery, replaceInText } from "./replace";
+import { expandReplacement, parseFindQuery } from "./replace";
 import { parseSymbol, SYMBOL_GREP_PATTERN } from "./symbols";
 import { detectTemplates, LICENSES, mergeGitignore } from "./templates";
 
-describe("parseFindQuery / replaceInText", () => {
-  it("treats plain text literally with smart case", () => {
-    const q = parseFindQuery("a.b");
-    expect(q.isRegex).toBe(false);
-    expect(q.caseInsensitive).toBe(true);
-    expect(replaceInText("a.b axb A.B", q, "$1")).toEqual({ text: "$1 axb $1", count: 2 });
+describe("find queries", () => {
+  it("treats plain text literally with smart case, and /regex/flags as a regex", () => {
+    expect(parseFindQuery("a.b")).toMatchObject({ isRegex: false, caseInsensitive: true, grepPattern: "a\\.b" });
     expect(parseFindQuery("Foo").caseInsensitive).toBe(false);
-  });
-
-  it("supports /regex/flags with groups and case operators", () => {
-    const q = parseFindQuery("/get_(\\w+)/i");
-    expect(replaceInText("get_user GET_item", q, "fetch\\u$1")).toEqual({ text: "fetchUser fetchItem", count: 2 });
-    const w = parseFindQuery("/id/w");
-    expect(replaceInText("id idx uid id", w, "key").text).toBe("key idx uid key");
+    expect(parseFindQuery("/id/w")).toMatchObject({ isRegex: true, grepPattern: "\\b(?:id)\\b" });
   });
 
   it("expands named groups and $&", () => {
     const m = /(?<word>\w+)/.exec("hello")!;
     expect(expandReplacement("[$&|$<word>|\\U$1\\E!]", m, true)).toBe("[hello|hello|HELLO!]");
-  });
-
-  it("skips empty matches", () => {
-    expect(replaceInText("abc", parseFindQuery("/x*/"), "-").count).toBe(0);
   });
 });
 

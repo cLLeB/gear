@@ -50,6 +50,7 @@ pub fn fs_grep(
     glob: Option<Vec<String>>,
     case_insensitive: Option<bool>,
     max_results: Option<usize>,
+    hidden: Option<bool>,
     workspace: Option<WorkspaceEnv>,
 ) -> Result<GrepResponse, String> {
     if pattern.is_empty() {
@@ -70,10 +71,18 @@ pub fn fs_grep(
         .build(&pattern)
         .map_err(|e| format!("bad regex: {e}"))?;
 
-    let globs = build_globset(glob.as_deref().unwrap_or(&[]))?;
+    // "!" leaves files out, as in ripgrep's --glob.
+    let (skip, keep): (Vec<String>, Vec<String>) = glob
+        .unwrap_or_default()
+        .into_iter()
+        .partition(|g| g.starts_with('!'));
+    let globs = build_globset(&keep)?;
+    let skip: Vec<String> = skip.iter().map(|g| g[1..].to_string()).collect();
+    let skips = build_globset(&skip)?;
 
     let walker = WalkBuilder::new(&root_path)
-        .hidden(true)
+        .hidden(!hidden.unwrap_or(false))
+        .filter_entry(|e| e.file_name() != ".git")
         .git_ignore(true)
         .git_global(true)
         .git_exclude(true)
@@ -89,6 +98,7 @@ pub fn fs_grep(
     walker.run(|| {
         let matcher = matcher.clone();
         let globs = globs.clone();
+        let skips = skips.clone();
         let hits = hits.clone();
         let scanned = scanned.clone();
         let truncated = truncated.clone();
@@ -116,6 +126,9 @@ pub fn fs_grep(
                 if !set.is_match(&rel) {
                     return WalkState::Continue;
                 }
+            }
+            if skips.as_ref().is_some_and(|set| set.is_match(&rel)) {
+                return WalkState::Continue;
             }
             if let Ok(meta) = std::fs::metadata(path) {
                 if meta.len() > FILE_SIZE_CAP {
@@ -257,4 +270,45 @@ fn display_path(
         }
     }
     to_canon(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn search(root: &std::path::Path, glob: &[&str], hidden: bool) -> Vec<String> {
+        let glob = glob.iter().map(|g| g.to_string()).collect();
+        let res = fs_grep(
+            "needle".into(),
+            root.to_string_lossy().into_owned(),
+            Some(glob),
+            None,
+            None,
+            Some(hidden),
+            None,
+        )
+        .unwrap();
+        let mut rels: Vec<String> = res.hits.into_iter().map(|h| h.rel).collect();
+        rels.sort();
+        rels
+    }
+
+    #[test]
+    fn grep_leaves_out_excluded_files_and_finds_hidden_ones_on_request() {
+        // The folder itself must not be hidden, as temporary ones can be.
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("project");
+        for f in ["a.ts", "dist/b.ts", ".github/ci.yml", ".git/config"] {
+            let p = dir.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "needle\n").unwrap();
+        }
+        assert_eq!(search(&dir, &[], false), ["a.ts", "dist/b.ts"]);
+        assert_eq!(search(&dir, &["!dist/**"], false), ["a.ts"]);
+        assert_eq!(search(&dir, &["**/*.ts", "!a.ts"], false), ["dist/b.ts"]);
+        assert_eq!(
+            search(&dir, &[], true),
+            [".github/ci.yml", "a.ts", "dist/b.ts"]
+        );
+    }
 }

@@ -2,6 +2,7 @@
 // view's toggles, the hits grouped by file, and the match ranges to highlight.
 
 import type { GrepHit } from "@/modules/ai/lib/native";
+import { matchGlob } from "@/lib/lang/glob";
 
 export interface SearchOptions {
   text: string;
@@ -37,7 +38,7 @@ export interface FileGroup {
   hits: GrepHit[];
 }
 
-/** Hits grouped by file, files in the order grep reported them. */
+/** Hits grouped by file, by path and line: grep walks folders in parallel, in no fixed order. */
 export function groupHits(hits: GrepHit[]): FileGroup[] {
   const m = new Map<string, FileGroup>();
   for (const h of hits) {
@@ -45,7 +46,8 @@ export function groupHits(hits: GrepHit[]): FileGroup[] {
     g.hits.push(h);
     m.set(h.path, g);
   }
-  return [...m.values()];
+  for (const g of m.values()) g.hits.sort((a, b) => a.line - b.line);
+  return [...m.values()].sort((a, b) => a.rel.localeCompare(b.rel));
 }
 
 /** [start, end) ranges of the matches in `line`, for highlighting. */
@@ -63,10 +65,39 @@ export function matchRanges(line: string, matcher: RegExp, limit = 20): [number,
   return out;
 }
 
-/** Comma-separated include globs from the "files to include" box. */
+/**
+ * Globs for the search: a folder or file name matches wherever it is, as in
+ * VS Code's boxes, and the ones to leave out start with "!".
+ */
+export function globsFor(include: string, exclude: string): string[] {
+  const spread = (g: string): string[] => {
+    const clean = g.replace(/\\/g, "/").replace(/^\.?\//, "").replace(/\/+$/, "");
+    if (!clean) return [];
+    const own = clean.startsWith("**/") ? [clean] : [clean, `**/${clean}`];
+    // Without a wildcard in its last part it may name a folder.
+    return /[*?[{]/.test(clean.slice(clean.lastIndexOf("/") + 1)) ? own : [...own, ...own.map((o) => `${o}/**`)];
+  };
+  return [...parseGlobs(include).flatMap(spread), ...parseGlobs(exclude).flatMap(spread).map((g) => `!${g}`)];
+}
+
+/** Whether a path passes the globs of `globsFor`. */
+export function matchesGlobs(rel: string, globs: readonly string[]): boolean {
+  const test = (g: string) => {
+    try {
+      return matchGlob(g, rel);
+    } catch {
+      return false;
+    }
+  };
+  const inside = globs.filter((g) => !g.startsWith("!"));
+  if (inside.length && !inside.some(test)) return false;
+  return !globs.some((g) => g.startsWith("!") && test(g.slice(1)));
+}
+
+/** Comma-separated globs from the include and exclude boxes, `{a,b}` kept whole. */
 export function parseGlobs(input: string): string[] {
   return input
-    .split(",")
+    .split(/,(?![^{]*\})/)
     .map((g) => g.trim())
     .filter(Boolean);
 }

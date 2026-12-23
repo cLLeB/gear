@@ -1,5 +1,4 @@
-// Find/replace across files: query parsing and the replacement itself, kept
-// pure so the preview and the write agree exactly.
+// Find/replace queries: parsing one, and working out what a match becomes.
 
 export interface FindQuery {
   /** Pattern for the native (Rust regex) grep. */
@@ -49,27 +48,4 @@ export function expandReplacement(template: string, match: RegExpExecArray, isRe
   out = out.replace(/\\u([\s\S])/g, (_m, c: string) => c.toUpperCase());
   out = out.replace(/\\l([\s\S])/g, (_m, c: string) => c.toLowerCase());
   return out;
-}
-
-export function replaceInText(text: string, q: FindQuery, template: string): { text: string; count: number } {
-  const re = new RegExp(q.regex.source, q.regex.flags);
-  let count = 0;
-  let out = "";
-  let last = 0;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text))) {
-    if (m[0] === "" ) {
-      re.lastIndex++;
-      continue;
-    }
-    count++;
-    out += text.slice(last, m.index) + expandReplacement(template, m, q.isRegex);
-    last = m.index + m[0].length;
-  }
-  return { text: out + text.slice(last), count };
-}
-
-/** One-line preview: "before ⟶ after" for the first match on a line. */
-export function previewLine(line: string, q: FindQuery, template: string): string {
-  return replaceInText(line.trim(), q, template).text;
 }

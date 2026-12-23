@@ -22,6 +22,7 @@ import {
 } from "./lib/contextActions";
 import { fileIconUrl, folderIconUrl } from "./lib/iconResolver";
 import { COMPACT_CONTENT, COMPACT_ITEM } from "./lib/menuItemClass";
+import { openSearch } from "@/modules/search/store";
 import { openFileToSide } from "@/modules/tabs/splitActions";
 import type { useFileTree } from "./lib/useFileTree";
 
@@ -233,6 +234,11 @@ function EntryRowImpl(props: EntryRowProps) {
             onSelect={() => onOpenMarkdownPreview(path)}
           >
             Open Preview
+          </ContextMenuItem>
+        )}
+        {isDir && (
+          <ContextMenuItem className={COMPACT_ITEM} onSelect={() => openSearch({ include: relativePath(rootPath, path) })}>
+            Find in Folder
           </ContextMenuItem>
         )}
         {isDir && onRevealInTerminal && (
