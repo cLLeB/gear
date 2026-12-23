@@ -61,6 +61,7 @@ const TOOL_LABELS: Record<string, (input: Record<string, unknown>) => string> =
       `Updating plan (${Array.isArray(i.todos) ? i.todos.length : 0} items)`,
     run_subagent: (i) => `Spawning ${String(i.type ?? "subagent")} subagent`,
     use_skill: (i) => `Loading the ${String(i.name ?? "")} skill`,
+    remember: () => "Remembering that",
     ask_user: () => "Waiting for your answer",
     web_fetch: (i) => `Reading ${ellipsize(String(i.url ?? "").replace(/^https?:\/\//, ""), 60)}`,
     web_search: (i) => `Searching the web for ${ellipsize(String(i.query ?? ""), 50)}`,

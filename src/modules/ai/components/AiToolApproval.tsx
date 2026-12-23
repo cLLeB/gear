@@ -33,6 +33,7 @@ const TOOL_META: Record<string, { label: string; icon: typeof FilePlusIcon }> =
     bash_run: { label: "Run shell command", icon: TerminalIcon },
     bash_background: { label: "Spawn background process", icon: TerminalIcon },
     web_fetch: { label: "Read a web page", icon: Globe02Icon },
+    remember: { label: "Remember this for future chats", icon: ToolsIcon },
   };
 
 /** The "don't ask again" choice for a call, when there is a safe one. */
@@ -198,6 +199,14 @@ function PreviewBlock({
           {edits.length} edit{edits.length === 1 ? "" : "s"} · review in the
           diff tab
         </div>
+      </div>
+    );
+  }
+  if (toolName === "remember") {
+    return (
+      <div className="space-y-0.5 text-[11.5px]">
+        <div>{String(input.note ?? "")}</div>
+        <div className="text-[10.5px] text-muted-foreground/80">{input.scope === "project" ? "Saved in this project's AGENTS.md" : "Saved for every project, in ~/.gear/AGENTS.md"}</div>
       </div>
     );
   }

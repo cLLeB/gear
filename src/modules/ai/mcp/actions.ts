@@ -2,6 +2,7 @@
 
 import { toast } from "sonner";
 import { app } from "@/app/appBridge";
+import { memoryFile } from "@/modules/ai/lib/memory";
 import { native } from "@/modules/ai/lib/native";
 import { quickPick } from "@/modules/quick-pick";
 import { ensureMcp, restartMcp, useMcpStore } from "./manager";
@@ -62,6 +63,18 @@ export async function showMcpServers(): Promise<void> {
   }
 }
 
+/** The personal notes, as the plain file they are. */
+export async function editMemory(): Promise<void> {
+  const path = await memoryFile("me", null);
+  if (!path) return;
+  if (!(await native.readFile(path).then(() => true, () => false))) {
+    await native.createDir(path.replace(/\/[^/]+$/, "")).catch(() => {});
+    await native.writeFile(path, "# My rules for AI agents\n\n## Remembered\n", "user");
+  }
+  app().openFile(path);
+}
+
 export const MCP_ACTIONS = [
+  { id: "ai.memory", label: "AI: Edit what Gear remembers about me…", keywords: ["memory", "remember", "preferences", "rules", "personal", "instructions"], run: editMemory },
   { id: "ai.mcpServers", label: "AI: MCP servers…", keywords: ["mcp", "model context protocol", "tools", "servers", "integrations", "ai"], run: showMcpServers },
 ];

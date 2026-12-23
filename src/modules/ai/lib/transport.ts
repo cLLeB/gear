@@ -45,6 +45,11 @@ export function combineRules(files: { name: string; content: string | null }[], 
   return all.length > cap ? `${all.slice(0, cap)}\n[…truncated]` : all;
 }
 
+/** Read the rule files again on the next message (one was just changed). */
+export function forgetCachedRules(): void {
+  projectMemoryCache.clear();
+}
+
 async function readProjectRules(workspaceRoot: string | null): Promise<string | null> {
   const key = workspaceRoot ?? "";
   const cached = projectMemoryCache.get(key);
