@@ -26,20 +26,25 @@ const CONTEXT: Mention[] = [
   { id: "run", label: "run", detail: "Run panel output", icon: "run", keywords: "output program", empty: "Nothing has run in the Run panel yet", get: runPanelOutput },
 ];
 
-/** The diff between this branch and where it left the main branch. */
-export async function branchDiff(): Promise<Attachment | null> {
-  const root = await currentRepoRoot();
-  if (!root) return null;
+/** Where this branch left the main branch. */
+export async function branchBase(root: string): Promise<{ name: string; commit: string } | null> {
   const head = await git(root, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], 10);
   const candidates = [head.ok ? head.stdout.trim() : "", "origin/main", "origin/master", "main", "master"].filter(Boolean);
   for (const base of candidates) {
     const at = await git(root, ["merge-base", base, "HEAD"], 10);
-    if (!at.ok) continue;
-    const d = await git(root, ["diff", at.stdout.trim(), "--no-color"], 30);
-    const text = d.stdout.trim();
-    return d.ok && text ? { name: `branch diff vs ${base.replace(/^origin\//, "")}`, text: tail(text, 80_000) } : null;
+    if (at.ok) return { name: base.replace(/^origin\//, ""), commit: at.stdout.trim() };
   }
   return null;
+}
+
+/** The diff between this branch and where it left the main branch. */
+export async function branchDiff(): Promise<Attachment | null> {
+  const root = await currentRepoRoot();
+  const base = root && (await branchBase(root));
+  if (!base) return null;
+  const d = await git(root, ["diff", base.commit, "--no-color"], 30);
+  const text = d.stdout.trim();
+  return d.ok && text ? { name: `branch diff vs ${base.name}`, text: tail(text, 80_000) } : null;
 }
 
 /** The folders of a workspace, from its file list, shallow ones first. */

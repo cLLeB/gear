@@ -2,6 +2,7 @@
 // test, review, rename, translate, PR descriptions, one-liners, output
 // summaries, instruction edits and stack-trace explanations.
 
+import { reviewChanges } from "@/modules/ai/review/review";
 import { openInlineEdit } from "@/modules/ai/inline/inlineEdit";
 import { EditorSelection } from "@codemirror/state";
 import { toast } from "sonner";
@@ -95,16 +96,6 @@ export async function aiTests(): Promise<void> {
     await native.writeFile(path, code.endsWith("\n") ? code : `${code}\n`, "user");
     app().openFile(path);
   }
-}
-
-export async function aiReview(): Promise<void> {
-  const root = await requireRepo();
-  if (!root) return;
-  const staged = await git(root, ["diff", "--cached"]);
-  const diff = staged.stdout.trim() ? staged.stdout : (await git(root, ["diff"])).stdout;
-  if (!diff.trim()) return void toast.info("No changes to review");
-  const reply = await ask("Reviewing changes…", PROMPTS.review.system, PROMPTS.review.user(diff), 2000);
-  if (reply) openTextViewer(`AI review of ${staged.stdout.trim() ? "staged" : "unstaged"} changes`, reply, "review.md");
 }
 
 export async function aiRename(): Promise<void> {
@@ -232,7 +223,8 @@ export const AI_TOOL_ACTIONS = [
   { id: "ai.explain", label: "AI: Explain this code (selection or file)", keywords: ["explain", "understand", "what does", "ai"], run: aiExplain },
   { id: "ai.docComment", label: "AI: Write a doc comment for the selection", keywords: ["docstring", "jsdoc", "documentation", "comment", "ai"], run: aiDocComment },
   { id: "ai.tests", label: "AI: Generate unit tests", keywords: ["tests", "unit test", "coverage", "pytest", "vitest", "ai"], run: aiTests },
-  { id: "ai.review", label: "AI: Review my changes (staged or unstaged)", keywords: ["review", "diff", "bugs", "code review", "ai"], run: aiReview },
+  { id: "ai.review", label: "AI: Review my changes (staged or unstaged)", keywords: ["review", "diff", "bugs", "code review", "ai", "findings"], run: () => reviewChanges("changes") },
+  { id: "ai.reviewBranch", label: "AI: Review this branch against main", keywords: ["review", "pull request", "pr", "diff", "bugs", "code review", "findings"], run: () => reviewChanges("branch") },
   { id: "ai.rename", label: "AI: Suggest a better name for this identifier", keywords: ["rename", "naming", "identifier", "variable", "ai"], run: aiRename },
   { id: "ai.translate", label: "AI: Translate code to another language…", keywords: ["translate", "port", "convert", "rewrite", "language", "ai"], run: aiTranslate },
   { id: "ai.prDescription", label: "AI: Write a pull request description", keywords: ["pull request", "pr", "description", "summary", "ai"], run: aiPrDescription },
