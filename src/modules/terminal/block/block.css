@@ -58,6 +58,10 @@
   background: var(--popover, #1b1b1d);
   color: var(--popover-foreground, #e6e6e6);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+/* Only here: a code editor shows an item's documentation beside the list. */
+.cm-tooltip.cm-shell-complete {
   overflow: hidden;
 }
 
@@ -87,7 +91,7 @@
   opacity: 0.6;
 }
 
-.cm-tooltip-autocomplete::after {
+.cm-shell-complete::after {
   content: "⇥ complete · ↵ run";
   display: block;
   padding: 5px 10px;

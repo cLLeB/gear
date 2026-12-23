@@ -193,6 +193,8 @@ const chrome = EditorView.theme({
 
   ".cm-tooltip.cm-tooltip-autocomplete": {
     padding: "4px",
+    // An item's documentation is drawn inside this box, beside the list.
+    overflow: "visible",
     "& > ul": {
       fontFamily: detectMonoFontFamily(),
       fontSize: "12px",
@@ -233,7 +235,8 @@ const chrome = EditorView.theme({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    maxWidth: "40%",
+    flex: "0 1 auto",
+    maxWidth: "240px",
   },
   ".cm-completionIcon": {
     boxSizing: "border-box",

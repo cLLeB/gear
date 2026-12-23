@@ -105,7 +105,8 @@ function build(view: EditorView): DecorationSet {
 
 const theme = EditorView.baseTheme({
   ".cm-lens": {
-    marginLeft: "2.5em",
+    // Padding, not margin: the cursor is drawn at the edge of this box.
+    paddingLeft: "2.5em",
     fontStyle: "italic",
     fontSize: "0.92em",
     whiteSpace: "pre",

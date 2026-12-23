@@ -414,6 +414,7 @@ export function createShellEditor(opts: ShellEditorOptions): ShellEditorHandle {
         ],
         icons: false,
         defaultKeymap: false,
+        tooltipClass: () => "cm-shell-complete",
         addToOptions: [{ render: (c) => completionIcon(c.type), position: 20 }],
       }),
       completionNav,
