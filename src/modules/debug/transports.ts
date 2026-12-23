@@ -29,10 +29,14 @@ function channelTransport(kind: "lsp" | "dap") {
     const info = { code: i.code, output: i.stderrTail ?? i.outputTail ?? "", reason: i.reason };
     for (const c of closers) c(info);
   };
+  let sending: Promise<void> = Promise.resolve();
   const transport: DapTransport = {
+    // In order: sent at once, two messages can swap places on the way.
     send: (m) => {
-      if (closed || id === null) return;
-      void invoke(kind === "lsp" ? "lsp_send" : "dap_send", { id, message: m }).catch(() => {});
+      sending = sending.then(async () => {
+        if (closed || id === null) return;
+        await invoke(kind === "lsp" ? "lsp_send" : "dap_send", { id, message: m }).catch(() => {});
+      });
     },
     onMessage: (cb) => {
       onMsg = cb;

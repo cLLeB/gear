@@ -115,10 +115,19 @@ export class TauriLspTransport implements Transport {
     }
   }
 
+  private sending: Promise<void> = Promise.resolve();
+
+  // One after the other: the backend writes each message from its own worker
+  // thread, and two changes to a file that swap places leave the server with
+  // another text than the editor's.
   send(message: string): void {
-    if (this.sessionId == null || this.closed) return;
-    void invoke("lsp_send", { id: this.sessionId, message }).catch((e) => {
-      this.onErrorCb?.(new Error(String(e)));
+    this.sending = this.sending.then(async () => {
+      if (this.sessionId == null || this.closed) return;
+      try {
+        await invoke("lsp_send", { id: this.sessionId, message });
+      } catch (e) {
+        this.onErrorCb?.(new Error(String(e)));
+      }
     });
   }
 
