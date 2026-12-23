@@ -10,10 +10,10 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const HEAD: u64 = 256 * 1024;
+pub(super) const HEAD: u64 = 256 * 1024;
 const TAIL: u64 = 128 * 1024;
 /// How much of the end of a session is read for its conversation.
-const TALK: u64 = 32 * 1024 * 1024;
+pub(super) const TALK: u64 = 32 * 1024 * 1024;
 const MAX_TURNS: usize = 400;
 
 pub(super) fn projects_dir() -> Option<PathBuf> {
@@ -55,13 +55,13 @@ pub(super) fn files_in(root: &Path) -> Vec<Found> {
     out
 }
 
-fn millis(t: SystemTime) -> u64 {
+pub(super) fn millis(t: SystemTime) -> u64 {
     t.duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64)
 }
 
 /// `len` bytes from `from`, as text; a cut first or last line just won't parse.
-fn part(path: &Path, from: u64, len: u64) -> Option<String> {
+pub(super) fn part(path: &Path, from: u64, len: u64) -> Option<String> {
     let mut f = File::open(path).ok()?;
     f.seek(SeekFrom::Start(from)).ok()?;
     let mut buf = Vec::new();
@@ -109,10 +109,10 @@ fn user_text(line: &Value) -> Option<String> {
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionInfo {
-    id: String,
-    title: String,
-    cwd: String,
-    modified: u64,
+    pub(super) id: String,
+    pub(super) title: String,
+    pub(super) cwd: String,
+    pub(super) modified: u64,
 }
 
 fn info(f: &Found) -> Option<SessionInfo> {
@@ -186,15 +186,40 @@ pub async fn claude_sessions_list(limit: usize) -> Result<Vec<SessionInfo>, Stri
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Turn {
-    who: &'static str,
-    text: String,
+    pub(super) who: &'static str,
+    pub(super) text: String,
 }
 
 #[derive(Serialize, Debug)]
 pub struct Talk {
-    turns: Vec<Turn>,
+    pub(super) turns: Vec<Turn>,
     /// Earlier turns exist that aren't here.
     cut: bool,
+}
+
+impl Talk {
+    pub(super) fn last_of(mut turns: Vec<Turn>, cut: bool) -> Self {
+        let extra = turns.len().saturating_sub(MAX_TURNS);
+        turns.drain(..extra);
+        Self {
+            turns,
+            cut: extra > 0 || cut,
+        }
+    }
+}
+
+/// What the AI says in several pieces is one turn.
+pub(super) fn push_turn(turns: &mut Vec<Turn>, who: &'static str, text: &str) {
+    match turns.last_mut() {
+        Some(t) if who == "ai" && t.who == "ai" => {
+            t.text.push_str("\n\n");
+            t.text.push_str(text);
+        }
+        _ => turns.push(Turn {
+            who,
+            text: text.to_string(),
+        }),
+    }
 }
 
 fn talk(path: &Path) -> Result<Talk, String> {
@@ -211,28 +236,16 @@ fn talk(path: &Path) -> Result<Talk, String> {
         };
         if v["type"] == "user" {
             if let Some(text) = user_text(&v) {
-                turns.push(Turn { who: "you", text });
+                push_turn(&mut turns, "you", &text);
             }
         } else if v["type"] == "assistant" && v["isSidechain"] != true {
-            let text = text_of(&v["message"]["content"]).trim().to_string();
-            if text.is_empty() {
-                continue;
-            }
-            match turns.last_mut() {
-                Some(t) if t.who == "ai" => {
-                    t.text.push_str("\n\n");
-                    t.text.push_str(&text);
-                }
-                _ => turns.push(Turn { who: "ai", text }),
+            let text = text_of(&v["message"]["content"]);
+            if !text.trim().is_empty() {
+                push_turn(&mut turns, "ai", text.trim());
             }
         }
     }
-    let extra = turns.len().saturating_sub(MAX_TURNS);
-    turns.drain(..extra);
-    Ok(Talk {
-        turns,
-        cut: extra > 0 || size > TALK,
-    })
+    Ok(Talk::last_of(turns, size > TALK))
 }
 
 #[tauri::command]

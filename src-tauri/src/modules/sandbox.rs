@@ -60,8 +60,7 @@ impl Places {
     }
 
     fn add(&mut self, folder: PathBuf) {
-        self.closed
-            .extend(PROTECTED.iter().map(|p| folder.join(p)));
+        self.closed.extend(PROTECTED.iter().map(|p| folder.join(p)));
         self.open.push(folder);
     }
 }
@@ -134,7 +133,11 @@ pub fn wrap(cmd: Command, sandbox: &Sandbox) -> Result<Command, String> {
         .and_then(|d| std::fs::canonicalize(d).ok())
         .filter(|d| d.join("HEAD").is_file() && d.join("objects").is_dir());
     let mut places = Places::of(&root, git_dir.as_deref());
-    for dir in sandbox.extra.iter().filter_map(|d| std::fs::canonicalize(d).ok()) {
+    for dir in sandbox
+        .extra
+        .iter()
+        .filter_map(|d| std::fs::canonicalize(d).ok())
+    {
         if dir.is_dir() && !holds_everything(&dir) {
             places.add(dir);
         }

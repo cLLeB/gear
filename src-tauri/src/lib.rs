@@ -324,6 +324,8 @@ pub fn run() {
             modules::acp::acp_env_vars,
             modules::claude_sessions::claude_sessions_list,
             modules::claude_sessions::claude_session_read,
+            modules::codex_sessions::codex_sessions_list,
+            modules::codex_sessions::codex_session_read,
             modules::claude_usage::claude_usage,
             modules::voice::voice_system_info,
             modules::voice::voice_system_start,

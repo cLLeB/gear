@@ -30,11 +30,11 @@ const HANDOFF_CHARS = 60_000;
 
 async function openTerminalSession(s: TerminalSession): Promise<void> {
   try {
-    const { turns, cut } = await readTerminalSession(s.id);
+    const { turns, cut } = await readTerminalSession(s);
     const saved = asSaved(s, turns, cut);
     const acp = useAcpStore.getState();
     acp.adopt(saved);
-    acp.setEngine("claude");
+    acp.setEngine(s.agent);
     await useAcpStore.getState().openSaved(saved.id);
     useChatStore.getState().openMini();
   } catch (e) {
@@ -120,12 +120,14 @@ function Library() {
   useEffect(() => {
     if (current?.kind !== "terminal" || outsideTurns.has(current.key)) return;
     const { key, id } = current;
+    const s = outside.find((x) => x.id === id);
+    if (!s) return;
     setOutsideTurns((m) => new Map(m).set(key, null));
-    readTerminalSession(id).then(
+    readTerminalSession(s).then(
       (t) => setOutsideTurns((m) => new Map(m).set(key, t.turns)),
       () => setOutsideTurns((m) => new Map(m).set(key, [])),
     );
-  }, [current, outsideTurns]);
+  }, [current, outside, outsideTurns]);
 
   useEffect(() => {
     setRenaming(false);
