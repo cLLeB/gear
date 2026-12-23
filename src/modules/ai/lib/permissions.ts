@@ -2,6 +2,7 @@
 // rules the user adds with "Always allow" on an approval card.
 
 import { create } from "zustand";
+import { IS_WINDOWS } from "@/lib/platform";
 import { originOf } from "./isolated";
 import { currentView, hostOf, isLocalHost } from "@/modules/preview/lib/agentBrowser";
 import { usePlanStore } from "../store/planStore";
@@ -21,6 +22,7 @@ export interface PermissionRule {
 const MODE_KEY = "gear.ai.permissionMode";
 const RULES_KEY = "gear.ai.permissionRules";
 const NEVER_KEY = "gear.ai.neverRules";
+const SANDBOX_KEY = "gear.ai.sandbox";
 const EDIT_TOOLS = new Set(["edit", "multi_edit", "write_file", "create_directory", "rename_symbol", "move_path", "copy_path", "edit_notebook"]);
 const COMMAND_TOOLS = new Set(["bash_run", "bash_background", "terminal_open", "terminal_send"]);
 /** What does harm when typed into a program that is already running: a REPL, a database, a debugger. */
@@ -58,6 +60,10 @@ export interface NeverRule {
 }
 
 interface PermissionState {
+  /** Commands can only change files in the project: see sandbox.ts. */
+  sandbox: boolean;
+  sandboxNetwork: boolean;
+  setSandbox: (p: { on?: boolean; network?: boolean }) => void;
   never: NeverRule[];
   addNever: (r: NeverRule) => void;
   removeNever: (r: NeverRule) => void;
@@ -75,6 +81,13 @@ const sameNever = (a: NeverRule, b: NeverRule) => a.rule === b.rule && normalize
 export const usePermissions = create<PermissionState>((set, get) => ({
   mode: read<PermissionMode>(MODE_KEY, "ask", (v) => v === "ask" || v === "edits" || v === "auto"),
   rules: read<PermissionRule[]>(RULES_KEY, [], Array.isArray),
+  sandbox: read<{ on?: boolean }>(SANDBOX_KEY, {}, (v) => !!v && typeof v === "object").on === true,
+  sandboxNetwork: read<{ network?: boolean }>(SANDBOX_KEY, {}, (v) => !!v && typeof v === "object").network === true,
+  setSandbox: (p) => {
+    const next = { on: p.on ?? get().sandbox, network: p.network ?? get().sandboxNetwork };
+    write(SANDBOX_KEY, next);
+    set({ sandbox: next.on, sandboxNetwork: next.network });
+  },
   never: read<NeverRule[]>(NEVER_KEY, [], Array.isArray),
   addNever: (r) => {
     if (get().never.some((x) => sameNever(x, r))) return;
@@ -196,7 +209,13 @@ export function needsApproval(tool: string, input: Record<string, unknown>, ctx:
     if (!paths.every((p) => isInside(ctx.resolve(String(p ?? "")) ?? "", ctx.root))) return true;
     return mode === "ask";
   }
+  const { sandbox, sandboxNetwork } = usePermissions.getState();
+  const confinable = tool === "bash_run" || tool === "bash_background";
+  // Terminals aren't confined, so what goes into them is asked too.
+  if (sandbox && ((confinable && input.outside_sandbox === true) || tool === "terminal_open" || tool === "terminal_send")) return true;
   if (rules.some((r) => ruleMatches(r, tool, input, home))) return false;
+  // Confined to the project and without a network it can do no more than an edit can.
+  if (sandbox && confinable && !sandboxNetwork && !IS_WINDOWS && mode !== "ask") return isRisky(commandOf(input));
   if (COMMAND_TOOLS.has(tool)) return mode !== "auto" || isRisky(commandOf(input)) || (tool === "terminal_send" && RISKY_INPUT.test(commandOf(input)));
   return true;
 }
@@ -211,7 +230,8 @@ export function ruleFor(tool: string, input: Record<string, unknown>, root: stri
   // What is typed into a running program can't be judged by its first words.
   if (tool === "terminal_send") return null;
   if (COMMAND_TOOLS.has(tool)) {
-    const prefix = rulePrefix(String(input.command ?? ""));
+    // Leaving the sandbox is asked each time.
+    const prefix = input.outside_sandbox === true ? null : rulePrefix(String(input.command ?? ""));
     return prefix ? { tool, prefix, root } : null;
   }
   return tool.startsWith("mcp__") ? { tool, root } : null;

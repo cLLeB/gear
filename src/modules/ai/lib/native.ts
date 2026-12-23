@@ -3,6 +3,7 @@ import { currentWorkspaceEnv } from "@/modules/workspace";
 import { getLaunchDir } from "@/lib/launchDir";
 import { aiEditOf, aiWrote } from "./aiEdits";
 import { claim, noteBefore } from "./checkpoints";
+import type { SandboxSpec } from "./sandbox";
 
 export type ReadResult =
   | { kind: "text"; content: string; size: number }
@@ -250,6 +251,7 @@ export const native = {
     command: string,
     cwd?: string | null,
     timeoutSecs?: number,
+    sandbox?: SandboxSpec | null,
   ) =>
     invoke<{
       stdout: string;
@@ -264,14 +266,16 @@ export const native = {
       cwd: cwd ?? null,
       timeoutSecs: timeoutSecs ?? null,
       workspace: currentWorkspaceEnv(),
+      sandbox: sandbox ?? null,
     }),
   shellSessionClose: (id: number) =>
     invoke<void>("shell_session_close", { id }),
-  shellBgSpawn: (command: string, cwd?: string | null) =>
+  shellBgSpawn: (command: string, cwd?: string | null, sandbox?: SandboxSpec | null) =>
     invoke<number>("shell_bg_spawn", {
       command,
       cwd: cwd ?? null,
       workspace: currentWorkspaceEnv(),
+      sandbox: sandbox ?? null,
     }),
   shellBgLogs: (handle: number, sinceOffset?: number) =>
     invoke<{

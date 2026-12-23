@@ -1,11 +1,13 @@
 import { ArrowDown01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { MODES, normalize, type PermissionMode, setActiveMode, usePermissions } from "../lib/permissions";
 import { toast } from "sonner";
 import { inputBox } from "@/modules/quick-pick";
 import { useAgentSettings } from "../lib/hooks";
+import { CAN_BLOCK_NETWORK } from "../lib/sandbox";
+import { invoke } from "@tauri-apps/api/core";
 import { useChatStore } from "../store/chatStore";
 import { usePlanStore } from "../store/planStore";
 
@@ -24,6 +26,14 @@ function activeMode(): PermissionMode | "plan" {
 export function cycleGearMode(): void {
   const i = MODES.findIndex((m) => m.id === activeMode());
   setActiveMode(MODES[(i + 1) % MODES.length].id);
+}
+
+async function switchSandbox(on: boolean): Promise<void> {
+  if (on) {
+    const no = await invoke<string | null>("sandbox_problem").catch((e) => String(e));
+    if (no) return void toast.error("The sandbox isn't available", { description: no });
+  }
+  usePermissions.getState().setSandbox({ on });
 }
 
 /** Asks for something the AI may never do in this project. */
@@ -53,6 +63,8 @@ export function GearModePicker() {
   const never = usePermissions((s) => s.never);
   const removeNever = usePermissions((s) => s.removeNever);
   const fromFiles = useAgentSettings((s) => s.deny);
+  const sandbox = usePermissions((s) => s.sandbox);
+  const sandboxNetwork = usePermissions((s) => s.sandboxNetwork);
   const root = useChatStore((s) => s.live.getWorkspaceRoot());
   const id = planning ? "plan" : mode;
   const here = root ? rules.filter((r) => normalize(r.root) === normalize(root)) : [];
@@ -122,6 +134,14 @@ export function GearModePicker() {
           </>
         )}
         <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem checked={sandbox} onCheckedChange={(on) => void switchSandbox(on)} onSelect={(e) => e.preventDefault()} className="text-[11.5px]" title={`Commands can read, but change files in the project only.${CAN_BLOCK_NETWORK ? " They run without asking when edits do." : " The network stays available to them."}`} data-ai-sandbox>
+          Sandbox commands
+        </DropdownMenuCheckboxItem>
+        {sandbox && CAN_BLOCK_NETWORK && (
+          <DropdownMenuCheckboxItem checked={sandboxNetwork} onCheckedChange={(network) => usePermissions.getState().setSandbox({ network })} onSelect={(e) => e.preventDefault()} className="text-[11.5px]" title="Commands then ask first again">
+            …with network access
+          </DropdownMenuCheckboxItem>
+        )}
         <DropdownMenuItem onSelect={() => void addNeverRule()} className="text-[11.5px]">
           Never allow…
         </DropdownMenuItem>

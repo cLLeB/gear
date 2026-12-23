@@ -22,6 +22,7 @@ pub mod net;
 pub mod oauth;
 pub mod proc;
 pub mod pty;
+pub mod sandbox;
 pub mod secrets;
 pub mod secretscan;
 pub mod shell;

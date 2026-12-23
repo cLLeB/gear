@@ -1,6 +1,8 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { native } from "../lib/native";
+import { usePermissions } from "../lib/permissions";
+import { sandboxFor, sandboxNote } from "../lib/sandbox";
 import { checkShellCommand } from "../lib/security";
 import { asksFirst, type ToolContext } from "./context";
 import { currentWorkspaceEnv, workspaceScopeKey } from "@/modules/workspace";
@@ -28,28 +30,35 @@ function workspaceSessionKey(sessionId: string): string {
 }
 
 export function buildShellTools(ctx: ToolContext) {
+  const confined = usePermissions.getState().sandbox;
+  const about = confined ? " Runs in the user's sandbox: only files in the project (and the temporary folder in TEMP/TMPDIR) can be changed." : "";
+  const outside = z.boolean().optional().describe("Run without the sandbox, only when the command can't work inside it. The user is asked first.");
   return {
     bash_run: tool({
       description:
-        "Run a foreground shell command in this session's persistent agent shell. cwd persists across calls (so `cd foo` then `bash_run pwd` works). Use for short-lived commands (lint, test, search, build). For long-running or daemon processes (dev servers, watch tasks), use `bash_background`. NEVER invoke interactive tools (vim, less, top) — they will hang. Asks for user approval.",
+        "Run a foreground shell command in this session's persistent agent shell. cwd persists across calls (so `cd foo` then `bash_run pwd` works). Use for short-lived commands (lint, test, search, build). For long-running or daemon processes (dev servers, watch tasks), use `bash_background`. NEVER invoke interactive tools (vim, less, top) — they will hang. Asks for user approval." + about,
       inputSchema: z.object({
         command: z.string(),
         timeout_secs: z.number().int().min(1).max(300).optional(),
+        ...(confined ? { outside_sandbox: outside } : {}),
       }),
       needsApproval: asksFirst("bash_run", ctx),
-      execute: async ({ command, timeout_secs }) => {
+      execute: async (input) => {
+        const { command, timeout_secs } = input;
         const safety = checkShellCommand(command);
         if (!safety.ok) return { error: safety.reason };
         const sid = ctx.getSessionId();
         if (!sid) return { error: "no active chat session" };
         try {
           const cwd = ctx.getCwd();
+          const box = sandboxFor(ctx.getWorkspaceRoot(), ctx.gitDir?.() ?? null, (input as { outside_sandbox?: boolean }).outside_sandbox);
           const shellId = await getSessionShell(workspaceSessionKey(ctx.shellId?.() ?? sid), cwd);
           const r = await native.shellSessionRun(
             shellId,
             command,
             cwd,
             timeout_secs,
+            box,
           );
           return {
             command,
@@ -59,6 +68,7 @@ export function buildShellTools(ctx: ToolContext) {
             timed_out: r.timed_out,
             truncated: r.truncated,
             cwd_after: r.cwd_after,
+            ...(box && sandboxNote(r) ? { note: sandboxNote(r) } : {}),
           };
         } catch (e) {
           return { error: String(e) };
@@ -68,18 +78,20 @@ export function buildShellTools(ctx: ToolContext) {
 
     bash_background: tool({
       description:
-        "Spawn a long-running background process (e.g. `pnpm dev`, `cargo watch`, log tailers). Returns a handle; use `bash_logs` to read its output and `bash_kill` to stop it. Output is captured into a 4MB ring buffer. Asks for user approval.",
+        "Spawn a long-running background process (e.g. `pnpm dev`, `cargo watch`, log tailers). Returns a handle; use `bash_logs` to read its output and `bash_kill` to stop it. Output is captured into a 4MB ring buffer. Asks for user approval." + about,
       inputSchema: z.object({
         command: z.string(),
         cwd: z.string().nullable().optional(),
+        ...(confined ? { outside_sandbox: outside } : {}),
       }),
       needsApproval: asksFirst("bash_background", ctx),
-      execute: async ({ command, cwd }) => {
+      execute: async (input) => {
+        const { command, cwd } = input;
         const safety = checkShellCommand(command);
         if (!safety.ok) return { error: safety.reason };
         const effectiveCwd = cwd ?? ctx.getCwd();
         try {
-          const handle = await native.shellBgSpawn(command, effectiveCwd);
+          const handle = await native.shellBgSpawn(command, effectiveCwd, sandboxFor(ctx.getWorkspaceRoot(), ctx.gitDir?.() ?? null, (input as { outside_sandbox?: boolean }).outside_sandbox));
           return { handle, command, cwd: effectiveCwd, ok: true };
         } catch (e) {
           return { error: String(e) };

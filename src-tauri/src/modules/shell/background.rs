@@ -110,6 +110,7 @@ pub fn spawn(
     command: String,
     cwd: Option<String>,
     workspace: WorkspaceEnv,
+    sandbox: Option<super::Sandbox>,
 ) -> Result<Arc<BackgroundProc>, String> {
     let trimmed = command.trim().to_string();
     if trimmed.is_empty() {
@@ -121,7 +122,7 @@ pub fn spawn(
         }
     }
 
-    let mut cmd = super::build_oneshot_command(&trimmed, &workspace, cwd.as_deref())?;
+    let mut cmd = super::build_command_in(&trimmed, &workspace, cwd.as_deref(), sandbox.as_ref())?;
     if let (WorkspaceEnv::Local, Some(ref dir)) = (&workspace, &cwd) {
         cmd.current_dir(dir);
     }
@@ -222,8 +223,13 @@ mod tests {
 
     #[test]
     fn kill_takes_down_what_the_shell_started() {
-        let proc =
-            spawn("sleep 30 & echo $!; wait".into(), None, WorkspaceEnv::Local).expect("spawn");
+        let proc = spawn(
+            "sleep 30 & echo $!; wait".into(),
+            None,
+            WorkspaceEnv::Local,
+            None,
+        )
+        .expect("spawn");
         let deadline = Instant::now() + Duration::from_secs(5);
         let grandchild = loop {
             let out = proc.read_logs(0).bytes;

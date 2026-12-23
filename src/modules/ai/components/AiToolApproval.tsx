@@ -211,6 +211,7 @@ function PreviewBlock({
           )}
         >
           {String(input.command ?? "")}
+          {input.outside_sandbox === true && <span className="mt-1 block font-sans text-amber-600 dark:text-amber-400">Runs outside the sandbox: it can change files anywhere.</span>}
         </pre>
       </div>
     );

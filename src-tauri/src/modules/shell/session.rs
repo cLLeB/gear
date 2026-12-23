@@ -69,6 +69,7 @@ impl ShellSession {
         cwd_hint: Option<String>,
         workspace_hint: Option<WorkspaceEnv>,
         timeout: Duration,
+        sandbox: Option<super::Sandbox>,
     ) -> Result<SessionRunOutput, String> {
         let trimmed = command.trim().to_string();
         if trimmed.is_empty() {
@@ -95,6 +96,7 @@ impl ShellSession {
                 Some(cwd_for_thread),
                 effective_workspace,
                 timeout,
+                sandbox,
             ));
         });
         let raw = rx.recv().map_err(|e| e.to_string())??;

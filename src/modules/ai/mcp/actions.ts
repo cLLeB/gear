@@ -16,7 +16,7 @@ import { useChatStore } from "@/modules/ai/store/chatStore";
 import { inputBox, quickPick } from "@/modules/quick-pick";
 import { forgetTokens, loadTokens } from "./auth";
 import { importMcpServers } from "./importServers";
-import { ensureMcp, restartMcp, serverUrl, signInTo, useMcpStore } from "./manager";
+import { approveServers, ensureMcp, restartMcp, serverUrl, signInTo, useMcpStore } from "./manager";
 
 const STARTER = `{
   "mcpServers": {
@@ -48,12 +48,12 @@ export async function showMcpServers(): Promise<void> {
   await ensureMcp(root).catch(() => {});
   toast.dismiss(t);
   const { servers, configFiles } = useMcpStore.getState();
-  const icon = { ready: "●", connecting: "○", failed: "✕", disabled: "–", signin: "→" } as const;
+  const icon = { ready: "●", connecting: "○", failed: "✕", disabled: "–", signin: "→", unapproved: "?" } as const;
   const pick = await quickPick<string>(
     [
       ...servers.map((s) => ({
         label: `${icon[s.state]} ${s.name}`,
-        description: s.state === "ready" ? `${s.tools} tool${s.tools === 1 ? "" : "s"}` : s.state === "signin" ? "sign in to use it" : s.state,
+        description: s.state === "ready" ? `${s.tools} tool${s.tools === 1 ? "" : "s"}` : s.state === "signin" ? "sign in to use it" : s.state === "unapproved" ? "waits for your OK" : s.state,
         detail: s.error ?? s.source,
         value: `server:${s.name}`,
       })),
@@ -72,6 +72,7 @@ export async function showMcpServers(): Promise<void> {
   else if (pick?.startsWith("server:")) {
     const s = useMcpStore.getState().servers.find((x) => `server:${x.name}` === pick);
     if (s?.state === "signin") return signInTo(s.name);
+    if (s?.state === "unapproved") return approveServers(root, s.name);
     const url = s && serverUrl(s.name);
     if (s && url && (await loadTokens(url))) {
       const next = await quickPick([{ label: "Open its config", value: "open" }, { label: "Sign out", description: "forgets the token on this computer", value: "out" }], { title: s.name });

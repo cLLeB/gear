@@ -22,6 +22,8 @@ export type ToolContext = {
   readCache: Map<string, { size: number; hash: number }>;
   /** Edits are queued for one review instead of written. */
   planning: () => boolean;
+  /** The repository a copy of the project belongs to, which git has to write to. */
+  gitDir?: () => string | null;
   /** Names the shell its commands run in, when it isn't the chat's own. */
   shellId?: () => string;
   /** Active chat session id — used by tools that persist per-session state (todos). */

@@ -16,6 +16,8 @@ use std::time::Duration;
 use serde::Serialize;
 use shared_child::SharedChild;
 
+use crate::modules::sandbox::Sandbox;
+
 #[cfg(windows)]
 use crate::modules::workspace::validate_wsl_distro_name;
 use crate::modules::workspace::{authorize_spawn_cwd, WorkspaceEnv, WorkspaceRegistry};
@@ -121,8 +123,9 @@ pub(crate) fn run_blocking_inner(
     cwd: Option<String>,
     workspace: WorkspaceEnv,
     dur: Duration,
+    sandbox: Option<Sandbox>,
 ) -> Result<CommandOutput, String> {
-    run_blocking(command, cwd, workspace, dur, None)
+    run_blocking_in(command, cwd, workspace, dur, None, sandbox)
 }
 
 fn run_blocking(
@@ -132,7 +135,35 @@ fn run_blocking(
     dur: Duration,
     stdin_file: Option<PathBuf>,
 ) -> Result<CommandOutput, String> {
-    let mut cmd = build_oneshot_command(&command, &workspace, cwd.as_deref())?;
+    run_blocking_in(command, cwd, workspace, dur, stdin_file, None)
+}
+
+/// The command, confined when it has to be.
+pub(crate) fn build_command_in(
+    command: &str,
+    workspace: &WorkspaceEnv,
+    cwd: Option<&str>,
+    sandbox: Option<&Sandbox>,
+) -> Result<Command, String> {
+    let cmd = build_oneshot_command(command, workspace, cwd)?;
+    match sandbox {
+        None => Ok(cmd),
+        Some(_) if !matches!(workspace, WorkspaceEnv::Local) => {
+            Err("sandbox: only for folders on this computer; turn it off for WSL".into())
+        }
+        Some(s) => crate::modules::sandbox::wrap(cmd, s),
+    }
+}
+
+fn run_blocking_in(
+    command: String,
+    cwd: Option<String>,
+    workspace: WorkspaceEnv,
+    dur: Duration,
+    stdin_file: Option<PathBuf>,
+    sandbox: Option<Sandbox>,
+) -> Result<CommandOutput, String> {
+    let mut cmd = build_command_in(&command, &workspace, cwd.as_deref(), sandbox.as_ref())?;
     // The command text may run git; the folder it runs in may be untrusted.
     crate::modules::git::harden::disable_fsmonitor_env(&mut cmd);
     if let (WorkspaceEnv::Local, Some(dir)) = (&workspace, cwd) {
@@ -267,6 +298,7 @@ pub async fn shell_session_run(
     cwd: Option<String>,
     timeout_secs: Option<u64>,
     workspace: Option<WorkspaceEnv>,
+    sandbox: Option<Sandbox>,
 ) -> Result<SessionRunOutput, String> {
     let session = state
         .sessions
@@ -286,7 +318,7 @@ pub async fn shell_session_run(
     );
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        let _ = tx.send(session.run(command, cwd, workspace, dur));
+        let _ = tx.send(session.run(command, cwd, workspace, dur, sandbox));
     });
     rx.recv().map_err(|e| e.to_string())?
 }
@@ -304,10 +336,11 @@ pub fn shell_bg_spawn(
     command: String,
     cwd: Option<String>,
     workspace: Option<WorkspaceEnv>,
+    sandbox: Option<Sandbox>,
 ) -> Result<u32, String> {
     let workspace = WorkspaceEnv::from_option(workspace);
     authorize_spawn_cwd(&registry, cwd.as_deref(), &workspace)?;
-    let proc = background::spawn(command, cwd, workspace)?;
+    let proc = background::spawn(command, cwd, workspace, sandbox)?;
     let id = state.next_bg_id.fetch_add(1, Ordering::Relaxed);
     state.bg.write().unwrap().insert(id, proc);
     Ok(id)

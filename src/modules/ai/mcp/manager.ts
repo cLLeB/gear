@@ -15,12 +15,14 @@ import { pictureOf, seesToolPictures } from "../lib/toolPictures";
 import { toast } from "sonner";
 import { accessToken, type Challenge, signIn } from "./auth";
 import { McpConnection, McpSignIn, type McpPrompt, type McpResource, resultToModel, type McpTool } from "./client";
+import { confirmPick } from "@/modules/quick-pick";
+import { isTrusted, trust } from "../lib/projectTrust";
 import { mergeServers, parseMcpConfig, toolName, type McpServerConfig } from "./config";
 
 export interface McpServerStatus {
   name: string;
   source: string;
-  state: "connecting" | "ready" | "failed" | "disabled" | "signin";
+  state: "connecting" | "ready" | "failed" | "disabled" | "signin" | "unapproved";
   tools: number;
   error?: string;
 }
@@ -140,6 +142,10 @@ async function connectAll(root: string | null): Promise<Live> {
         setStatus(cfg.name, { source: cfg.source, state: "disabled" });
         return;
       }
+      if (!approved(cfg, root)) {
+        setStatus(cfg.name, { source: cfg.source, state: "unapproved" });
+        return;
+      }
       setStatus(cfg.name, { source: cfg.source, state: "connecting" });
       try {
         const conn = await McpConnection.connect(cfg, root);
@@ -154,7 +160,35 @@ async function connectAll(root: string | null): Promise<Live> {
   );
   publish(conns);
   live = { key, conns };
+  mention(servers.filter((s) => !s.disabled && !approved(s, root)), root);
   return live;
+}
+
+type Sourced = McpServerConfig & { source: string };
+export const commandLine = (s: McpServerConfig) => (s.type === "stdio" ? [s.command, ...s.args].join(" ") : "");
+/** A project's file can start any program; it does so only once the user has seen the command. */
+const approved = (s: Sourced, root: string | null) => s.type !== "stdio" || !root || !slash(s.source).startsWith(`${slash(root)}/`) || isTrusted("mcp", `${s.source}#${s.name}`, sealed(s));
+const sealed = (s: McpServerConfig) => (s.type === "stdio" ? [JSON.stringify([s.command, s.args, s.env])] : []);
+
+const mentioned = new Set<string>();
+function mention(waiting: Sourced[], root: string | null): void {
+  const fresh = waiting.filter((s) => !mentioned.has(`${s.source}#${s.name}`));
+  if (!fresh.length) return;
+  for (const s of fresh) mentioned.add(`${s.source}#${s.name}`);
+  toast.info(`This project brings ${fresh.length === 1 ? "an MCP server" : `${fresh.length} MCP servers`}: ${fresh.map((s) => s.name).join(", ")}`, { description: "They are programs that run on your computer, so they start once you allow them.", duration: 15_000, action: { label: "Review", onClick: () => void approveServers(root) } });
+}
+
+/** Shows the commands a project's servers start with, one at a time. */
+export async function approveServers(root: string | null, only?: string): Promise<void> {
+  const { servers } = await loadConfigs(root);
+  let some = false;
+  for (const s of servers) {
+    if (s.disabled || approved(s, root) || (only && s.name !== only)) continue;
+    if (!(await confirmPick(`Start the MCP server "${s.name}" with this project?`, "Allow", commandLine(s)))) continue;
+    trust("mcp", `${s.source}#${s.name}`, sealed(s));
+    some = true;
+  }
+  if (some) await restartMcp(root);
 }
 
 /** Servers waiting for a sign-in, with what they asked for. */
@@ -326,7 +360,7 @@ export async function acpMcpServers(root: string | null): Promise<unknown[]> {
   const { servers } = await loadConfigs(root);
   return Promise.all(
     servers
-      .filter((s) => !s.disabled)
+      .filter((s) => !s.disabled && approved(s, root))
       .map(async (s) => {
         if (s.type === "stdio") return { name: s.name, command: s.command, args: s.args, env: Object.entries(s.env).map(([name, value]) => ({ name, value })) };
         const own = Object.keys(s.headers).some((h) => h.toLowerCase() === "authorization");

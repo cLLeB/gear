@@ -304,6 +304,7 @@ function makeChat(sessionId: string): Chat<UIMessage> {
     readCache,
     getSessionId: () => sessionId,
     planning,
+    gitDir: () => (meta()?.copy ? `${meta()?.copy?.top}/.git` : null),
   };
 
   const transport = createContextAwareTransport({

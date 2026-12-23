@@ -92,6 +92,11 @@ fn toggle_devtools(window: tauri::WebviewWindow, open: bool) {
     }
 }
 
+/// See `modules::sandbox::run_as_helper`.
+pub fn run_as_sandbox_helper() -> Option<i32> {
+    modules::sandbox::run_as_helper()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Windows notify shim: Codex/Gemini hooks can't write the terminal marker
@@ -311,6 +316,7 @@ pub fn run() {
             modules::oauth::oauth_callback,
             modules::oauth::oauth_cancel,
             modules::hooks::hook_run,
+            modules::sandbox::sandbox_problem,
             modules::browser::browser_screenshot,
             modules::browser::browser_close,
             modules::acp::acp_detect,
