@@ -154,7 +154,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
     { path, languageOverride, onDirtyChange, onSaved, onClose, mediaActive = true },
     ref,
   ) {
-    const { doc, onChange, save, reload, openAnyway, adoptDiskText, setEol } =
+    const { doc, dirty, onChange, save, reload, openAnyway, adoptDiskText, setEol } =
       useDocument({
         path,
         onDirtyChange,
@@ -214,6 +214,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
     // Stabilize save + onSaved via refs so the extensions array never changes
     // identity — a new identity makes @uiw/react-codemirror reconfigure the
     // whole state, wiping the language compartment.
+    const dirtyRef = useRef(dirty);
+    dirtyRef.current = dirty;
     const saveRef = useRef(save);
     saveRef.current = save;
     const onSavedRef = useRef(onSaved);
@@ -782,7 +784,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
           // The language effect usually runs while the file is still loading,
           // before this view exists, so attach the in-process linter here too.
           onCreateEditor={(view) => {
-            if (pathRef.current) registerEditorView(pathRef.current, view);
+            if (pathRef.current) registerEditorView(pathRef.current, view, { isDirty: () => dirtyRef.current, save: () => performSaveRef.current() });
             view.dispatch({
               effects: diagnosticsCompartment.reconfigure(gearLinter(analyzableLangRef.current)),
             });

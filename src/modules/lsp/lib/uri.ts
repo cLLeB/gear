@@ -16,3 +16,10 @@ export function fileUriToPath(uri: string): string | null {
   if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1);
   return p;
 }
+
+/** The same file whichever way a server spells its address (file:///c%3A/x, file:///C:/x). */
+export function uriKey(uri: string): string {
+  const path = fileUriToPath(uri);
+  if (path === null) return uri;
+  return /^[A-Za-z]:\//.test(path) ? path.toLowerCase() : path;
+}

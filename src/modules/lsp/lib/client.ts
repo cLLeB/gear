@@ -13,6 +13,7 @@ import {
   keymap,
   ViewPlugin,
 } from "@codemirror/view";
+import { toast } from "sonner";
 import {
   LanguageServerClient,
   languageServerPlugin,
@@ -23,7 +24,9 @@ import {
   locationsPanel,
   openLocationsPanel,
 } from "./locationsPanel";
-import { fileUriToPath } from "./uri";
+import { editorViewForPath } from "@/modules/editor/lib/activeEditor";
+import { fileUriToPath, uriKey } from "./uri";
+import { applyWorkspaceEdit } from "./workspaceEdit";
 
 export {
   languageServerWithTransport,
@@ -411,7 +414,47 @@ export class GearLspClient extends LanguageServerClient {
       publishDiagnostics: { relatedInformation: true },
       inlayHint: { dynamicRegistration: false },
     } as typeof params.capabilities.textDocument;
+    params.capabilities.workspace = {
+      ...params.capabilities.workspace,
+      applyEdit: true,
+      workspaceEdit: { documentChanges: true },
+    };
     return params;
+  }
+
+  // The lib matches files by the exact text of their address, and servers on
+  // Windows may answer file:///c%3A/x for the file:///C:/x they were given.
+  protected override processNotification(notification: Parameters<LanguageServerClient["processNotification"]>[0]): void {
+    if (notification.method === "textDocument/publishDiagnostics") {
+      const { params } = notification;
+      const key = uriKey(params.uri);
+      const open = (this as unknown as { plugins: { documentUri: string }[] }).plugins.find((p) => uriKey(p.documentUri) === key);
+      if (open && open.documentUri !== params.uri) {
+        super.processNotification({ ...notification, params: { ...params, uri: open.documentUri } });
+        return;
+      }
+    }
+    super.processNotification(notification);
+  }
+
+  // The lib only applies the part of a rename that is in the open file, so
+  // the edit is applied here, to every file, and the lib gets nothing to do.
+  override async textDocumentRename(params: Parameters<LanguageServerClient["textDocumentRename"]>[0]): ReturnType<LanguageServerClient["textDocumentRename"]> {
+    const nothing = null as unknown as Awaited<ReturnType<LanguageServerClient["textDocumentRename"]>>;
+    const path = fileUriToPath(params.textDocument.uri);
+    const docNow = () => (path ? editorViewForPath(path)?.state.doc : undefined);
+    const asked = docNow();
+    let edit: unknown;
+    try {
+      edit = await super.textDocumentRename(params);
+    } catch (e) {
+      toast.error("Couldn't rename that", { description: e instanceof Error ? e.message : String((e as { message?: unknown } | null)?.message ?? e) });
+      return nothing;
+    }
+    // The positions in the answer are for the text as it was.
+    if (docNow() !== asked) toast.info("The file changed while renaming: try again");
+    else if (!(await applyWorkspaceEdit(edit, `Renamed to ${params.newName}`))) toast.info("Nothing to rename here");
+    return nothing;
   }
 
   // Not in the bundled lib's typed request map; see textDocumentReferences.

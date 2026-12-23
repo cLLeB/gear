@@ -85,7 +85,17 @@ export function getVisibleEditor(): ActiveEditor | null {
 const byPath = new Map<string, EditorView[]>();
 const pathKey = (p: string) => p.replace(/\\/g, "/").toLowerCase();
 
-export function registerEditorView(path: string, view: EditorView): void {
+export interface EditorFile {
+  isDirty: () => boolean;
+  save: () => Promise<void>;
+}
+const files = new WeakMap<EditorView, EditorFile>();
+
+/** The file behind an editor: whether it has unsaved changes, and saving it. */
+export const editorFile = (view: EditorView): EditorFile | null => files.get(view) ?? null;
+
+export function registerEditorView(path: string, view: EditorView, file?: EditorFile): void {
+  if (file) files.set(view, file);
   const k = pathKey(path);
   byPath.set(k, [...(byPath.get(k) ?? []).filter((v) => v !== view), view]);
 }

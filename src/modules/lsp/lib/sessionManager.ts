@@ -194,6 +194,7 @@ async function createSession(
   }
 
   const transport = new TauriLspTransport();
+  transport.onApplyEdit = async (edit) => (await import("./workspaceEdit")).applyWorkspaceEdit(edit, "Change");
   try {
     await transport.start({
       command: preset.command,
