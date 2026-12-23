@@ -222,6 +222,7 @@ import { InlineEditOverlay } from "@/modules/ai/inline/InlineEditOverlay";
 import { AcpNotificationsBridge } from "@/modules/ai/acp/AcpNotificationsBridge";
 import { openInlineEdit } from "@/modules/ai/inline/inlineEdit";
 import { refreshCatalog } from "@/modules/ai/catalog/refresh";
+import { ContextDialog } from "@/modules/ai/components/ContextDialog";
 import { UsageDialog } from "@/modules/ai/components/UsageDialog";
 import { startAutoCheck } from "@/modules/ai/lib/autoCheck";
 import { startSchedules } from "@/modules/ai/lib/schedules";
@@ -3029,6 +3030,7 @@ export default function App() {
 
 					<ChatLibrary />
 					<UsageDialog />
+					<ContextDialog />
 					<EditorImportDialog />
 					<ShortcutsDialog
 						open={shortcutsOpen}

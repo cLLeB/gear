@@ -2,7 +2,9 @@
 
 import { toast } from "sonner";
 import { app } from "@/app/appBridge";
-import { memoryFile } from "@/modules/ai/lib/memory";
+import { openContext } from "@/modules/ai/lib/contextParts";
+import { autoNotes, memoryFile, setAutoNotes } from "@/modules/ai/lib/memory";
+import { forgetCachedRules } from "@/modules/ai/lib/transport";
 import { native } from "@/modules/ai/lib/native";
 import { openChatLibrary } from "@/modules/ai/library/ChatLibrary";
 import { addNeverRule } from "@/modules/ai/components/GearModePicker";
@@ -88,6 +90,31 @@ export async function showMcpServers(): Promise<void> {
   }
 }
 
+/** What Gear remembers, and where. */
+export async function showMemory(): Promise<void> {
+  const root = app().workspaceRoot();
+  const on = autoNotes();
+  const notes = await memoryFile("notes", root);
+  const written = notes ? await native.readFile(notes).then((r) => (r.kind === "text" ? r.content.split("\n").filter((l) => l.startsWith("- ")).length : 0), () => 0) : 0;
+  const pick = await quickPick(
+    [
+      { label: "About me", description: "in every project", detail: "~/.gear/AGENTS.md", value: "me" },
+      ...(root ? [{ label: "About this project", description: "shared with everyone who has the repository", detail: "AGENTS.md", value: "project" }] : []),
+      ...(written ? [{ label: "What the AI noted by itself here", description: `${written} note${written === 1 ? "" : "s"}, only on this computer`, value: "notes" }] : []),
+      { label: on ? "Stop taking notes by itself" : "Let it take notes by itself", description: on ? "it learns how your projects build, and what to avoid" : "about how your projects build, and what to avoid", value: "auto" },
+    ],
+    { title: "What Gear remembers" },
+  );
+  if (pick === "me") return editMemory();
+  if (pick === "project") return app().openFile((await memoryFile("project", root))!);
+  if (pick === "notes" && notes) return app().openFile(notes);
+  if (pick === "auto") {
+    setAutoNotes(!on);
+    forgetCachedRules();
+    toast.success(on ? "It no longer takes notes by itself" : "It takes notes by itself now");
+  }
+}
+
 /** The personal notes, as the plain file they are. */
 export async function editMemory(): Promise<void> {
   const path = await memoryFile("me", null);
@@ -121,8 +148,12 @@ async function askGoal(): Promise<void> {
 export const MCP_ACTIONS = [
   { id: "ai.checkAfterEdits", label: "AI: Check the project after AI edits…", keywords: ["test", "lint", "typecheck", "auto", "verify", "fix", "loop"], run: chooseCheck },
   { id: "ai.usage", label: "AI: Usage and monthly limit…", keywords: ["cost", "tokens", "spend", "budget", "billing", "price"], run: async () => openUsage() },
+  { id: "ai.context", label: "AI: What fills the context…", keywords: ["context", "window", "tokens", "breakdown", "full", "compact"], run: async () => {
+    const id = useChatStore.getState().activeSessionId;
+    if (id) openContext(id);
+  } },
   { id: "ai.chats", label: "AI: Search all chats…", keywords: ["history", "conversations", "find", "sessions", "resume", "continue", "rename", "pin"], run: async () => openChatLibrary() },
-  { id: "ai.memory", label: "AI: Edit what Gear remembers about me…", keywords: ["memory", "remember", "preferences", "rules", "personal", "instructions"], run: editMemory },
+  { id: "ai.memory", label: "AI: What Gear remembers…", keywords: ["memory", "remember", "preferences", "rules", "personal", "instructions", "notes"], run: showMemory },
   { id: "ai.search", label: "AI: Search the project by meaning…", keywords: ["semantic", "embedding", "index", "vector", "codebase", "find"], run: async () => (await import("../search/actions")).chooseSearch() },
   { id: "ai.docs", label: "AI: Documentation it can use…", keywords: ["docs", "documentation", "reference", "manual", "site", "crawl"], run: async () => (await import("../search/actions")).showDocs() },
   { id: "ai.mcpServers", label: "AI: MCP servers…", keywords: ["mcp", "model context protocol", "tools", "servers", "integrations", "ai"], run: showMcpServers },

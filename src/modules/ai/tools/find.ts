@@ -1,6 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { matchGlob } from "@/lib/toolkit/glob";
+import { matchGlob } from "@/lib/lang/glob";
 import { indexOf } from "../search/codeIndex";
 import { findDocs, searchDocs, useDocs } from "../search/docs";
 import { useEmbedder } from "../search/embed";

@@ -4,6 +4,7 @@ const files: Record<string, string> = { "C:/w/api/AGENTS.md": "Use Go.", "C:/w/a
 const reads = vi.fn();
 vi.mock("./native", () => ({
   native: {
+    readDirAll: async () => [],
     readFile: async (p: string) => {
       reads(p);
       if (!(p in files)) throw new Error("ENOENT");

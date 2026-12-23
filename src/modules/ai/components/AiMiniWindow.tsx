@@ -30,6 +30,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { motion } from "motion/react";
 import { useEffect, useMemo } from "react";
+import { openContext } from "../lib/contextParts";
 import { estimateCost, getModel, getModelContextLimit } from "../config";
 import { hasAnyKey } from "../lib/keyring";
 import { openSettingsWindow } from "@/modules/settings/openSettingsWindow";
@@ -428,6 +429,7 @@ function formatTokens(n: number): string {
 }
 
 function ContextIndicator({ messages }: { messages: UIMessage[] }) {
+  const activeId = useChatStore((s) => s.activeSessionId);
   const modelId = useChatStore((s) => s.selectedModelId);
   const tokens = useChatStore((s) => s.agentMeta.tokens);
   const lastInput = useChatStore((s) => s.agentMeta.lastInputTokens);
@@ -514,6 +516,9 @@ function ContextIndicator({ messages }: { messages: UIMessage[] }) {
           </div>
         </ContextContentBody>
         <ContextContentFooter>
+          <button type="button" className="mb-1 text-[11px] font-medium underline underline-offset-2" onClick={() => activeId && openContext(activeId)}>
+            What fills it
+          </button>
           <span className="text-[10px] italic text-muted-foreground">
             {lastInput > 0
               ? "Last request reflects current context size; session totals are cumulative."

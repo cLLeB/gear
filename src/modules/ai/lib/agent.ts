@@ -37,6 +37,7 @@ import { loadLibrary, skillsPrompt } from "../custom/library";
 import { buildSkillTools } from "../tools/skill";
 import { fallbackFor, overrideOptions, withFallback } from "./fallback";
 import { toast } from "sonner";
+import { noteSent } from "./contextParts";
 import { hasQueued } from "../store/queueStore";
 import { effortProviderOptions } from "./effort";
 import { modelSummarizer, summarizeIfNeeded } from "./summarize";
@@ -487,6 +488,20 @@ export async function runAgentStream(opts: RunAgentOptions) {
     compactedHistory,
     provider,
   );
+
+  noteSent(opts.toolContext.getSessionId(), {
+    modelId,
+    limit: contextLimit,
+    system: [
+      { name: "Gear's instructions", text: selectSystemPrompt(getModel(modelId).id) + (opts.planMode ? PLAN_MODE_PROMPT : "") },
+      { name: "Your rules and notes", text: opts.projectMemory ?? "" },
+      { name: "Agent and custom instructions", text: `${opts.agentPersona?.instructions ?? ""}${opts.customInstructions ?? ""}` },
+      { name: "Skills", text: skillsPrompt(library?.commands ?? []) },
+      { name: "MCP servers' notes", text: serverNotes },
+    ],
+    tools,
+    messages: compactedHistory,
+  });
 
   const maxSteps = prefs.agentMaxSteps;
   let stepsSeen = 0;

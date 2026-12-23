@@ -278,7 +278,7 @@ function PreviewBlock({
     return (
       <div className="space-y-0.5 text-[11.5px]">
         <div>{String(input.note ?? "")}</div>
-        <div className="text-[10.5px] text-muted-foreground/80">{input.scope === "project" ? "Saved in this project's AGENTS.md" : "Saved for every project, in ~/.gear/AGENTS.md"}</div>
+        <div className="text-[10.5px] text-muted-foreground/80">{input.scope === "notes" ? "Kept with the AI's own notes on this project" : input.scope === "project" ? "Saved in this project's AGENTS.md" : "Saved for every project, in ~/.gear/AGENTS.md"}</div>
       </div>
     );
   }

@@ -5,6 +5,8 @@ import type { ProviderKeys } from "./keyring";
 import { formatAiError } from "./errors";
 import { markSteering } from "../store/queueStore";
 import { runHooks } from "./hooks";
+import { forgetFileRules, loadFileRules, rulesToOpen } from "./fileRules";
+import { autoNotes, notesFile } from "./memory";
 import { native } from "./native";
 import type { ToolContext } from "../tools/tools";
 
@@ -48,6 +50,7 @@ export function combineRules(files: { name: string; content: string | null }[], 
 
 /** Read the rule files again on the next message (one was just changed). */
 export function forgetCachedRules(): void {
+  forgetFileRules();
   projectMemoryCache.clear();
 }
 
@@ -61,6 +64,12 @@ async function readProjectRules(workspaceRoot: string | null): Promise<string | 
     ...(root ? await Promise.all(RULE_FILES.map(async (name) => ({ name, content: await readTextFile(`${root}/${name}`) }))) : []),
     { name: "~/.gear/AGENTS.md (your personal rules)", content: home ? await readTextFile(`${home.replace(/[\\/]+$/, "")}/.gear/AGENTS.md`) : null },
   ];
+  const own = await loadFileRules(root ?? null);
+  files.push(...own.filter((r) => r.always).map((r) => ({ name: r.path, content: r.body })), { name: "More rules", content: rulesToOpen(own) || null });
+  if (root && home && autoNotes()) {
+    const notes = (await readTextFile(notesFile(home, root)))?.split("\n").filter((l) => l.startsWith("- ")).join("\n");
+    if (notes) files.push({ name: "Your own notes from earlier chats about this project (they may be out of date)", content: notes.slice(-12_000) });
+  }
   const content = combineRules(files);
   projectMemoryCache.set(key, { content, at: Date.now() });
   return content;

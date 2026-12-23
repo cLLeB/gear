@@ -73,7 +73,7 @@ export function buildFsTools(ctx: ToolContext) {
           }
           ctx.readCache.set(abs, { size: r.size, hash });
           const folder = await rulesFor(ctx.getWorkspaceRoot(), abs, rulesSeen(ctx));
-          const folder_rules = folder.length ? { folder_rules: folder, note: "Follow folder_rules for files in those folders." } : {};
+          const folder_rules = folder.length ? { folder_rules: folder, note: "Follow folder_rules for this file and others like it." } : {};
 
           if (isFullRead) {
             const lines = r.content.split("\n");
@@ -189,7 +189,8 @@ export function buildFsTools(ctx: ToolContext) {
           await native.writeFile(abs, content);
           ctx.readCache.set(abs, { size: content.length, hash: djb2(content) });
           const errors = await errorsAfterEdit(abs);
-          return { path: abs, bytesWritten: content.length, ok: true, ...(errors?.length ? { errors_in_file: errors } : {}) };
+          const rules = await rulesFor(ctx.getWorkspaceRoot(), abs, rulesSeen(ctx));
+          return { ...(rules.length ? { folder_rules: rules, note: "These rules apply to this file. Change it if it doesn't follow them." } : {}), path: abs, bytesWritten: content.length, ok: true, ...(errors?.length ? { errors_in_file: errors } : {}) };
         } catch (e) {
           return { error: String(e), path: abs };
         }

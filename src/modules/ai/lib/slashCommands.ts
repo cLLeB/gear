@@ -6,6 +6,7 @@ import { allModels, getModel, type ModelInfo, providerNeedsKey } from "../config
 import { turnsOfMessages } from "../library/chats";
 import { openChatLibrary } from "../library/ChatLibrary";
 import { getOrCreateChat, useChatStore } from "../store/chatStore";
+import { openContext } from "./contextParts";
 import { EFFORT_LEVELS } from "./effort";
 import { startLoop } from "./scheduleActions";
 import { dropGoal, goalPrompt, setGoal, useGoals } from "./goal";
@@ -24,6 +25,7 @@ import {
   Coins01Icon,
   Copy01Icon,
   NotebookIcon,
+  PieChartIcon,
   Plug01Icon,
   Search01Icon,
   ClaudeIcon,
@@ -105,6 +107,7 @@ export const SLASH_COMMANDS: Record<string, SlashCommandMeta> = {
   compact: { name: "compact", invocation: "/compact", label: "Go on from a summary of this chat", icon: ArchiveIcon },
   model: { name: "model", invocation: "/model", label: "Switch model: /model haiku", icon: AiMagicIcon },
   effort: { name: "effort", invocation: "/effort", label: "How hard it thinks: /effort high", icon: BrainIcon },
+  context: { name: "context", invocation: "/context", label: "What fills the AI's memory in this chat", icon: PieChartIcon },
   usage: { name: "usage", invocation: "/usage", label: "Usage and monthly limit", icon: Coins01Icon },
   chats: { name: "chats", invocation: "/chats", label: "Search all chats", icon: Search01Icon },
   copy: { name: "copy", invocation: "/copy", label: "Copy the last reply", icon: Copy01Icon },
@@ -233,6 +236,11 @@ export function tryRunSlashCommand(input: string): SlashOutcome {
       void setReasoningEffort(level);
       return { kind: "handled", toast: `Effort: ${level}` };
     }
+    case "context": {
+      const id = useChatStore.getState().activeSessionId;
+      if (id) openContext(id);
+      return { kind: "handled" };
+    }
     case "usage":
     case "cost":
       openUsage();
@@ -249,7 +257,7 @@ export function tryRunSlashCommand(input: string): SlashOutcome {
       return { kind: "handled", toast: "Copied the last reply" };
     }
     case "memory":
-      void import("../mcp/actions").then((m) => m.editMemory());
+      void import("../mcp/actions").then((m) => m.showMemory());
       return { kind: "handled" };
     case "search":
       void import("../search/actions").then((m) => m.chooseSearch());

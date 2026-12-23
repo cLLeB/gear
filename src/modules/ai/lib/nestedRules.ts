@@ -1,6 +1,8 @@
 // AGENTS.md / CLAUDE.md files in subfolders: their rules apply to that folder,
-// so the agent gets them the first time it reads something there.
+// so the agent gets them the first time it reads something there. The same goes
+// for rule files that name the files they are about: see fileRules.ts.
 
+import { appliesTo, loadFileRules } from "./fileRules";
 import { native } from "./native";
 import { isInside } from "./permissions";
 
@@ -31,6 +33,15 @@ export async function rulesFor(root: string | null, file: string, seen: Set<stri
       if (!text || /^(@\S+\s*)+$/.test(text)) continue;
       out.push({ file: path, rules: text.slice(0, CAP) });
       break;
+    }
+  }
+  if (isInside(file, root)) {
+    const f = file.replace(/\\/g, "/");
+    const rel = f.slice(root.replace(/[\\/]+$/, "").length + 1);
+    for (const r of await loadFileRules(root)) {
+      if (r.always || seen.has(r.path) || !appliesTo(r, rel)) continue;
+      seen.add(r.path);
+      out.push({ file: r.path, rules: r.body.slice(0, CAP) });
     }
   }
   return out;
