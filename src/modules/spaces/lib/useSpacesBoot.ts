@@ -1,4 +1,5 @@
 import { native } from "@/modules/ai/lib/native";
+import { restoreSplit, useSplitStore } from "@/modules/tabs/lib/splitView";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import type { Tab } from "@/modules/tabs";
 import { DEFAULT_SPACE_ID } from "@/modules/tabs/lib/useTabs";
@@ -115,7 +116,14 @@ export function useSpacesBoot({
         for (const space of spaces) {
           const st = states.get(space.id);
           if (!st) continue;
-          restored.push(...hydrateTabs(st.tabs, space.id, allocId));
+          const spaceTabs = hydrateTabs(st.tabs, space.id, allocId);
+          restored.push(...spaceTabs);
+          // Positions only hold when every saved tab came back.
+          if (spaceTabs.length === st.tabs.length)
+            useSplitStore.getState().set(
+              space.id,
+              restoreSplit(st.split, spaceTabs.map((t) => t.id)),
+            );
         }
 
         const active =

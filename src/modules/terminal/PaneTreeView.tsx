@@ -26,6 +26,8 @@ type LeafBundle = {
 type Props = {
   node: PaneNode;
   tabVisible: boolean;
+  /** False for the other side of a split: shown, but not where typing goes. */
+  tabFocused?: boolean;
   activeLeafId: number;
   blocks: boolean;
   isPrivate: boolean;
@@ -47,6 +49,7 @@ export function PaneTreeView(props: Props) {
   if (node.kind === "leaf") {
     const {
       tabVisible,
+      tabFocused = true,
       activeLeafId,
       blocks,
       isPrivate,
@@ -102,7 +105,7 @@ export function PaneTreeView(props: Props) {
         {showLabel && (
           <PaneLabel
             label={label}
-            focused={focused}
+            focused={focused && tabFocused}
             onCommit={(name) => onRenameLeaf?.(node.id, name)}
             onClose={onCloseLeaf ? () => onCloseLeaf(node.id) : undefined}
             zoomed={props.zoomed}
@@ -112,7 +115,7 @@ export function PaneTreeView(props: Props) {
           <TerminalPane
             leafId={node.id}
             visible={tabVisible}
-            focused={focused}
+            focused={focused && tabFocused}
             initialCwd={node.cwd}
             blocks={blocks}
             isPrivate={isPrivate}

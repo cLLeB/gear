@@ -27,6 +27,10 @@ export interface AppBridge {
   tabs: () => Tab[];
   activeTabId: () => number;
   activateTab: (id: number) => void;
+  /** Opens a file in a tab of its own and returns the tab's id. */
+  openTab: (path: string) => number | null;
+  /** Puts the keyboard in the active tab. */
+  focusActiveTab: () => void;
   /** Renames the active tab (empty string clears the custom title). */
   renameTab: (id: number, title: string) => void;
   /** Reopen the n-th most recently closed tab; false when there is none. */
@@ -70,6 +74,8 @@ const noop: AppBridge = {
   tabs: () => [],
   activeTabId: () => -1,
   activateTab: () => {},
+  openTab: () => null,
+  focusActiveTab: () => {},
   renameTab: () => {},
   setPaneTree: () => {},
   reopenClosedTab: () => false,

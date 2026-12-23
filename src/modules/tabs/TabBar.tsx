@@ -48,6 +48,9 @@ import { labelFor } from "./lib/tabLabel";
 import type { Tab } from "./lib/useTabs";
 
 type ShellProfile = { name: string; path: string };
+import type { SplitView } from "./lib/splitView";
+import { openToSide } from "./splitActions";
+import { TAB_MIME } from "./tabDrag";
 
 type Props = {
   tabs: Tab[];
@@ -74,6 +77,8 @@ type Props = {
   onRun?: () => void;
   /** Name of the config that would run the active file; null when none does. */
   runLabel?: string | null;
+  /** The two tabs on screen, when the workspace is split. */
+  split?: SplitView | null;
   compact?: boolean;
 };
 
@@ -96,6 +101,7 @@ export function TabBar({
   onCloseTabs,
   onRun,
   runLabel,
+  split,
   compact,
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -239,6 +245,7 @@ export function TabBar({
                       onDragStart={(e) => {
                         dragIdRef.current = t.id;
                         e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData(TAB_MIME, String(t.id));
                       }}
                       onDragOver={(e) => {
                         if (
@@ -273,6 +280,8 @@ export function TabBar({
                             ? "px-2!"
                             : "ps-2! pe-1!",
                         isDragTarget && "ring-1 ring-inset ring-primary/60",
+                        // The other half of a split is on screen too.
+                        split && t.id !== activeId && (t.id === split.first || t.id === split.second) && "bg-foreground/[0.04] text-foreground/80",
                       )}
                     >
                       <span
@@ -336,6 +345,14 @@ export function TabBar({
                         File history
                       </ContextMenuItem>
                     )}
+                    <ContextMenuSeparator />
+                    <ContextMenuItem onSelect={() => openToSide(t.id, "row")} disabled={tabs.length <= 1}>
+                      Show side by side
+                    </ContextMenuItem>
+                    <ContextMenuItem onSelect={() => openToSide(t.id, "col")} disabled={tabs.length <= 1}>
+                      Show below
+                    </ContextMenuItem>
+                    <ContextMenuSeparator />
                     <ContextMenuItem
                       onSelect={() => onCloseOthers?.(t.id)}
                       disabled={tabs.length <= 1}

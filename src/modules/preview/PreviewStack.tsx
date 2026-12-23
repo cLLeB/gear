@@ -1,11 +1,13 @@
-import { cn } from "@/lib/utils";
 import type { PreviewTab, Tab } from "@/modules/tabs";
 import { useEffect, useRef } from "react";
 import { PreviewPane, type PreviewPaneHandle } from "./PreviewPane";
+import { placeTab, type SplitView } from "@/modules/tabs/lib/splitView";
+import { TabSlot } from "@/modules/tabs/TabSlot";
 
 type Props = {
   tabs: Tab[];
   activeId: number;
+  split?: SplitView | null;
   onUrlChange: (id: number, url: string) => void;
   /** The page's own title, for the tab label. */
   onTitleChange?: (id: number, title: string) => void;
@@ -14,7 +16,7 @@ type Props = {
 
 export function PreviewStack({
   tabs,
-  activeId,
+  activeId, split,
   onUrlChange,
   onTitleChange,
   registerHandle,
@@ -68,16 +70,9 @@ export function PreviewStack({
   return (
     <div className="relative h-full w-full">
       {previews.map((t) => {
-        const visible = t.id === activeId;
+        const visible = placeTab(t.id, activeId, split).visible;
         return (
-          <div
-            key={t.id}
-            className={cn(
-              "absolute inset-0",
-              !visible && "invisible pointer-events-none",
-            )}
-            aria-hidden={!visible}
-          >
+          <TabSlot key={t.id} id={t.id} activeId={activeId} split={split} className="px-3 pt-2 pb-2">
             <PreviewPane
               ref={getRefCallback(t.id)}
               tabId={t.id}
@@ -86,7 +81,7 @@ export function PreviewStack({
               onUrlChange={getUrlCallback(t.id)}
               onTitleChange={(title) => titleChangeRef.current?.(t.id, title)}
             />
-          </div>
+          </TabSlot>
         );
       })}
     </div>

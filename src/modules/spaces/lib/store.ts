@@ -1,5 +1,6 @@
 import { LazyStore } from "@tauri-apps/plugin-store";
 import type { WorkspaceEnv } from "@/modules/workspace";
+import type { SavedSplit } from "@/modules/tabs/lib/splitView";
 import type { SerializedTab } from "./serialize";
 
 export type SpaceMeta = {
@@ -16,6 +17,8 @@ export type SpaceMeta = {
 export type SpaceState = {
   tabs: SerializedTab[];
   activeTabIndex: number;
+  /** Two tabs shown at once, by position in `tabs`. */
+  split?: SavedSplit;
 };
 
 const STORE_PATH = "gear-spaces.json";

@@ -100,7 +100,7 @@ export function browserKey(tabId: number): string {
 }
 
 /** Elements that draw above the page and must not be hidden behind a native view. */
-export const OVERLAY_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper], [cmdk-root]';
+export const OVERLAY_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper], [cmdk-root], [data-split-drop]';
 
 export const browser = {
   open: (key: string, url: string, bounds: Bounds) => invoke<void>("browser_open", { key, url, bounds }),

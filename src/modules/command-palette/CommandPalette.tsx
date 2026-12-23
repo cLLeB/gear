@@ -7,6 +7,7 @@ import {
   CommandList,
   CommandShortcut,
 } from "@/components/ui/command";
+import { openFileToSide } from "@/modules/tabs/splitActions";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { KeyCaps } from "@/components/ui/key-caps";
 import { fileIconUrl } from "@/modules/explorer/lib/iconResolver";
@@ -169,7 +170,7 @@ export function CommandPalette({
   );
 
   const runSelectedValue = useCallback(
-    (value: string) => {
+    (value: string, toSide = false) => {
       const action =
         visibleActions.find((a) => actionValue(a) === value) ??
         recentList.find((a) => recentValue(a) === value);
@@ -182,9 +183,11 @@ export function CommandPalette({
         return;
       }
       const file = results.find((hit) => fileValue(hit) === value);
-      if (file) openFile(file);
+      if (!file) return;
+      if (toSide) runAfterClose(() => openFileToSide(file.path));
+      else openFile(file);
     },
-    [openFile, recentList, results, retry, runAction, visibleActions],
+    [openFile, recentList, results, retry, runAction, runAfterClose, visibleActions],
   );
 
   const onCommandKeyDown = useCallback(
@@ -199,6 +202,13 @@ export function CommandPalette({
           (baseIndex + delta + selectableValues.length) %
           selectableValues.length;
         setSelectedValue(selectableValues[nextIndex]);
+        return;
+      }
+
+      // The list itself runs a plain Enter; with Ctrl/Cmd a file opens beside.
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && selectedValue) {
+        e.preventDefault();
+        runSelectedValue(selectedValue, true);
         return;
       }
 

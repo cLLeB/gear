@@ -38,6 +38,7 @@ import { TERMINAL_FEATURE_ACTIONS } from "@/modules/terminal/features";
 import { RUN_TASK_ACTIONS } from "@/modules/run/taskActions";
 import { RUN_FILE_ACTIONS } from "@/modules/run/runActions";
 import { WORKSPACE_ACTIONS } from "@/modules/workspace/actions";
+import { SPLIT_ACTIONS } from "@/modules/tabs/splitActions";
 import { pickClosedTab, TAB_ACTIONS } from "@/modules/tabs/tabActions";
 import { deleteSavedLayout, openSavedLayout, saveCurrentLayout } from "@/modules/tabs/layoutActions";
 import { GIT_ACTIONS } from "@/modules/git-actions/actions";
@@ -557,6 +558,16 @@ export function createCommandPaletteActions(
       group: action.id.startsWith("panes.") ? "Panes" : "Tabs",
       keywords: ["tab", ...action.keywords],
       icon: LayoutTwoColumnIcon,
+      run: () => void action.run(),
+      deferRun: true,
+    })),
+    ...SPLIT_ACTIONS.map((action): CommandPaletteAction => ({
+      id: action.id,
+      label: action.label,
+      group: "Tabs",
+      keywords: ["tab", "split view", ...action.keywords],
+      icon: LayoutTwoColumnIcon,
+      ...(action.id === "split.toggle" && { shortcutId: "split.toggle" }),
       run: () => void action.run(),
       deferRun: true,
     })),

@@ -4,50 +4,53 @@ import type {
   Tab,
 } from "@/modules/tabs";
 import { GitDiffPane } from "./GitDiffPane";
+import { placeTab, type SplitView } from "@/modules/tabs/lib/splitView";
+import { TabSlot } from "@/modules/tabs/TabSlot";
 
 type Props = {
   tabs: Tab[];
   activeId: number;
+  split?: SplitView | null;
 };
 
-export function GitDiffStack({ tabs, activeId }: Props) {
-  const active = tabs.find(
+export function GitDiffStack({ tabs, activeId, split }: Props) {
+  const shown = tabs.filter(
     (t): t is GitDiffTab | GitCommitFileDiffTab =>
       (t.kind === "git-diff" || t.kind === "git-commit-file") &&
-      t.id === activeId,
+      placeTab(t.id, activeId, split).visible,
   );
-  if (!active) return null;
-  if (active.kind === "git-diff") {
-    return (
-      <div className="h-full w-full">
+  return shown.map((t) => (
+    <TabSlot
+      key={t.id}
+      id={t.id}
+      activeId={activeId}
+      split={split}
+      className="px-3 pt-2 pb-2"
+    >
+      {t.kind === "git-diff" ? (
         <GitDiffPane
-          key={active.id}
           active
           source={{
             kind: "working",
-            repoRoot: active.repoRoot,
-            path: active.path,
-            mode: active.mode,
-            originalPath: active.originalPath,
+            repoRoot: t.repoRoot,
+            path: t.path,
+            mode: t.mode,
+            originalPath: t.originalPath,
           }}
         />
-      </div>
-    );
-  }
-  return (
-    <div className="h-full w-full">
-      <GitDiffPane
-        key={active.id}
-        active
-        source={{
-          kind: "commit",
-          repoRoot: active.repoRoot,
-          sha: active.sha,
-          path: active.path,
-          originalPath: active.originalPath,
-        }}
-        chipLabel={active.shortSha}
-      />
-    </div>
-  );
+      ) : (
+        <GitDiffPane
+          active
+          source={{
+            kind: "commit",
+            repoRoot: t.repoRoot,
+            sha: t.sha,
+            path: t.path,
+            originalPath: t.originalPath,
+          }}
+          chipLabel={t.shortSha}
+        />
+      )}
+    </TabSlot>
+  ));
 }

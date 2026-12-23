@@ -31,7 +31,6 @@ import { quoteShellArg } from "@/lib/shellQuote";
 import { fmtShortcut } from "@/lib/platform";
 import { isMinimizedViewport } from "@/lib/minimizedViewport";
 import { useZoom } from "@/lib/useZoom";
-import { cn } from "@/lib/utils";
 import { AgentNotificationsBridge } from "@/modules/agents";
 import {
 	type AgentLaunchRequest,
@@ -190,7 +189,12 @@ import {
 	WorkspaceInputBar,
 } from "./components/WorkspaceInputBar";
 import { appCloseMessage, useAppCloseGuard } from "./hooks/useAppCloseGuard";
+import { useSplitStore } from "@/modules/tabs/lib/splitView";
+import { useSplitView } from "@/modules/tabs/lib/useSplitView";
+import { focusOtherSide, splitWithRecent, toggleSplit } from "@/modules/tabs/splitActions";
+import { SplitChrome, SplitDropZone } from "@/modules/tabs/SplitChrome";
 import { noteTabActivated } from "@/modules/tabs/tabActions";
+import { TabSlot } from "@/modules/tabs/TabSlot";
 import { registerAppBridge } from "./appBridge";
 import { initTimeTracking } from "@/modules/timetrack/TimePane";
 import { QuickPickHost } from "@/modules/quick-pick";
@@ -325,6 +329,7 @@ export default function App() {
 		openCommitFileDiffTab,
 		closeTab,
 		updateTab,
+		wakeTab,
 		selectByIndex,
 		setLeafCwd,
 		setLeafName,
@@ -645,7 +650,9 @@ export default function App() {
 				!(t.kind === "terminal" && t.run),
 		);
 		if (inSpace.length > 0 && !inSpace.some((t) => t.id === activeId)) {
-			setActiveId(inSpace[inSpace.length - 1].id);
+			const kept = useSplitStore.getState().splits[activeSpaceId];
+			const last = kept && inSpace.find((t) => t.id === kept[kept.focus]);
+			setActiveId((last ?? inSpace[inSpace.length - 1]).id);
 		}
 	}, [activeSpaceId, activeId, setActiveSpaceForNewTabs, setActiveId]);
 
@@ -822,6 +829,14 @@ export default function App() {
 		[setWorkspaceEnv],
 	);
 
+	const split = useSplitView({
+		tabs,
+		activeId,
+		spaceId: activeSpaceId,
+		setActiveId,
+		wakeTab,
+	});
+
 	useSpacesBoot({
 		ready: launchCwdResolved && homeResolved,
 		launchCwd,
@@ -963,13 +978,7 @@ export default function App() {
 			? activeTab.activeLeafId
 			: null;
 	const isEditorTab = activeTab?.kind === "editor";
-	const isPreviewTab = activeTab?.kind === "preview";
-	const isMarkdownTab = activeTab?.kind === "markdown";
-	const isAiDiffTab = activeTab?.kind === "ai-diff";
-	const isGitDiffTab =
-		activeTab?.kind === "git-diff" || activeTab?.kind === "git-commit-file";
 	const isGitHistoryTab = activeTab?.kind === "git-history";
-	const isSettingsTab = activeTab?.kind === "settings";
 	const settingsTab = tabs.find((t) => t.kind === "settings") as
 		| SettingsViewTab
 		| undefined;
@@ -1645,11 +1654,25 @@ export default function App() {
 		[newMarkdownTab],
 	);
 
+	/** The next terminal pane, or the other side of a split when there is no next pane. */
+	const focusNextPane = useCallback(
+		(delta: 1 | -1) => {
+			const t = tabsRef.current.find((x) => x.id === activeId);
+			if (t?.kind === "terminal" && leafIds(t.paneTree).length > 1)
+				focusNextPaneInTab(activeId, delta);
+			else focusOtherSide();
+		},
+		[activeId, focusNextPaneInTab],
+	);
+
 	const splitActivePaneInActiveTab = useCallback(
 		(dir: "row" | "col") => {
 			const t = tabsRef.current.find((x) => x.id === activeId);
-			if (!t || t.kind !== "terminal") return;
-			splitActivePane(activeId, dir);
+			if (!t) return;
+			// A terminal divides into more terminals; anything else shares the
+			// workspace with another tab.
+			if (t.kind === "terminal") splitActivePane(activeId, dir);
+			else splitWithRecent(dir);
 		},
 		[activeId, splitActivePane],
 	);
@@ -1785,8 +1808,9 @@ export default function App() {
 					closeActivePane(activeId);
 				}
 			},
-			"pane.focusNext": () => focusNextPaneInTab(activeId, 1),
-			"pane.focusPrev": () => focusNextPaneInTab(activeId, -1),
+			"pane.focusNext": () => focusNextPane(1),
+			"pane.focusPrev": () => focusNextPane(-1),
+			"split.toggle": toggleSplit,
 			"pane.swapLeft": () => swapActivePane("left"),
 			"pane.swapRight": () => swapActivePane("right"),
 			"pane.swapUp": () => swapActivePane("up"),
@@ -1868,7 +1892,7 @@ export default function App() {
 			selectByIndex,
 			splitActivePaneInActiveTab,
 			swapActivePane,
-			focusNextPaneInTab,
+			focusNextPane,
 			toggleSourceControl,
 			togglePanelAndFocus,
 			toggleMini,
@@ -2133,8 +2157,8 @@ export default function App() {
 				previousTab: () => cycleTab(-1),
 				splitPaneRight: () => splitActivePaneInActiveTab("row"),
 				splitPaneDown: () => splitActivePaneInActiveTab("col"),
-				focusNextPane: () => focusNextPaneInTab(activeId, 1),
-				focusPreviousPane: () => focusNextPaneInTab(activeId, -1),
+				focusNextPane: () => focusNextPane(1),
+				focusPreviousPane: () => focusNextPane(-1),
 				focusSearch: () => searchInlineRef.current?.focus(),
 				focusExplorerSearch: () => explorerRef.current?.focusSearch(),
 				findInFiles,
@@ -2162,7 +2186,7 @@ export default function App() {
 			handleCloseTabOrPane,
 			cycleTab,
 			splitActivePaneInActiveTab,
-			focusNextPaneInTab,
+			focusNextPane,
 			toggleSidebar,
 			togglePanelAndFocus,
 			askFromSelection,
@@ -2276,6 +2300,17 @@ export default function App() {
 			tabs: () => tabsRef.current,
 			activeTabId: () => activeIdRef.current,
 			activateTab: (id) => d().setActiveId(id),
+			openTab: (path) => d().handleOpenFile(path, true),
+			focusActiveTab: () => {
+				// After the switch has been drawn.
+				requestAnimationFrame(() => {
+					const id = activeIdRef.current;
+					const t = tabsRef.current.find((x) => x.id === id);
+					if (t?.kind === "terminal") terminalRefs.current.get(t.activeLeafId)?.focus();
+					else if (t?.kind === "editor") editorRefs.current.get(id)?.focus();
+					else if (t?.kind === "preview") previewRefs.current.get(id)?.focusAddressBar();
+				});
+			},
 			renameTab: (id, title) => d().updateTab(id, { customTitle: title.trim() }),
 			reopenClosedTab: (index) => d().reopenClosedTab(index),
 			openCommitFileDiff: (input) => d().openCommitFileDiffTab(input),
@@ -2436,17 +2471,14 @@ export default function App() {
 	const workspaceSurface = (
 		<div className="flex h-full min-h-0 flex-col">
 		<div className="relative min-h-0 flex-1">
-			<div
-				className={cn(
-					"absolute inset-0 px-3 pt-2 pb-2",
-					!isTerminalTab && "invisible pointer-events-none",
-				)}
-				aria-hidden={!isTerminalTab}
-			>
+			{/* Each kind fills the workspace; TabSlot decides where a tab goes. */}
+			<div className="pointer-events-none absolute inset-0">
 				<ErrorBoundary label="Terminal" compact>
 					<TerminalStack
 						tabs={mainTabs}
 						activeId={activeId}
+						split={split}
+						slotClassName="px-3 pt-2 pb-2"
 						registerHandle={registerTerminalHandle}
 						onSearchReady={handleSearchReady}
 						onCwd={handleTerminalCwd}
@@ -2457,102 +2489,61 @@ export default function App() {
 					/>
 				</ErrorBoundary>
 			</div>
-			<div
-				className={cn(
-					"absolute inset-0",
-					!isEditorTab && "invisible pointer-events-none",
-				)}
-				aria-hidden={!isEditorTab}
-			>
+			<div className="pointer-events-none absolute inset-0">
 				<ErrorBoundary label="Editor" compact>
 					<EditorStack
 						tabs={tabs}
 						activeId={activeId}
+						split={split}
 						registerHandle={registerEditorHandle}
 						onDirtyChange={handleEditorDirty}
 						onCloseTab={disposeTab}
 					/>
 				</ErrorBoundary>
 			</div>
-			<div
-				className={cn(
-					"absolute inset-0 px-3 pt-2 pb-2",
-					!isPreviewTab && "invisible pointer-events-none",
-				)}
-				aria-hidden={!isPreviewTab}
-			>
+			<div className="pointer-events-none absolute inset-0">
 				<PreviewStack
 					tabs={tabs}
 					activeId={activeId}
+					split={split}
 					registerHandle={registerPreviewHandle}
 					onUrlChange={handlePreviewUrl}
 					onTitleChange={handlePreviewTitle}
 				/>
 			</div>
-			<div
-				className={cn(
-					"absolute inset-0 px-3 pt-2 pb-2",
-					!isMarkdownTab && "invisible pointer-events-none",
-				)}
-				aria-hidden={!isMarkdownTab}
-			>
+			<div className="pointer-events-none absolute inset-0">
 				<MarkdownStack
 					tabs={tabs}
 					activeId={activeId}
+					split={split}
 					onEditRaw={(path) => openFileTab(path, true)}
 				/>
 			</div>
-			<div
-				className={cn(
-					"absolute inset-0 px-3 pt-2 pb-2",
-					!isAiDiffTab && "invisible pointer-events-none",
-				)}
-				aria-hidden={!isAiDiffTab}
-			>
-				<AiDiffStack
-					tabs={tabs}
-					activeId={activeId}
-					onAccept={(id) => respondToApproval(id, true)}
-					onReject={(id) => respondToApproval(id, false)}
-				/>
-			</div>
-			<div
-				className={cn(
-					"absolute inset-0 px-3 pt-2 pb-2",
-					!isGitDiffTab && "invisible pointer-events-none",
-				)}
-				aria-hidden={!isGitDiffTab}
-			>
-				<GitDiffStack tabs={tabs} activeId={activeId} />
-			</div>
-			<div
-				className={cn(
-					"absolute inset-0",
-					!isGitHistoryTab && "invisible pointer-events-none",
-				)}
-				aria-hidden={!isGitHistoryTab}
-			>
-				<GitHistoryStack
-					tabs={tabs}
-					activeId={activeId}
-					onOpenCommitFile={openCommitFileDiffTab}
-					onSearchHandle={setGitHistoryHandle}
-				/>
-			</div>
-			<div
-				className={cn(
-					"absolute inset-0",
-					!isSettingsTab && "invisible pointer-events-none",
-				)}
-				aria-hidden={!isSettingsTab}
-			>
-				{settingsTab && (
+			<AiDiffStack
+				tabs={tabs}
+				activeId={activeId}
+				split={split}
+				onAccept={(id) => respondToApproval(id, true)}
+				onReject={(id) => respondToApproval(id, false)}
+			/>
+			<GitDiffStack tabs={tabs} activeId={activeId} split={split} />
+			<GitHistoryStack
+				tabs={tabs}
+				activeId={activeId}
+				split={split}
+				onOpenCommitFile={openCommitFileDiffTab}
+				onSearchHandle={setGitHistoryHandle}
+			/>
+			{settingsTab && (
+				<TabSlot id={settingsTab.id} activeId={activeId} split={split}>
 					<SettingsPane
 						section={settingsTab.section}
 						onSectionChange={(s) => updateTab(settingsTab.id, { section: s })}
 					/>
-				)}
-			</div>
+				</TabSlot>
+			)}
+			{split && <SplitChrome tabs={tabs} activeId={activeId} split={split} spaceId={activeSpaceId} />}
+			<SplitDropZone split={split} />
 		</div>
 		<ErrorBoundary label="Run" compact>
 			<RunDock
@@ -2633,8 +2624,9 @@ export default function App() {
 							onToggleSidebar={toggleSidebar}
 							onSplit={splitActivePaneInActiveTab}
 							canSplit={
-								activeTerminalTab !== null &&
-								leafIds(activeTerminalTab.paneTree).length < MAX_PANES_PER_TAB
+								activeTerminalTab !== null
+									? leafIds(activeTerminalTab.paneTree).length < MAX_PANES_PER_TAB
+									: spaceTabs.length > 1
 							}
 							onClosePane={() => closeActivePane(activeId)}
 							canClosePane={
@@ -2645,6 +2637,7 @@ export default function App() {
 							onCloseTabs={closeTabs}
 							onRun={() => void runActiveFile()}
 							runLabel={activeRunLabel}
+							split={split}
 							onActivateAgent={onActivateAgent}
 							onActivateLocalAgent={onActivateLocalAgent}
 							onOpenPalette={() => {

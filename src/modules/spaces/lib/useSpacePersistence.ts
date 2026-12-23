@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useRef } from "react";
 import { DEFAULT_SPACE_ID, type Tab } from "@/modules/tabs";
+import { saveSplit, type SplitView, useSplitStore } from "@/modules/tabs/lib/splitView";
 import { isSerializableTab, serializeTabs } from "./serialize";
 import { saveState } from "./store";
 import { useSpaces } from "./useSpaces";
 
 const DEBOUNCE_MS = 3000;
 
-type Snapshot = { tabs: Tab[]; activeId: number; activeSpaceId: string };
+type Snapshot = {
+  tabs: Tab[];
+  activeId: number;
+  activeSpaceId: string;
+  splits: Record<string, SplitView>;
+};
 
-type Params = Snapshot & {
+type Params = Omit<Snapshot, "splits"> & {
   /** Gate writes until boot hydration finished, so restore never round-trips. */
   enabled: boolean;
 };
 
-type LastWrite = { json: string; activeTabIndex: number };
+type LastWrite = { json: string; activeTabIndex: number; split: string };
 
 export function useSpacePersistence({
   tabs,
@@ -21,11 +27,12 @@ export function useSpacePersistence({
   activeSpaceId,
   enabled,
 }: Params) {
+  const splits = useSplitStore((s) => s.splits);
   const last = useRef<Map<string, LastWrite>>(new Map());
   const seeded = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latest = useRef<Snapshot>({ tabs, activeId, activeSpaceId });
-  latest.current = { tabs, activeId, activeSpaceId };
+  const latest = useRef<Snapshot>({ tabs, activeId, activeSpaceId, splits });
+  latest.current = { tabs, activeId, activeSpaceId, splits };
 
   // Seed each space's last-known active index from disk so the first flush
   // preserves it for spaces the user never opens (empty json forces one write
@@ -35,7 +42,7 @@ export function useSpacePersistence({
     for (const [id, idx] of Object.entries(
       useSpaces.getState().initialActiveIndex,
     )) {
-      last.current.set(id, { json: "", activeTabIndex: idx });
+      last.current.set(id, { json: "", activeTabIndex: idx, split: "" });
     }
   }
 
@@ -59,21 +66,31 @@ export function useSpacePersistence({
         if (idx >= 0) activeTabIndex = idx;
       }
       const json = JSON.stringify(serialized);
+      const split = saveSplit(
+        snap.splits[spaceId],
+        group.filter(isSerializableTab).map((t) => t.id),
+      );
+      const splitJson = JSON.stringify(split ?? null);
       if (
         prev &&
         prev.json === json &&
-        prev.activeTabIndex === activeTabIndex
+        prev.activeTabIndex === activeTabIndex &&
+        prev.split === splitJson
       ) {
         continue;
       }
-      last.current.set(spaceId, { json, activeTabIndex });
-      void saveState(spaceId, { tabs: serialized, activeTabIndex });
+      last.current.set(spaceId, { json, activeTabIndex, split: splitJson });
+      void saveState(spaceId, {
+        tabs: serialized,
+        activeTabIndex,
+        ...(split && { split }),
+      });
     }
   }, []);
 
   useEffect(() => {
     if (!enabled) return;
-    const snap: Snapshot = { tabs, activeId, activeSpaceId };
+    const snap: Snapshot = { tabs, activeId, activeSpaceId, splits };
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;
@@ -82,7 +99,7 @@ export function useSpacePersistence({
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [tabs, activeId, activeSpaceId, enabled, flush]);
+  }, [tabs, activeId, activeSpaceId, splits, enabled, flush]);
 
   useEffect(() => {
     if (!enabled) return;

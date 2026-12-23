@@ -22,6 +22,7 @@ import {
 } from "./lib/contextActions";
 import { fileIconUrl, folderIconUrl } from "./lib/iconResolver";
 import { COMPACT_CONTENT, COMPACT_ITEM } from "./lib/menuItemClass";
+import { openFileToSide } from "@/modules/tabs/splitActions";
 import type { useFileTree } from "./lib/useFileTree";
 
 type Tree = ReturnType<typeof useFileTree>;
@@ -219,6 +220,11 @@ function EntryRowImpl(props: EntryRowProps) {
             onSelect={() => onRunFile(path)}
           >
             Run
+          </ContextMenuItem>
+        )}
+        {!isDir && (
+          <ContextMenuItem className={COMPACT_ITEM} onSelect={() => openFileToSide(path)}>
+            Open to the Side
           </ContextMenuItem>
         )}
         {!isDir && isMarkdownPath(path) && onOpenMarkdownPreview && (

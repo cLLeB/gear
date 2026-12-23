@@ -199,7 +199,6 @@ export type TabPatch = Partial<{
 	section: string;
 	shellPath: string;
 	spaceId: string;
-	cold: boolean;
 	/** Empty string resets a terminal tab to its cwd-derived name. */
 	customTitle: string;
 	/** Terminal tabs: replace the pane layout (must keep the same leaves). */
@@ -260,14 +259,19 @@ export function useTabs() {
 		for (const lid of toDispose) disposeSession(lid);
 	}, []);
 
-	// A restored tab stays cold — unmounted, no PTY — until the user first
-	// activates it. Clearing the flag here is the only thing that wakes it up.
-	useEffect(() => {
+	/** Starts a restored tab that is about to be shown. */
+	const wakeTab = useCallback((id: number) => {
 		setTabs((curr) =>
-			curr.some((t) => t.id === activeId && t.cold)
-				? curr.map((t) => (t.id === activeId ? { ...t, cold: false } : t))
+			curr.some((t) => t.id === id && t.cold)
+				? curr.map((t) => (t.id === id ? { ...t, cold: false } : t))
 				: curr,
 		);
+	}, []);
+
+	// A restored tab stays cold — unmounted, no PTY — until the user first
+	// activates it, or it is the second side of a split.
+	useEffect(() => {
+		wakeTab(activeId);
 		// Depends on `tabs` too so a restore that lands on the already-active id
 		// still warms. The guard returns the same array when there is nothing to
 		// warm, so React bails out rather than looping.
@@ -1348,6 +1352,7 @@ export function useTabs() {
 		breakPaneToTab,
 		joinTabInto,
 		updateTab,
+		wakeTab,
 		selectByIndex,
 		setLeafCwd,
 		setLeafName,

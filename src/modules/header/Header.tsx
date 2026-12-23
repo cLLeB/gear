@@ -16,6 +16,7 @@ import {
 } from "@/modules/shortcuts/shortcuts";
 import type { Tab } from "@/modules/tabs";
 import { TabBar } from "@/modules/tabs";
+import type { SplitView } from "@/modules/tabs/lib/splitView";
 import { NotificationBell } from "@/modules/agents";
 import type { AgentLaunchRequest } from "@/modules/agents/lib/launcher";
 import {
@@ -62,6 +63,7 @@ type Props = {
   onRun: () => void;
   /** Name of the config that would run the active file; null when none does. */
   runLabel: string | null;
+  split: SplitView | null;
   onActivateAgent: (tabId: number, leafId: number) => void;
   onActivateLocalAgent: () => void;
   /** Opens the command palette: commands, files, symbols. */
@@ -97,6 +99,7 @@ export function Header({
   onCloseTabs,
   onRun,
   runLabel,
+  split,
   onActivateAgent,
   onActivateLocalAgent,
   onOpenPalette,
@@ -193,12 +196,13 @@ export function Header({
           onCloseTabs={onCloseTabs}
           onRun={onRun}
           runLabel={runLabel}
+          split={split}
         />
-        {/* Pane actions sit with the tabs they act on, and only for terminal tabs. */}
+        {/* Splits a terminal into panes, or shows another tab beside any other kind. */}
         {canSplit && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" className="shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" title="Split terminal" data-header-split>
+              <Button variant="ghost" size="icon-sm" className="shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" title="Split" data-header-split>
                 <HugeiconsIcon icon={GridViewIcon} size={15} strokeWidth={1.75} />
               </Button>
             </DropdownMenuTrigger>

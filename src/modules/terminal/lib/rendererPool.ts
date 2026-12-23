@@ -48,6 +48,8 @@ void homeDir()
   .catch(() => {});
 
 export const POOL_MAX_SIZE = 5;
+/** Two split tabs of four panes each, and the run panel. */
+const POOL_HARD_MAX = 9;
 const FIT_DEBOUNCE_MS = 8;
 const PTY_RESIZE_DEBOUNCE_MS = 256;
 const SNAPSHOT_SCROLLBACK_CAP = 5_000;
@@ -585,6 +587,10 @@ function pickSlotFor(leafId: number): PickResult {
     }
   }
   const chosen = best!;
+  // Every slot is on screen (a split, plus the run panel): taking one would
+  // blank a terminal the user is looking at.
+  const shown = chosen.currentLeafId !== null && adapter?.isLeafVisible(chosen.currentLeafId);
+  if (shown && slots.length < POOL_HARD_MAX) return { slot: createSlot(), previousLeafId: null };
   return { slot: chosen, previousLeafId: chosen.currentLeafId };
 }
 

@@ -1,4 +1,6 @@
 import type { Tab } from "@/modules/tabs";
+import { placeTab, type SplitView } from "@/modules/tabs/lib/splitView";
+import { TabSlot } from "@/modules/tabs/TabSlot";
 import type { SearchAddon } from "@xterm/addon-search";
 import { useEffect, useMemo, useRef } from "react";
 import { selectLiveTerminals } from "./lib/liveTerminals";
@@ -11,6 +13,9 @@ import type { TerminalPaneHandle } from "./TerminalPane";
 type Props = {
   tabs: Tab[];
   activeId: number;
+  split?: SplitView | null;
+  /** Classes for each tab's own area, such as its padding. */
+  slotClassName?: string;
   /** Register/unregister handle by leaf id (not tab id). */
   registerHandle: (leafId: number, handle: TerminalPaneHandle | null) => void;
   onSearchReady: (leafId: number, addon: SearchAddon) => void;
@@ -31,6 +36,8 @@ type Bundle = {
 export function TerminalStack({
   tabs,
   activeId,
+  split,
+  slotClassName,
   registerHandle,
   onSearchReady,
   onCwd,
@@ -105,22 +112,20 @@ export function TerminalStack({
   return (
     <div className="relative h-full w-full">
       {terminals.map((t) => {
-        const tabVisible = t.id === activeId;
+        const tabVisible = placeTab(t.id, activeId, split).visible;
         const zoomLeaf =
           zoomed[t.id] === t.activeLeafId && leafIds(t.paneTree).length > 1
             ? findLeafNode(t.paneTree, t.activeLeafId)
             : null;
         return (
-          <div
+          <TabSlot
             key={t.id}
+            id={t.id}
+            activeId={activeId}
+            split={split}
             // Scopes pane-bounds measurement to this tab (see livePaneBounds).
             data-terminal-tab={t.id}
-            className="absolute inset-0"
-            style={{
-              visibility: tabVisible ? "visible" : "hidden",
-              pointerEvents: tabVisible ? "auto" : "none",
-            }}
-            aria-hidden={!tabVisible}
+            className={slotClassName}
           >
             <PaneTreeView
               node={zoomLeaf ?? t.paneTree}
@@ -128,6 +133,7 @@ export function TerminalStack({
               zoomed={zoomLeaf !== null}
               equalizeEpoch={equalizeEpoch[t.id] ?? 0}
               tabVisible={tabVisible}
+              tabFocused={t.id === activeId}
               activeLeafId={t.activeLeafId}
               blocks={t.blocks ?? false}
               isPrivate={t.private === true}
@@ -143,7 +149,7 @@ export function TerminalStack({
               }
               getBundle={getBundle}
             />
-          </div>
+          </TabSlot>
         );
       })}
     </div>

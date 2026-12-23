@@ -1,5 +1,7 @@
 import type { GitHistoryTab, Tab } from "@/modules/tabs";
 import { GitHistoryPane, type GitHistorySearchHandle } from "./GitHistoryPane";
+import { placeTab, type SplitView } from "@/modules/tabs/lib/splitView";
+import { TabSlot } from "@/modules/tabs/TabSlot";
 
 type CommitFileDiffOpenInput = {
   repoRoot: string;
@@ -13,6 +15,7 @@ type CommitFileDiffOpenInput = {
 type Props = {
   tabs: Tab[];
   activeId: number;
+  split?: SplitView | null;
   onOpenCommitFile: (input: CommitFileDiffOpenInput) => void;
   onSearchHandle?: (handle: GitHistorySearchHandle | null) => void;
 };
@@ -20,19 +23,21 @@ type Props = {
 export function GitHistoryStack({
   tabs,
   activeId,
+  split,
   onOpenCommitFile,
   onSearchHandle,
 }: Props) {
-  const active = tabs.find(
-    (t): t is GitHistoryTab => t.kind === "git-history" && t.id === activeId,
+  const shown = tabs.filter(
+    (t): t is GitHistoryTab =>
+      t.kind === "git-history" && placeTab(t.id, activeId, split).visible,
   );
-  if (!active) return null;
-  return (
-    <GitHistoryPane
-      key={active.id}
-      repoRoot={active.repoRoot}
-      onOpenCommitFile={onOpenCommitFile}
-      onSearchHandle={onSearchHandle}
-    />
-  );
+  return shown.map((t) => (
+    <TabSlot key={t.id} id={t.id} activeId={activeId} split={split}>
+      <GitHistoryPane
+        repoRoot={t.repoRoot}
+        onOpenCommitFile={onOpenCommitFile}
+        onSearchHandle={onSearchHandle}
+      />
+    </TabSlot>
+  ));
 }

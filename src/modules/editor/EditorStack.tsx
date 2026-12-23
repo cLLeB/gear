@@ -1,4 +1,3 @@
-import { cn } from "@/lib/utils";
 import type { EditorTab, Tab } from "@/modules/tabs";
 import { useEffect, useRef } from "react";
 import { NotebookPane } from "@/modules/notebook/NotebookPane";
@@ -55,10 +54,13 @@ import { WsPane } from "@/modules/wsclient/WsPane";
 import { isLogFile } from "@/modules/logview/model";
 import { EditorPane, type EditorPaneHandle } from "./EditorPane";
 import { useDocumentHidden } from "./MediaPreview";
+import { placeTab, type SplitView } from "@/modules/tabs/lib/splitView";
+import { TabSlot } from "@/modules/tabs/TabSlot";
 
 type Props = {
   tabs: Tab[];
   activeId: number;
+  split?: SplitView | null;
   onDirtyChange: (id: number, dirty: boolean) => void;
   registerHandle: (id: number, handle: EditorPaneHandle | null) => void;
   onCloseTab: (id: number) => void;
@@ -66,7 +68,7 @@ type Props = {
 
 export function EditorStack({
   tabs,
-  activeId,
+  activeId, split,
   onDirtyChange,
   registerHandle,
   onCloseTab,
@@ -141,16 +143,9 @@ export function EditorStack({
   return (
     <div className="relative h-full w-full">
       {editors.map((t) => {
-        const visible = t.id === activeId;
+        const visible = placeTab(t.id, activeId, split).visible;
         return (
-          <div
-            key={t.id}
-            className={cn(
-              "absolute inset-0",
-              !visible && "invisible pointer-events-none",
-            )}
-            aria-hidden={!visible}
-          >
+          <TabSlot key={t.id} id={t.id} activeId={activeId} split={split}>
             {/* Fills the workspace card edge to edge: the card is the frame. */}
             <div className="h-full overflow-hidden bg-background">
               {t.path.startsWith("gear-er://") ? (
@@ -274,7 +269,7 @@ export function EditorStack({
                 />
               )}
             </div>
-          </div>
+          </TabSlot>
         );
       })}
     </div>

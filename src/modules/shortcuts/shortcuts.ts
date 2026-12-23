@@ -21,6 +21,7 @@ export type ShortcutId =
   | "pane.splitRight"
   | "pane.splitDown"
   | "pane.close"
+  | "split.toggle"
   | "pane.focusNext"
   | "pane.focusPrev"
   | "pane.swapLeft"
@@ -200,14 +201,21 @@ export const SHORTCUTS: Shortcut[] = [
     ),
   },
   {
+    id: "split.toggle",
+    label: "Two tabs side by side",
+    group: "Panes",
+    // Plain Ctrl+\ is "quit" in a terminal.
+    defaultBindings: shellSafe({ meta: true, key: "\\" }, { ctrl: true, shift: true, key: "\\" }),
+  },
+  {
     id: "pane.focusNext",
-    label: "Focus next pane",
+    label: "Focus next pane or side",
     group: "Panes",
     defaultBindings: [{ [MOD_PROP]: true, key: "]" }],
   },
   {
     id: "pane.focusPrev",
-    label: "Focus previous pane",
+    label: "Focus previous pane or side",
     group: "Panes",
     defaultBindings: [{ [MOD_PROP]: true, key: "[" }],
   },
