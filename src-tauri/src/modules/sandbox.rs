@@ -23,6 +23,9 @@ pub struct Sandbox {
     /// The repository a copy of the project belongs to: git keeps its commits there.
     #[serde(default)]
     pub git_dir: Option<String>,
+    /// Folders outside the project the user added to it.
+    #[serde(default)]
+    pub extra: Vec<String>,
 }
 
 /// Would let a command run something outside the sandbox later on.
@@ -55,6 +58,20 @@ impl Places {
         }
         Self { open, closed }
     }
+
+    fn add(&mut self, folder: PathBuf) {
+        self.closed
+            .extend(PROTECTED.iter().map(|p| folder.join(p)));
+        self.open.push(folder);
+    }
+}
+
+/// A drive, the home folder, or something around it.
+fn holds_everything(folder: &Path) -> bool {
+    folder.parent().is_none()
+        || dirs::home_dir()
+            .and_then(|h| h.canonicalize().ok())
+            .is_some_and(|h| h.starts_with(folder))
 }
 
 #[cfg(windows)]
@@ -105,11 +122,7 @@ fn inside(cmd: &Command, program: &str, before: &[String]) -> Command {
 /// The same command, confined.
 pub fn wrap(cmd: Command, sandbox: &Sandbox) -> Result<Command, String> {
     let root = std::fs::canonicalize(&sandbox.root).map_err(|e| format!("sandbox: {e}"))?;
-    if root.parent().is_none()
-        || dirs::home_dir()
-            .and_then(|h| h.canonicalize().ok())
-            .is_some_and(|h| h.starts_with(&root))
-    {
+    if holds_everything(&root) {
         return Err(
             "sandbox: open a project folder first; this one holds your whole home folder".into(),
         );
@@ -120,7 +133,12 @@ pub fn wrap(cmd: Command, sandbox: &Sandbox) -> Result<Command, String> {
         .as_deref()
         .and_then(|d| std::fs::canonicalize(d).ok())
         .filter(|d| d.join("HEAD").is_file() && d.join("objects").is_dir());
-    let places = Places::of(&root, git_dir.as_deref());
+    let mut places = Places::of(&root, git_dir.as_deref());
+    for dir in sandbox.extra.iter().filter_map(|d| std::fs::canonicalize(d).ok()) {
+        if dir.is_dir() && !holds_everything(&dir) {
+            places.add(dir);
+        }
+    }
     #[cfg(target_os = "macos")]
     let mut out = {
         let profile = seatbelt(&places, &tmp, sandbox.network);
@@ -555,6 +573,11 @@ mod tests {
         assert_eq!(b.last().unwrap(), "--");
         let open = bubblewrap(&places("/w"), Path::new("/t"), true);
         assert!(!open.contains(&"--unshare-net".to_string()));
+        let mut more = places("/w");
+        more.add(PathBuf::from("/api"));
+        let p = seatbelt(&more, Path::new("/t"), false);
+        assert!(p.contains("(allow file-write* (subpath \"/api\"))"));
+        assert!(more.closed.contains(&Path::new("/api").join(".git/hooks")));
     }
 
     #[test]
@@ -564,6 +587,7 @@ mod tests {
             root: home.to_string_lossy().into_owned(),
             network: true,
             git_dir: None,
+            extra: vec![],
         };
         assert!(wrap(Command::new("x"), &s)
             .unwrap_err()

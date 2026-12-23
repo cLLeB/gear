@@ -9,6 +9,7 @@ import { getOrCreateChat, useChatStore } from "../store/chatStore";
 import { openContext } from "./contextParts";
 import { lastGroup, useCompareRuns } from "./compareRuns";
 import { EFFORT_LEVELS } from "./effort";
+import { originRoot } from "./sessionPlace";
 import { startLoop } from "./scheduleActions";
 import { dropGoal, goalPrompt, setGoal, useGoals } from "./goal";
 import { customPrompt, useLibrary } from "../custom/library";
@@ -32,6 +33,7 @@ import {
   Plug01Icon,
   Search01Icon,
   Share01Icon,
+  FolderAddIcon,
   Download01Icon,
   ClaudeIcon,
   SparklesIcon,
@@ -119,6 +121,7 @@ export const SLASH_COMMANDS: Record<string, SlashCommandMeta> = {
   recap: { name: "recap", invocation: "/recap", label: "Where this chat stands", icon: ArchiveIcon },
   share: { name: "share", invocation: "/share", label: "Share this chat as a secret gist", icon: Share01Icon },
   install: { name: "install", invocation: "/install", label: "Add skills, commands and agents from GitHub: /install owner/repo", icon: Download01Icon },
+  "add-dir": { name: "add-dir", invocation: "/add-dir", label: "Let the AI work in another folder too: /add-dir ../api", icon: FolderAddIcon },
   usage: { name: "usage", invocation: "/usage", label: "Usage and monthly limit", icon: Coins01Icon },
   chats: { name: "chats", invocation: "/chats", label: "Search all chats", icon: Search01Icon },
   copy: { name: "copy", invocation: "/copy", label: "Copy the last reply", icon: Copy01Icon },
@@ -278,6 +281,9 @@ export function tryRunSlashCommand(input: string): SlashOutcome {
     }
     case "install":
       void import("../custom/install").then((m) => m.installSkills(trimmed.slice(1 + head.length)));
+      return { kind: "handled" };
+    case "add-dir":
+      void import("./extraDirs").then((m) => m.addDir(trimmed.slice(1 + head.length), originRoot(useChatStore.getState().activeSessionId)));
       return { kind: "handled" };
     case "share":
       void import("./shareChat").then((m) => m.shareChat());

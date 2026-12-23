@@ -2,6 +2,7 @@
 // backend's stdio host (src-tauri/src/modules/acp.rs).
 
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { extraDirsOf } from "../lib/extraDirs";
 import type { AgentDef } from "./agents";
 import { type InitializeResult, type NewSessionResult, type PermissionOutcome, type PermissionRequest, PROTOCOL_VERSION, type SessionUpdate, type StopReason } from "./protocol";
 
@@ -16,6 +17,12 @@ export class RpcError extends Error {
     super(message);
   }
 }
+
+/** The user's other folders for this project; agents that don't know the field ignore it. */
+const extra = (cwd: string) => {
+  const additionalDirectories = extraDirsOf(cwd === "." ? null : cwd);
+  return additionalDirectories.length ? { additionalDirectories } : {};
+};
 
 export interface ClientHandlers {
   onUpdate: (sessionId: string, update: SessionUpdate) => void;
@@ -83,7 +90,7 @@ export class AcpClient {
   }
 
   newSession(cwd: string): Promise<NewSessionResult> {
-    return this.mcpServers(cwd).then((mcpServers) => this.request<NewSessionResult>("session/new", { cwd, mcpServers }));
+    return this.mcpServers(cwd).then((mcpServers) => this.request<NewSessionResult>("session/new", { cwd, mcpServers, ...extra(cwd) }));
   }
 
   /** The workspace's MCP servers (.mcp.json), limited to transports the agent supports. */
@@ -100,7 +107,7 @@ export class AcpClient {
   /** Reopen an earlier session; the agent replays its history as session updates first. */
   loadSession(sessionId: string, cwd: string): Promise<Partial<NewSessionResult> | null> {
     return this.mcpServers(cwd).then((mcpServers) =>
-      this.request<Partial<NewSessionResult> | null>("session/load", { sessionId, cwd, mcpServers }),
+      this.request<Partial<NewSessionResult> | null>("session/load", { sessionId, cwd, mcpServers, ...extra(cwd) }),
     );
   }
 

@@ -3,6 +3,7 @@ import { type ModelId } from "../config";
 import { runAgentStream, type AgentUsageDelta } from "./agent";
 import type { ProviderKeys } from "./keyring";
 import { formatAiError } from "./errors";
+import { allowExtraDirs, extraDirsOf } from "./extraDirs";
 import { markSteering } from "../store/queueStore";
 import { runHooks } from "./hooks";
 import { forgetFileRules, loadFileRules, rulesToOpen } from "./fileRules";
@@ -55,7 +56,8 @@ export function forgetCachedRules(): void {
 }
 
 async function readProjectRules(workspaceRoot: string | null): Promise<string | null> {
-  const key = workspaceRoot ?? "";
+  const extra = extraDirsOf(workspaceRoot);
+  const key = [workspaceRoot ?? "", ...extra].join("|");
   const cached = projectMemoryCache.get(key);
   if (cached && Date.now() - cached.at < 30_000) return cached.content;
   const root = workspaceRoot?.replace(/[\\/]+$/, "");
@@ -64,6 +66,7 @@ async function readProjectRules(workspaceRoot: string | null): Promise<string | 
     ...(root ? await Promise.all(RULE_FILES.map(async (name) => ({ name, content: await readTextFile(`${root}/${name}`) }))) : []),
     { name: "~/.gear/AGENTS.md (your personal rules)", content: home ? await readTextFile(`${home.replace(/[\\/]+$/, "")}/.gear/AGENTS.md`) : null },
   ];
+  for (const dir of extra) files.push(...(await Promise.all(RULE_FILES.map(async (name) => ({ name: `${dir}/${name} (for that folder)`, content: await readTextFile(`${dir}/${name}`) })))));
   const own = await loadFileRules(root ?? null);
   files.push(...own.filter((r) => r.always).map((r) => ({ name: r.path, content: r.body })), { name: "More rules", content: rulesToOpen(own) || null });
   if (root && home && autoNotes()) {
@@ -88,7 +91,7 @@ type Deps = {
   toolContext: ToolContext;
   getModelId: () => ModelId;
   getCustomInstructions: () => string;
-  getAgentPersona: () => { name: string; instructions: string } | null;
+  getAgentPersona: () => { name: string; instructions: string; readOnly?: boolean } | null;
   getLive: () => LiveSnapshot;
   getLmstudioBaseURL?: () => string | undefined;
   getLmstudioModelId?: () => string | undefined;
@@ -116,6 +119,7 @@ type SendOptions = {
 export function createContextAwareTransport(deps: Deps) {
   const run = async (options: SendOptions) => {
     const live = deps.getLive();
+    await allowExtraDirs(live.workspaceRoot);
     const projectMemory = await readProjectRules(live.workspaceRoot);
     await hearHooks(options.messages, { root: live.workspaceRoot, sessionId: deps.toolContext.getSessionId(), cwd: live.cwd });
     const envBlock = formatEnvBlock(live);
@@ -220,6 +224,8 @@ function injectEnvIntoLastUser(
 function formatEnvBlock(live: LiveSnapshot): string | null {
   const lines: string[] = [];
   if (live.workspaceRoot) lines.push(`workspace_root: ${live.workspaceRoot}`);
+  const extra = extraDirsOf(live.workspaceRoot);
+  if (extra.length) lines.push(`extra_folders: ${extra.join(", ")} (part of the user's work too; pass them as the path to grep, glob and list_directory)`);
   if (live.cwd) lines.push(`active_terminal_cwd: ${live.cwd}`);
   if (live.activeFile) lines.push(`active_file: ${live.activeFile}`);
   if (live.terminalPrivate) lines.push("active_terminal_mode: private");

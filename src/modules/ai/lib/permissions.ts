@@ -3,6 +3,7 @@
 
 import { create } from "zustand";
 import { IS_WINDOWS } from "@/lib/platform";
+import { extraDirsOf } from "./extraDirs";
 import { originOf } from "./isolated";
 import { currentView, hostOf, isLocalHost } from "@/modules/preview/lib/agentBrowser";
 import { usePlanStore } from "../store/planStore";
@@ -137,6 +138,9 @@ export function isInside(path: string, root: string | null): boolean {
   return p === r || p.startsWith(`${r}/`);
 }
 
+/** In the project, or in a folder the user added to it. */
+export const inWork = (path: string, root: string | null): boolean => isInside(path, root) || extraDirsOf(root).some((d) => isInside(path, d));
+
 /** Anything that chains, substitutes or redirects: the first words no longer say what runs. */
 const COMPOUND = /[;&|<>`\n\r]|\$\(|\$\{|%\w+%/;
 
@@ -206,7 +210,7 @@ export function needsApproval(tool: string, input: Record<string, unknown>, ctx:
   if (isEdit) {
     // Outside the project is asked in every mode.
     const paths = input.path === undefined && input.to !== undefined ? [input.from, input.to] : [input.path];
-    if (!paths.every((p) => isInside(ctx.resolve(String(p ?? "")) ?? "", ctx.root))) return true;
+    if (!paths.every((p) => inWork(ctx.resolve(String(p ?? "")) ?? "", ctx.root))) return true;
     return mode === "ask";
   }
   const { sandbox, sandboxNetwork } = usePermissions.getState();

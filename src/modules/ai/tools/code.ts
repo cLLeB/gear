@@ -15,7 +15,7 @@ import { parseSymbol, SYMBOL_GREP_PATTERN } from "@/modules/workspace/symbols";
 import { editorFile, editorViewForPath } from "@/modules/editor/lib/activeEditor";
 import { displayPath } from "../lib/ambientContext";
 import { native } from "../lib/native";
-import { isInside } from "../lib/permissions";
+import { inWork } from "../lib/permissions";
 import { checkReadableCanonical, checkWritableCanonical } from "../lib/security";
 import { asksFirst, resolvePath, type ToolContext } from "./context";
 
@@ -243,7 +243,7 @@ export function buildCodeTools(ctx: ToolContext) {
           for (const f of files) {
             const safety = await checkWritableCanonical(f.path, native.canonicalize);
             if (!safety.ok) return { error: `${rel(f.path)}: ${safety.reason}. Nothing was changed.` };
-            if (!isInside(f.path, ctx.getWorkspaceRoot())) return { error: `${f.path} is outside the project. Nothing was changed.` };
+            if (!inWork(f.path, ctx.getWorkspaceRoot())) return { error: `${f.path} is outside the project. Nothing was changed.` };
             const view = editorViewForPath(f.path);
             if (view && editorFile(view)?.isDirty()) return { error: `${rel(f.path)} has unsaved changes in the editor; ask the user to save it. Nothing was changed.` };
             const r = await native.readFile(f.path);
