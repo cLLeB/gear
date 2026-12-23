@@ -27,6 +27,7 @@ import {
   uniqueLines,
 } from "./lineOps";
 
+import { lookUp } from "./lookup";
 import { openQuickFix } from "./quickFix";
 import { getActiveEditor, getVisibleEditor } from "./activeEditor";
 
@@ -257,6 +258,11 @@ export interface CodeActionDescriptor {
 
 export const CODE_ACTIONS: CodeActionDescriptor[] = [
   { id: "code.quickFix", label: "Quick fix and refactor at the cursor", keywords: ["fix", "code action", "lightbulb", "import", "refactor", "ctrl+.", "problem"], run: (v) => void openQuickFix(v) },
+  { id: "code.goToDefinition", label: "Go to definition", keywords: ["jump", "declaration", "f12"], run: (v) => lookUp(v, "definition", false) },
+  { id: "code.peekDefinition", label: "Peek definition", keywords: ["inline", "look", "declaration", "alt+f12"], run: (v) => lookUp(v, "definition", true) },
+  { id: "code.goToTypeDefinition", label: "Go to type definition", keywords: ["jump", "type", "interface"], run: (v) => lookUp(v, "typeDefinition", false) },
+  { id: "code.goToImplementation", label: "Go to implementations", keywords: ["jump", "implements", "class", "ctrl+f12"], run: (v) => lookUp(v, "implementation", false) },
+  { id: "code.findReferences", label: "Find all references", keywords: ["usages", "uses", "callers", "peek", "shift+f12"], run: (v) => lookUp(v, "references", false) },
   { id: "code.expandSelection", label: "Expand selection", keywords: ["select", "grow", "semantic"], run: expandSelectionCmd },
   { id: "code.shrinkSelection", label: "Shrink selection", keywords: ["select", "shrink", "semantic"], run: shrinkSelectionCmd },
   { id: "code.toCamelCase", label: "Convert to camelCase", keywords: ["case", "rename", "identifier"], run: (v) => toCamelCase(v) },

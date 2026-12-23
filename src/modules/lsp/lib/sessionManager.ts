@@ -6,7 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import type { GearLspClient } from "./client";
 import { detectBinary } from "./detect";
-import { getLspNavigator } from "./navigator";
+import { app } from "@/app/appBridge";
 import { type LspPreset, serverForLanguage } from "./presets";
 import { languageFromExtension } from "@/lib/toolkit/languageFromExtension";
 import { setOverride, snippetSource } from "@/modules/editor/lib/snippets/library";
@@ -174,9 +174,9 @@ export async function acquireDocExtension(
       client: managed.client,
       documentUri: uri,
       rootPath: managed.root,
-      onExternal: (extUri, line) => {
+      onExternal: (extUri, line, column) => {
         const target = fileUriToPath(extUri);
-        if (target) getLspNavigator()?.openFile(target, line);
+        if (target) app().openFile(target, line, column);
       },
     }),
     server,

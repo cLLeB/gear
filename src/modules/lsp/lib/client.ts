@@ -19,16 +19,13 @@ import {
   languageServerPlugin,
   renameSymbol,
 } from "codemirror-languageserver";
-import {
-  type LocationItem,
-  locationsPanel,
-  openLocationsPanel,
-} from "./locationsPanel";
+import { openPeek, peek, type Place, placesOf } from "./peek";
 import type { LspCodeAction, LspCommand } from "./codeActions";
 import { COMPLETION_CAPABILITIES, type LspCompletionItem, type LspCompletions } from "./completion";
 import type { LspSignatureHelp } from "./signatureHelp";
 import { showServerDiagnostics } from "@/modules/diagnostics/serverDiagnostics";
 import { setServerProblems } from "@/modules/problems/store";
+import { type LookupKind, lookupProvider } from "@/modules/editor/lib/lookup";
 import { editorViewForPath } from "@/modules/editor/lib/activeEditor";
 import { fileUriToPath, uriKey } from "./uri";
 import { applyWorkspaceEdit } from "./workspaceEdit";
@@ -42,8 +39,6 @@ const SEVERITY: Record<number, "error" | "warning" | "info" | "hint"> = { 1: "er
 const sourceOf = (d: { source?: string; code?: unknown }) => [d.source, typeof d.code === "string" || typeof d.code === "number" ? `(${d.code})` : ""].filter(Boolean).join(" ");
 
 type LspPos = { line: number; character: number };
-type LspRange = { start: LspPos };
-type LspLocation = { uri: string; range: LspRange };
 /** A diagnostic as the server sent it (code and data included, which its fixes need back). */
 export type LspRawDiagnostic = { range: { start: LspPos; end: LspPos }; message: string; severity?: number; source?: string; code?: unknown; data?: unknown };
 export type LspInlayHint = {
@@ -227,154 +222,92 @@ const linkHover: Extension = [
   }),
 ];
 
+const NAMES: Record<LookupKind, { one: string; many: string; title: string; titles: string }> = {
+  definition: { one: "definition", many: "definitions", title: "Definition", titles: "Definitions" },
+  typeDefinition: { one: "type definition", many: "type definitions", title: "Type definition", titles: "Type definitions" },
+  implementation: { one: "implementation", many: "implementations", title: "Implementation", titles: "Implementations" },
+  references: { one: "reference", many: "references", title: "Reference", titles: "References" },
+};
+
+const LOOKUP_KEYS: [key: string, kind: LookupKind, peeking: boolean][] = [
+  ["F12", "definition", false],
+  ["Alt-F12", "definition", true],
+  ["Shift-F12", "references", false],
+  ["Mod-F12", "implementation", false],
+  ["Mod-Shift-F12", "implementation", true],
+];
+
 export function lspInteractions(opts: {
   client: GearLspClient;
   documentUri: string;
   rootPath: string;
-  onExternal: (uri: string, line: number) => void;
+  onExternal: (uri: string, line: number, column: number) => void;
 }): Extension {
   const positionAt = (view: EditorView, pos: number): LspPos => {
     const line = view.state.doc.lineAt(pos);
     return { line: line.number - 1, character: pos - line.from };
   };
 
-  const navigate = (view: EditorView, loc: LspLocation): void => {
-    if (loc.uri === opts.documentUri) {
-      const targetLine = Math.min(
-        loc.range.start.line + 1,
-        view.state.doc.lines,
-      );
-      const lineObj = view.state.doc.line(targetLine);
-      const target = Math.min(
-        lineObj.from + loc.range.start.character,
-        lineObj.to,
-      );
-      view.dispatch({
-        selection: { anchor: target },
-        effects: EditorView.scrollIntoView(target, { y: "center" }),
-      });
-      view.focus();
-    } else {
-      opts.onExternal(loc.uri, loc.range.start.line + 1);
-    }
-  };
+  const here = uriKey(opts.documentUri);
 
-  const label = (loc: LspLocation): string => {
-    const path = fileUriToPath(loc.uri) ?? loc.uri;
-    const rel = path.startsWith(`${opts.rootPath}/`)
-      ? path.slice(opts.rootPath.length + 1)
-      : path;
-    return `${rel}:${loc.range.start.line + 1}`;
-  };
-
-  const showResults = (
-    view: EditorView,
-    title: string,
-    locs: LspLocation[],
-  ): void => {
-    if (locs.length === 0) return;
-    if (locs.length === 1) {
-      navigate(view, locs[0]);
-      return;
-    }
-    const byLoc = new Map<string, LspLocation>();
-    for (const loc of locs) byLoc.set(label(loc), loc);
-    const items: LocationItem[] = [...byLoc.entries()]
-      .map(([text, loc]) => ({
-        uri: loc.uri,
-        line: loc.range.start.line,
-        character: loc.range.start.character,
-        label: text,
-      }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-    openLocationsPanel(view, {
-      title,
-      items,
-      onPick: (item) =>
-        navigate(view, {
-          uri: item.uri,
-          range: { start: { line: item.line, character: item.character } },
-        }),
+  const navigate = (view: EditorView, { uri, range }: Place): void => {
+    if (uriKey(uri) !== here) return opts.onExternal(uri, range.start.line + 1, range.start.character + 1);
+    const target = offsetOf(view.state.doc, range.start);
+    view.dispatch({
+      selection: { anchor: target },
+      effects: EditorView.scrollIntoView(target, { y: "center" }),
     });
+    view.focus();
   };
 
-  const findReferences = async (
-    view: EditorView,
-    pos: number,
-  ): Promise<void> => {
-    let result: LspLocation[] | null;
+  const holds = ({ uri, range }: Place, at: LspPos): boolean =>
+    uriKey(uri) === here &&
+    range.start.line === at.line &&
+    range.start.character <= at.character &&
+    (range.end.line > at.line || range.end.character >= at.character);
+
+  const lookUp = async (view: EditorView, kind: LookupKind, peeking: boolean, pos = view.state.selection.main.head): Promise<void> => {
+    const name = NAMES[kind];
+    const { doc } = view.state;
+    const at = positionAt(view, pos);
+    let places: Place[];
     try {
-      result = await opts.client.textDocumentReferences({
-        textDocument: { uri: opts.documentUri },
-        position: positionAt(view, pos),
-        context: { includeDeclaration: true },
-      });
-    } catch {
+      const answer = await opts.client.lookUp(kind, { textDocument: { uri: opts.documentUri }, position: at });
+      if (answer === undefined) {
+        toast.info(`This language server doesn't look up ${name.many}`);
+        return;
+      }
+      places = placesOf(answer);
+    } catch (e) {
+      toast.error(`Couldn't look up ${name.many}`, { description: e instanceof Error ? e.message : String((e as { message?: unknown } | null)?.message ?? e) });
       return;
     }
-    showResults(view, "References", result ?? []);
-  };
-  const gotoDefinition = async (
-    view: EditorView,
-    pos: number,
-  ): Promise<void> => {
-    const line = view.state.doc.lineAt(pos);
-    let result: Awaited<
-      ReturnType<LanguageServerClient["textDocumentDefinition"]>
-    >;
-    try {
-      result = await opts.client.textDocumentDefinition({
-        textDocument: { uri: opts.documentUri },
-        position: { line: line.number - 1, character: pos - line.from },
-      });
-    } catch {
+    // The place asked about has moved on: typing, or another file.
+    if (view.state.doc !== doc || !view.dom.isConnected) return;
+    if (!places.length) {
+      toast.info(`No ${name.one} found here`);
       return;
     }
-    const loc = Array.isArray(result) ? result[0] : result;
-    if (!loc) return;
-    const uri = "uri" in loc ? loc.uri : loc.targetUri;
-    const range: LspRange | undefined =
-      "range" in loc
-        ? loc.range
-        : (loc.targetSelectionRange ?? loc.targetRange);
-    if (!uri || !range) return;
-    if (uri === opts.documentUri) {
-      const targetLine = Math.min(range.start.line + 1, view.state.doc.lines);
-      const target = Math.min(
-        view.state.doc.line(targetLine).from + range.start.character,
-        view.state.doc.length,
-      );
-      view.dispatch({
-        selection: { anchor: target },
-        effects: EditorView.scrollIntoView(target, { y: "center" }),
-      });
-      view.focus();
-    } else {
-      opts.onExternal(uri, range.start.line + 1);
-    }
+    // Already at the definition: what's of interest is who uses it.
+    if (kind === "definition" && !peeking && places.length === 1 && holds(places[0], at)) return lookUp(view, "references", false, pos);
+    if (places.length === 1 && !peeking) return navigate(view, places[0]);
+    openPeek(view, { at: pos, title: places.length === 1 ? name.title : name.titles, places, here: opts.documentUri, root: opts.rootPath, onOpen: (p) => navigate(view, p) });
   };
 
   return [
-    locationsPanel,
+    peek,
+    lookupProvider.of((view, kind, peeking) => void lookUp(view, kind, peeking)),
     hoverCodeHighlight,
     linkHover,
     keymap.of([
-      {
-        key: "F12",
+      ...LOOKUP_KEYS.map(([key, kind, peeking]) => ({
+        key,
         preventDefault: true,
-        run: (view) => {
-          void gotoDefinition(view, view.state.selection.main.head);
+        run: (view: EditorView) => {
+          void lookUp(view, kind, peeking);
           return true;
         },
-      },
-      {
-        key: "Shift-F12",
-        preventDefault: true,
-        run: (view) => {
-          void findReferences(view, view.state.selection.main.head);
-          return true;
-        },
-      },
+      })),
       {
         key: "F2",
         preventDefault: true,
@@ -396,7 +329,7 @@ export function lspInteractions(opts: {
         }
         const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
         if (pos == null) return false;
-        void gotoDefinition(view, pos);
+        void lookUp(view, "definition", false, pos);
         return true;
       },
     }),
@@ -423,6 +356,10 @@ export class GearLspClient extends LanguageServerClient {
       ...params.capabilities.textDocument,
       publishDiagnostics: { relatedInformation: true },
       inlayHint: { dynamicRegistration: false },
+      definition: { linkSupport: true },
+      typeDefinition: { linkSupport: true },
+      implementation: { linkSupport: true },
+      references: {},
       completion: COMPLETION_CAPABILITIES,
       codeAction: {
         codeActionLiteralSupport: { codeActionKind: { valueSet: ["", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports", "source.fixAll"] } },
@@ -548,7 +485,7 @@ export class GearLspClient extends LanguageServerClient {
     return nothing;
   }
 
-  // Not in the bundled lib's typed request map; see textDocumentReferences.
+  // Not in the bundled lib's typed request map; so asked for directly.
   async textDocumentInlayHint(params: {
     textDocument: { uri: string };
     range: { start: LspPos; end: LspPos };
@@ -565,19 +502,12 @@ export class GearLspClient extends LanguageServerClient {
     void this.raw.notify("textDocument/didSave", { textDocument: { uri } });
   }
 
-  // The bundled lib doesn't type textDocument/references; go through the raw
-  // transport (standard LSP — every server implements it).
-  async textDocumentReferences(params: {
-    textDocument: { uri: string };
-    position: LspPos;
-    context: { includeDeclaration: boolean };
-  }): Promise<LspLocation[] | null> {
-    const res = await this.raw.request(
-      "textDocument/references",
-      params,
-      8000,
-    );
-    return (res as LspLocation[] | null) ?? null;
+  /** Undefined when the server can't answer this kind of question. */
+  async lookUp(kind: LookupKind, params: { textDocument: { uri: string }; position: LspPos }): Promise<unknown> {
+    // Asked while the server is still starting: its answer is worth the wait.
+    if (!this.ready) await this.initializePromise;
+    if (!(this.capabilities as Record<string, unknown> | undefined)?.[`${kind}Provider`]) return undefined;
+    return (await this.raw.request(`textDocument/${kind}`, kind === "references" ? { ...params, context: { includeDeclaration: true } } : params, 10_000)) ?? null;
   }
 
   async shutdownGracefully(timeoutMs = 2000): Promise<void> {
