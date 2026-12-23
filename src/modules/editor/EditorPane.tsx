@@ -96,7 +96,11 @@ import {
 } from "./lib/autocomplete/inlineExtension";
 import { nextEdit } from "./lib/autocomplete/nextEdit";
 import { linkedTags } from "./lib/linkedTags";
+import { cn } from "@/lib/utils";
+import { excerpts } from "@/modules/multi/excerpts";
+import type { Span } from "@/modules/multi/model";
 import { isImagePath } from "./lib/imageDiff";
+import { sameFile } from "./lib/sameFile";
 import { getKey } from "@/modules/ai/lib/keyring";
 import { onKeysChanged } from "@/modules/settings/store";
 
@@ -104,6 +108,8 @@ import { onKeysChanged } from "@/modules/settings/store";
 const docSignal = EditorView.updateListener.of((u) => {
   if (u.docChanged) noteDocChanged(u.view);
 });
+
+const ACTIVE_CHROME = [stickyScroll(), minimap()];
 
 export type EditorSearchFlags = {
   caseSensitive: boolean;
@@ -142,6 +148,8 @@ type Props = {
   onClose?: () => void;
   /** False while the tab is in the background or the window is hidden; video and audio pause and hide. */
   mediaActive?: boolean;
+  /** Shows only these lines, as tall as they are; for a list of pieces from several files. */
+  spans?: readonly Span[];
 };
 
 // Only formats the WebView2 (Chromium) engine can actually decode — so we never
@@ -160,7 +168,7 @@ function formatBytes(n: number): string {
 
 export const EditorPane = forwardRef<EditorPaneHandle, Props>(
   function EditorPane(
-    { path, languageOverride, onDirtyChange, onSaved, onClose, mediaActive = true },
+    { path, languageOverride, onDirtyChange, onSaved, onClose, mediaActive = true, spans },
     ref,
   ) {
     const { doc, isDirty, onChange, save, reload, openAnyway, adoptDiskText, setEol } =
@@ -234,6 +242,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
 
     const pathRef = useRef(path);
     pathRef.current = path;
+    const spansRef = useRef(spans);
 
     // A goto/focus can arrive before the document has loaded (opening a file
     // and jumping to a line is one action), so both are parked and replayed
@@ -292,7 +301,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
 
     const applyRememberedPosition = useCallback(() => {
       const view = cmRef.current?.view;
-      if (!view || pendingLineRef.current != null) return;
+      if (!view || spansRef.current || pendingLineRef.current != null) return;
       void restoreViewState(view);
     }, [restoreViewState]);
 
@@ -488,8 +497,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
         indentRainbow(),
         refreshAidsOnSettingChange(),
         macroRecorder(),
-        stickyScroll(),
-        minimap(),
+        spans ? excerpts(spans) : ACTIVE_CHROME,
         navigationTracker(() => pathRef.current),
         fileLockFilter(() => pathRef.current),
         editorGuides(),
@@ -519,9 +527,11 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
             run: (view) => triggerInlineCompletion(view),
           },
         ]),
-        viewStateExtension,
+        sameFile,
+        spans ? [] : viewStateExtension,
       ],
-      // `viewStateExtension` is stable, so this memo still runs once.
+      // `viewStateExtension` is stable and `spans` only counts at first, so this memo still runs once.
+      // biome-ignore lint/correctness/useExhaustiveDependencies(spans): a new array must not rebuild the editor
       [viewStateExtension],
     );
 
@@ -556,7 +566,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
       const diagLanguageId = languageFromExtension(resolveTarget);
       analyzableLangRef.current = diagLanguageId;
       const diagView = cmRef.current?.view;
-      if (diagView) setActiveEditor(diagView, diagLanguageId, pathRef.current);
+      if (diagView && !spansRef.current) setActiveEditor(diagView, diagLanguageId, pathRef.current);
       if (diagView) {
         diagView.dispatch({
           effects: diagnosticsCompartment.reconfigure(gearLinter(diagLanguageId)),
@@ -801,7 +811,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
     }
 
     return (
-      <div className="flex h-full min-h-0 flex-col zoom-exempt">
+      <div className={cn("flex flex-col zoom-exempt", !spans && "h-full min-h-0")}>
         <CodeMirror
           ref={cmRef}
           value={doc.content}
@@ -816,8 +826,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
           }}
           theme={themeExt}
           extensions={extensions}
-          height="100%"
-          className="flex-1 min-h-0 overflow-hidden"
+          height={spans ? "auto" : "100%"}
+          className={spans ? undefined : "flex-1 min-h-0 overflow-hidden"}
           basicSetup={{
             lineNumbers: true,
             highlightActiveLineGutter: true,

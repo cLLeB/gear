@@ -46,6 +46,7 @@ import { ZipPane } from "@/modules/ziparchive/ZipPane";
 import { DirComparePane } from "@/modules/dircompare/DirComparePane";
 import { DiskUsagePane } from "@/modules/diskusage/DiskUsagePane";
 import { HexPane } from "@/modules/hexedit/HexPane";
+import { MultiPane } from "@/modules/multi/MultiPane";
 import { MockPane } from "@/modules/mockserver/MockPane";
 import { RegexPane } from "@/modules/regexlab/RegexPane";
 import { TablePane } from "@/modules/table/TablePane";
@@ -224,6 +225,8 @@ export function EditorStack({
                 <BoardPane ref={getRefCallback(t.id)} path={t.path} />
               ) : t.path.startsWith("gear-time://") ? (
                 <TimePane ref={getRefCallback(t.id)} path={t.path} />
+              ) : t.path.startsWith("gear-multi://") ? (
+                <MultiPane ref={getRefCallback(t.id)} path={t.path} onDirtyChange={getDirtyCallback(t.id)} />
               ) : t.path.startsWith("gear-hex://") ? (
                 <HexPane ref={getRefCallback(t.id)} path={t.path} onDirtyChange={getDirtyCallback(t.id)} />
               ) : t.path.startsWith("gear-table://") ? (

@@ -3,6 +3,7 @@
 // that open at their line. The replace box shows every change in place first.
 
 import { ArrowDown01Icon, ArrowRight01Icon, Cancel01Icon, RefreshIcon, ReplaceAllIcon, ReplaceIcon, Search01Icon } from "@hugeicons/core-free-icons";
+import { editSearchResults } from "@/modules/multi/actions";
 import { fileIconUrl } from "@/modules/explorer/lib/iconResolver";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
@@ -295,6 +296,11 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { rootPath: string | nu
             {undo && (
               <button type="button" className="text-primary hover:underline" title={`Undo ${undo.label}`} onClick={() => void undoLast(undo)} data-search-undo>
                 Undo replace
+              </button>
+            )}
+            {groups.length > 0 && (
+              <button type="button" className="hover:text-foreground" title="Edit these results together, with the lines around them" onClick={editSearchResults} data-search-together>
+                Edit all
               </button>
             )}
             {groups.length > 1 && (

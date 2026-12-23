@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { currentWorkspaceEnv } from "@/modules/workspace";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { getLaunchDir } from "@/lib/launchDir";
+import { dirtyEditors } from "./activeEditor";
 import { clearDraft, loadDraft, saveDraft, shouldBackup } from "./drafts";
 import { detectEol, type Eol, normalizeToLf, restoreEol } from "./eol";
 
@@ -26,6 +27,11 @@ export type DocumentState =
   | { status: "binary"; size: number }
   | { status: "toolarge"; size: number; limit: number }
   | { status: "error"; message: string };
+
+/** The same file open twice: a save or load in one is news for the other. */
+type Saved = { content: string; mtime: number; eol: Eol };
+const openDocs = new Map<string, Set<(s: Saved) => void>>();
+const docKey = (p: string) => p.replace(/\\/g, "/").toLowerCase();
 
 type Options = {
   path: string;
@@ -74,6 +80,29 @@ export function useDocument({ path, onDirtyChange }: Options) {
     }
   }, []);
 
+  const takeSaved = useCallback(
+    ({ content, mtime, eol }: Saved) => {
+      eolRef.current = eol;
+      diskMtimeRef.current = mtime;
+      savedRef.current = content;
+      const stillDirty = bufferRef.current !== content;
+      setDirty(stillDirty);
+      if (!stillDirty) clearAutoSaveTimer();
+    },
+    [setDirty, clearAutoSaveTimer],
+  );
+  const takeSavedRef = useRef(takeSaved);
+  useEffect(() => {
+    if (path === "") return;
+    const k = docKey(path);
+    const all = openDocs.get(k) ?? new Set();
+    openDocs.set(k, all.add(takeSaved));
+    return () => {
+      all.delete(takeSaved);
+      if (!all.size) openDocs.delete(k);
+    };
+  }, [path, takeSaved]);
+
   const writeToDisk = useCallback(async () => {
     const content = bufferRef.current;
     const mtime = await invoke<number>("fs_write_file", {
@@ -86,6 +115,7 @@ export function useDocument({ path, onDirtyChange }: Options) {
     });
     diskMtimeRef.current = mtime;
     savedRef.current = content;
+    for (const fn of openDocs.get(docKey(path)) ?? []) if (fn !== takeSavedRef.current) fn({ content, mtime, eol: eolRef.current });
     // Edits typed while the write was in flight must stay dirty.
     const stillDirty = bufferRef.current !== content;
     setDirty(stillDirty);
@@ -159,6 +189,14 @@ export function useDocument({ path, onDirtyChange }: Options) {
           // Hot exit: a backed-up buffer from a previous session wins over disk.
           const draft = await loadDraft(path);
           if (cancelled) return;
+          // Unsaved text in another editor on this file is newer than any backup.
+          const twin = dirtyEditors().find((d) => docKey(d.path) === docKey(path));
+          if (twin) {
+            bufferRef.current = twin.text;
+            setDirty(twin.text !== content);
+            setDoc({ status: "ready", content: twin.text, size: res.size });
+            return;
+          }
           const hasDraft = draft !== null && draft.text !== content;
           const restored = hasDraft ? draft.text : content;
           // The file changed on disk since the draft was taken. Hand the old

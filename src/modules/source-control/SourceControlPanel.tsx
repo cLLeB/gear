@@ -1,3 +1,4 @@
+import { editChanges } from "@/modules/multi/actions";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -1212,7 +1213,10 @@ function ListHeader({
       <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full border border-border/60 px-1 text-[9.5px] font-semibold tabular-nums text-muted-foreground">
         {row.count}
       </span>
-      <label className="ml-auto flex shrink-0 cursor-pointer select-none items-center gap-1.5 text-[10.5px] font-medium text-muted-foreground hover:text-foreground">
+      <button type="button" onClick={() => void editChanges()} title="Edit every uncommitted change together in one tab" className="ml-auto rounded px-1 text-[10.5px] font-medium text-muted-foreground hover:text-foreground" data-scm-together>
+        Edit all
+      </button>
+      <label className="flex shrink-0 cursor-pointer select-none items-center gap-1.5 text-[10.5px] font-medium text-muted-foreground hover:text-foreground">
         <span>All</span>
         <Checkbox
           aria-label="Stage all changes"

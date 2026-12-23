@@ -148,6 +148,12 @@ export function unregisterEditorView(view: EditorView): void {
   for (const fn of watchers) queueMicrotask(fn);
 }
 
+/** The other editors open on the same file as `view`. */
+export function twinsOf(view: EditorView): EditorView[] {
+  const path = paths.get(view);
+  return path ? (byPath.get(pathKey(path)) ?? []).filter((v) => v !== view && v.dom.isConnected) : [];
+}
+
 /** The editor showing `path`: the one on screen when there are several, else the latest. */
 export function editorViewForPath(path: string): EditorView | null {
   const live = (byPath.get(pathKey(path)) ?? []).filter((v) => v.dom.isConnected);

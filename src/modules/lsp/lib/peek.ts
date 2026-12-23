@@ -4,6 +4,7 @@
 import { EditorState, type Extension, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, highlightActiveLine, keymap, lineNumbers, WidgetType } from "@codemirror/view";
 import { native } from "@/modules/ai/lib/native";
+import { openTogether } from "@/modules/multi/store";
 import { editorViewForPath } from "@/modules/editor/lib/activeEditor";
 import { chromeTheme } from "@/modules/editor/lib/chromeTheme";
 import { resolveLanguage } from "@/modules/editor/lib/languageResolver";
@@ -124,6 +125,15 @@ class PeekBox extends WidgetType {
     name.type = "button";
     name.title = "Open here (Enter)";
     head.appendChild(el("span", "cm-peek-title", all.length > 1 && !calls ? `${title}: ${all.length} in ${files.length === 1 ? "this file" : `${files.length} files`}` : title));
+    if (all.length > 1 && !calls) {
+      const edit = head.appendChild(el("button", "cm-peek-close", "Edit all"));
+      edit.type = "button";
+      edit.title = "Edit these places together in one tab";
+      edit.onclick = () => {
+        close(outer);
+        openTogether(title, all.map((a) => ({ path: a.path, line: a.place.range.start.line + 1, endLine: a.place.range.end.line + 1 })));
+      };
+    }
     const x = head.appendChild(el("button", "cm-peek-close", "✕"));
     x.type = "button";
     x.title = "Close (Esc)";

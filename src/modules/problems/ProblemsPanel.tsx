@@ -4,6 +4,7 @@ import { AiMagicIcon, AlertCircleIcon, ArrowDown01Icon, ArrowRight01Icon, Cancel
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useMemo, useState } from "react";
 import { app } from "@/app/appBridge";
+import { editProblems } from "@/modules/multi/actions";
 import { PanelState } from "@/components/ui/panel-state";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -87,6 +88,11 @@ export function ProblemsPanel() {
     <div className="flex h-full min-h-0 flex-col" data-problems-panel>
       <div className="flex items-center gap-1 px-3 pb-1.5 pt-2.5">
         <span className="flex-1 text-[12px] font-medium">Problems</span>
+        {shown.length > 0 && (
+          <button type="button" onClick={() => editProblems(shown.flatMap((f) => f.problems))} className="rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground" title="Edit the lines with these problems together in one tab">
+            Edit all
+          </button>
+        )}
         {shown.length > 0 && (
           <button type="button" onClick={() => askAi(shown, "Fix the attached problems. Find their causes rather than silencing them, and check the result.")} className="rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground" title="Hand the problems listed here to the AI">
             Fix with AI

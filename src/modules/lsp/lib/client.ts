@@ -491,7 +491,33 @@ export class GearLspClient extends LanguageServerClient {
     return (res as LspInlayHint[] | null) ?? null;
   }
 
+  /** Text versions of the open documents. */
+  private readonly versions = new Map<string, number>();
+
+  // A file can be open in two editors, which each report every change. The
+  // server gets one document: opened once, and sent whole while there are two.
+  override textDocumentDidOpen(params: Parameters<LanguageServerClient["textDocumentDidOpen"]>[0]): ReturnType<LanguageServerClient["textDocumentDidOpen"]> {
+    const { uri, text } = params.textDocument;
+    if (this.versions.has(uri)) return super.textDocumentDidChange({ textDocument: { uri, version: this.nextVersion(uri) }, contentChanges: [{ text }] });
+    this.versions.set(uri, 0);
+    return super.textDocumentDidOpen({ ...params, textDocument: { ...params.textDocument, version: 0 } });
+  }
+
+  override textDocumentDidChange(params: Parameters<LanguageServerClient["textDocumentDidChange"]>[0]): ReturnType<LanguageServerClient["textDocumentDidChange"]> {
+    const { uri } = params.textDocument;
+    const editors = (this as unknown as { plugins: { documentUri: string; view: EditorView }[] }).plugins.filter((p) => p.documentUri === uri);
+    const contentChanges = editors.length > 1 ? [{ text: editors[editors.length - 1].view.state.doc.toString() }] : params.contentChanges;
+    return super.textDocumentDidChange({ textDocument: { uri, version: this.nextVersion(uri) }, contentChanges });
+  }
+
+  private nextVersion(uri: string): number {
+    const v = (this.versions.get(uri) ?? 0) + 1;
+    this.versions.set(uri, v);
+    return v;
+  }
+
   textDocumentDidClose(uri: string): void {
+    this.versions.delete(uri);
     void this.raw.notify("textDocument/didClose", { textDocument: { uri } });
   }
 
