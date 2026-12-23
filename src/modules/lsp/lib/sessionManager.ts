@@ -8,6 +8,8 @@ import type { GearLspClient } from "./client";
 import { detectBinary } from "./detect";
 import { getLspNavigator } from "./navigator";
 import { type LspPreset, serverForLanguage } from "./presets";
+import { languageFromExtension } from "@/lib/toolkit/languageFromExtension";
+import { addToOverride, snippetSource } from "@/modules/editor/lib/snippets/library";
 import { useLspRuntimeStore } from "./runtimeStore";
 import type { TauriLspTransport } from "./transport";
 import { clearServerProblems } from "@/modules/problems/store";
@@ -120,17 +122,7 @@ export async function acquireDocExtension(
   const uri = pathToFileUri(path);
   const languageId = preset.languages[langId] ?? langId;
   const [mod, { lspInlayHints }, { lspCodeActions }, { lspSignatureHelp }] = await Promise.all([import("./client"), import("./inlayHints"), import("./codeActions"), import("./signatureHelp")]);
-  const extension: Extension = [
-    mod.lspInteractions({
-      client: managed.client,
-      documentUri: uri,
-      rootPath: managed.root,
-      onExternal: (extUri, line) => {
-        const target = fileUriToPath(extUri);
-        if (target) getLspNavigator()?.openFile(target, line);
-      },
-    }),
-    mod.languageServerWithTransport({
+  const server = mod.languageServerWithTransport({
       client: managed.client,
       transport: managed.transport,
       rootUri: pathToFileUri(managed.root),
@@ -141,7 +133,20 @@ export async function acquireDocExtension(
       languageId,
       allowHTMLContent: false,
       synchronizationMethod: mod.SynchronizationMethod.Incremental,
-    }) as Extension,
+    }) as Extension;
+  // Its completion list is fixed, so snippets have to be put into it.
+  addToOverride(server, snippetSource(() => path, () => languageFromExtension(path)));
+  const extension: Extension = [
+    mod.lspInteractions({
+      client: managed.client,
+      documentUri: uri,
+      rootPath: managed.root,
+      onExternal: (extUri, line) => {
+        const target = fileUriToPath(extUri);
+        if (target) getLspNavigator()?.openFile(target, line);
+      },
+    }),
+    server,
     lspInlayHints({ client: managed.client, documentUri: uri }),
     lspCodeActions(managed.client, uri),
     lspSignatureHelp(managed.client, uri),

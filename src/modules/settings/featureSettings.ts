@@ -220,7 +220,7 @@ export const FEATURE_META: Record<FeatureKey, Meta> = {
   },
   "editor.snippets": {
     label: "Snippets",
-    description: 'Your snippets for "Insert snippet…", as JSON: [{ "name": "…", "lang": "js|py|rs|go|…" (optional), "body": "text with ${1:placeholders}, ${2} and $CURRENT_YEAR" }].',
+    description: 'Your snippets, as JSON: [{ "name": "…", "prefix": "what you type before Tab", "lang": "js|py|rs|go|…" (optional), "body": "text with ${1:placeholders}, ${2} and $CURRENT_YEAR" }]. The project\'s .vscode/*.code-snippets and your VS Code snippets work too.',
     section: "Editor",
     multiline: true,
   },
