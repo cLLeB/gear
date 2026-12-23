@@ -22,7 +22,7 @@ const MAX_STEPS = 24;
 const MAX_WORK_STEPS = 80;
 
 /** What only the main agent does: talk to the user, keep the plan, start more agents. */
-const NOT_FOR_HELPERS = new Set(["run_subagent", "ask_user", "todo_write", "spawn_coding_agent", "send_to_agent", "read_agent_output", "suggest_command", "remember"]);
+const NOT_FOR_HELPERS = new Set(["run_subagent", "ask_user", "present_plan", "todo_write", "spawn_coding_agent", "send_to_agent", "read_agent_output", "suggest_command", "remember"]);
 
 type Args = {
   def: SubagentDef;

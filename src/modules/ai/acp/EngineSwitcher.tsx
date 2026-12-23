@@ -6,8 +6,9 @@ import { ArrowDown01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { useFollow } from "../lib/follow";
 import { AGENTS, type Availability, detectAgents, type EngineId } from "./agents";
 import { useAcpStore } from "./store";
 
@@ -18,6 +19,7 @@ export function engineLabel(engine: EngineId): string {
 export function EngineSwitcher() {
   const engine = useAcpStore((s) => s.engine);
   const setEngine = useAcpStore((s) => s.setEngine);
+  const { on: follow, set: setFollow } = useFollow();
   const [avail, setAvail] = useState<Availability | null>(null);
   useEffect(() => {
     void detectAgents().then(setAvail);
@@ -51,6 +53,10 @@ export function EngineSwitcher() {
         <DropdownMenuSeparator />
         <div className="px-2 pt-1 pb-1 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">API key or local model</div>
         {row("gear", "Gear AI", "OpenAI, Anthropic, Google… or Ollama / LM Studio", null)}
+        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem checked={follow} onCheckedChange={setFollow} onSelect={(e) => e.preventDefault()} className="text-[12px]" title="Each file it reads or changes opens beside the chat, unless you are typing in an editor or a terminal" data-ai-follow>
+          Follow it through the files
+        </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

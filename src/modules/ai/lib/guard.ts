@@ -4,6 +4,7 @@
 
 import type { Tool, ToolExecutionOptions, ToolSet } from "ai";
 import { hiddenFile, ruleHits, type RuleContext } from "./denyRules";
+import { followCall } from "./follow";
 import { type AgentSettings, denyRulesFor, hookInput, hookNames, inCopy, runHooks } from "./hooks";
 
 export interface GuardContext {
@@ -11,6 +12,8 @@ export interface GuardContext {
   cwd: () => string | null;
   sessionId: string | null;
   resolve: (path: string) => string | null;
+  /** Whether the user is looking at this chat, and so may be shown its files. */
+  follow?: () => boolean;
 }
 
 interface Decision {
@@ -91,6 +94,7 @@ export function guardTools(tools: ToolSet, settings: AgentSettings, g: GuardCont
         const no = d.deny ?? refusal(name, args);
         if (no) return { error: no };
         let result = await run(input, o);
+        if (g.follow?.()) void followCall(name, args, result, g.resolve);
         if ((name === "grep" || name === "glob") && result && typeof result === "object") result = withoutHidden(result as Record<string, unknown>, denyRulesFor(settings, g.root), settings.home);
         const h = await runHooks("PostToolUse", hookNames(name), { tool_name: hookNames(name)[0], tool_input: hookInput(name, args), tool_response: result, tool_use_id: o.toolCallId }, where());
         if (h.halt) halted.set(g.sessionId ?? "", h.halt);

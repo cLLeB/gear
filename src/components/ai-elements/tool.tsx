@@ -72,6 +72,7 @@ const TOOL_META: Record<string, { label: string; icon: typeof File01Icon }> = {
   todo_write: { label: "Todos", icon: CheckListIcon },
   read_mcp_resource: { label: "Read", icon: File01Icon },
   remember: { label: "Remember", icon: SparklesIcon },
+  present_plan: { label: "Plan", icon: SparklesIcon },
   use_skill: { label: "Skill", icon: SparklesIcon },
   web_fetch: { label: "Read page", icon: Globe02Icon },
   web_search: { label: "Web search", icon: GlobalSearchIcon },

@@ -243,7 +243,7 @@ export const MODES: { id: PermissionMode | "plan"; name: string; detail: string 
   { id: "ask", name: "Ask first", detail: "Asks before every edit and command" },
   { id: "edits", name: "Accept edits", detail: "Edits project files freely, asks before commands" },
   { id: "auto", name: "Auto", detail: "Also runs commands; still asks before risky ones" },
-  { id: "plan", name: "Plan", detail: "Queues every edit for one review at the end" },
+  { id: "plan", name: "Plan", detail: "Writes a plan for you to change and approve first" },
 ];
 
 /** The mode shown in the picker, with plan mode folded in. */

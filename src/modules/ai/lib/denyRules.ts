@@ -25,7 +25,7 @@ export function claudeName(tool: string): string {
   if (tool === "write_file" || tool === "create_directory") return "Write";
   if (tool === "edit_notebook") return "NotebookEdit";
   if (isEditTool(tool) || tool === "delete_path") return "Edit";
-  const names: Record<string, string> = { read_file: "Read", read_notebook: "Read", list_directory: "LS", grep: "Grep", glob: "Glob", web_fetch: "WebFetch", web_search: "WebSearch", run_subagent: "Task", todo_write: "TodoWrite", use_skill: "Skill", ask_user: "AskUserQuestion" };
+  const names: Record<string, string> = { read_file: "Read", read_notebook: "Read", list_directory: "LS", grep: "Grep", glob: "Glob", web_fetch: "WebFetch", web_search: "WebSearch", run_subagent: "Task", todo_write: "TodoWrite", use_skill: "Skill", ask_user: "AskUserQuestion", present_plan: "ExitPlanMode" };
   return names[tool] ?? tool;
 }
 

@@ -303,6 +303,7 @@ function makeChat(sessionId: string): Chat<UIMessage> {
       useChatStore.getState().live.readLeafBuffer(leafId),
     readCache,
     getSessionId: () => sessionId,
+    inFront: isActive,
     planning,
     gitDir: () => (meta()?.copy ? `${meta()?.copy?.top}/.git` : null),
   };

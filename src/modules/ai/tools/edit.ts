@@ -7,7 +7,7 @@ import { errorsAfterEdit } from "./code";
 import { asksFirst, resolvePath, type ToolContext } from "./context";
 
 type EditResult =
-  | { ok: true; replacements: number; bytesWritten: number; path: string; errors_in_file?: string[] }
+  | { ok: true; replacements: number; bytesWritten: number; path: string; errors_in_file?: string[]; queued_for_plan_review?: boolean }
   | { error: string; path: string };
 
 function djb2(s: string): number {
@@ -97,6 +97,7 @@ async function applyEdits(
       isNewFile: false,
     });
     return {
+      queued_for_plan_review: true,
       ok: true,
       replacements: totalReplacements,
       bytesWritten: content.length,

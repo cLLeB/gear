@@ -2277,6 +2277,13 @@ export default function App() {
 			return t?.kind === "terminal" ? t.activeLeafId : null;
 		};
 		return registerAppBridge({
+			showFile: (path, line) => {
+				const id = d().openFileTab(path, false);
+				if (id === null) return;
+				const editor = editorRefs.current.get(id);
+				if (editor) editor.gotoLine(line, { focus: false });
+				else pendingEditorNavigation.current.set(id, { line, focus: false });
+			},
 			openFile: (path, line, column) => {
 				if (line === undefined) {
 					d().handleOpenFile(path, true);

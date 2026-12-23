@@ -381,6 +381,7 @@ Every turn carries a short <env> block (prepended to the latest user message): w
 - Browser: browser_open, browser_read, browser_act, browser_screenshot, browser_console work in Gear's own browser pane.
 - Memory: remember saves a lasting preference or project fact for future chats, and your own notes on this project.
 - Questions: ask_user (multiple choice, waits for the answer). Prefer it over ending your turn with a question.
+- Plans: present_plan shows a written plan and waits for approval, in plan mode or when the user asks for a plan first.
 
 # Tool budget
 - Don't re-read a file you read earlier this session unless you wrote to it; read_file returns {unchanged: true} and you pay the round-trip for nothing.

@@ -12,6 +12,7 @@ import { editTargets, type FileChange, originalFrom, recordWrite } from "./chang
 import { AcpClient, sliceLines } from "./client";
 import { loadHistory, mergeHistory, type SavedConversation, saveHistory, storableChanges, titleFor, upsert } from "./history";
 import { aiEditRestored, aiWrote, forgetAiEdit, onAiEditSettled, settleAiEdit, settledThisTurn } from "../lib/aiEdits";
+import { showPlace, useFollow } from "../lib/follow";
 import { claim, noteBefore, pathKey, startTurn } from "../lib/checkpoints";
 import { applyUpdate, type AuthMethod, autoAnswer, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest } from "./protocol";
 import { stepTracker } from "./steering";
@@ -227,6 +228,8 @@ export const useAcpStore = create<AcpState>((set, get) => {
       const known = toolPaths.get(id) ?? [];
       if (!known.includes(path)) toolPaths.set(id, [...known, path]);
     }
+    const seen = t.locations?.find((l) => l.path);
+    if (seen && useFollow.getState().on) showPlace(abs(seen.path), (seen as { line?: number | null }).line ?? undefined);
     if (t.status !== "completed") return;
     const paths = toolPaths.get(id) ?? [];
     toolPaths.delete(id);

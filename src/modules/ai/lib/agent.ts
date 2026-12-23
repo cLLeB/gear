@@ -88,6 +88,7 @@ const TOOL_LABELS: Record<string, (input: Record<string, unknown>) => string> =
     read_mcp_resource: (i) => `Reading ${ellipsize(String(i.uri ?? ""), 60)}`,
     remember: () => "Remembering that",
     ask_user: () => "Waiting for your answer",
+    present_plan: () => "Waiting for you to look at the plan",
     web_fetch: (i) => `Reading ${ellipsize(String(i.url ?? "").replace(/^https?:\/\//, ""), 60)}`,
     web_search: (i) => `Searching the web for ${ellipsize(String(i.query ?? ""), 50)}`,
   };
@@ -323,7 +324,7 @@ export function buildConfiguredLanguageModel(
 }
 
 const PLAN_MODE_PROMPT = `## PLAN MODE — ACTIVE
-Mutating tools (write_file, edit, multi_edit, create_directory) will queue their changes for the user to review as a single diff. Do NOT execute bash_run or bash_background while plan mode is active — restrict yourself to reads (read_file, grep, glob, list_directory) and the queued mutations. After queueing the full set of edits, stop and return a brief summary; do not continue acting until the user has accepted/rejected.`;
+Nothing changes yet. Read and search until you know how the task should be done, ask what only the user can decide with ask_user, then call present_plan. When they approve it, plan mode ends and you build it in the same turn; until then run no command that changes anything. For a small, obvious change you may skip the plan and call the edit tools: their changes are queued for the user to review as one diff, after which you stop with a short summary.`;
 
 function buildStableSystem(
   modelId: ModelId,
@@ -438,6 +439,7 @@ export async function runAgentStream(opts: RunAgentOptions) {
     root: opts.toolContext.getWorkspaceRoot(),
     cwd: opts.toolContext.getCwd,
     sessionId: opts.toolContext.getSessionId(),
+    follow: opts.toolContext.inFront,
     resolve: (p) => {
       try {
         return resolvePath(p, opts.toolContext.getCwd());

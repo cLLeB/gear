@@ -8,6 +8,7 @@ import { buildInteractiveTools } from "./interactive";
 import { buildMemoryTools } from "./memory";
 import { buildNotebookTools } from "./notebook";
 import { buildPathTools } from "./paths";
+import { buildPlanTools } from "./plan";
 import { buildSearchTools } from "./search";
 import { buildShellTools } from "./shell";
 import { buildSubagentTools } from "./subagent";
@@ -38,6 +39,7 @@ export { resolvePath, type ToolContext } from "./context";
 export function buildTools(ctx: import("./context").ToolContext) {
   return {
     ...buildAskTools(ctx),
+    ...buildPlanTools(ctx),
     ...buildFsTools(ctx),
     ...buildEditTools(ctx),
     ...buildCodeTools(ctx),

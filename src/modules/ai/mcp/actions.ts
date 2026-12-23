@@ -9,6 +9,7 @@ import { native } from "@/modules/ai/lib/native";
 import { openChatLibrary } from "@/modules/ai/library/ChatLibrary";
 import { addNeverRule } from "@/modules/ai/components/GearModePicker";
 import { AGENT_GOAL, goalPrompt, setGoal } from "@/modules/ai/lib/goal";
+import { useFollow } from "@/modules/ai/lib/follow";
 import { showHooks } from "@/modules/ai/lib/hookActions";
 import { showSchedules } from "@/modules/ai/lib/scheduleActions";
 import { chooseCheck } from "@/modules/ai/components/CheckStrip";
@@ -162,5 +163,10 @@ export const MCP_ACTIONS = [
   { id: "ai.parallel", label: "AI: Start another agent in its own copy…", keywords: ["parallel", "background", "worktree", "agent", "side by side", "isolated"], run: async () => useChatStore.getState().focusInput("/parallel ") },
   { id: "ai.goal", label: "AI: Keep going until…", keywords: ["goal", "until", "autonomous", "loop", "done", "condition"], run: askGoal },
   { id: "ai.schedules", label: "AI: Scheduled prompts…", keywords: ["schedule", "cron", "daily", "every", "loop", "repeat", "timer", "automation"], run: showSchedules },
+  { id: "ai.follow", label: "AI: Follow it through the files (on or off)", keywords: ["follow", "agent", "watch", "show", "file", "open"], run: async () => {
+    const { on, set } = useFollow.getState();
+    set(!on);
+    toast.success(on ? "No longer following the AI" : "Following the AI through the files");
+  } },
   { id: "ai.never", label: "AI: Never allow…", keywords: ["deny", "block", "forbid", "permission", "rule", "protect", "secret"], run: addNeverRule },
 ];

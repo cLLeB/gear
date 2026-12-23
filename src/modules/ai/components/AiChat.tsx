@@ -51,6 +51,7 @@ import type {
 import { memo, useCallback, useMemo, useState } from "react";
 import { AiToolApproval } from "./AiToolApproval";
 import { AskUserCard } from "./AskUserCard";
+import { PlanCard } from "./PlanCard";
 import { useApprovalStore } from "../store/approvalStore";
 
 function CommandSnippet({ name }: { name: string }) {
@@ -711,6 +712,10 @@ const RenderedTool = memo(function RenderedTool({
 
   if (toolName === "ask_user" && part.state !== "input-streaming" && part.state !== "output-error") {
     return <AskUserCard id={part.toolCallId} input={part.input as never} output={("output" in part ? part.output : undefined) as never} />;
+  }
+
+  if (toolName === "present_plan" && part.state !== "input-streaming" && part.state !== "output-error") {
+    return <PlanCard id={part.toolCallId} input={part.input as never} output={("output" in part ? part.output : undefined) as never} />;
   }
 
   return (

@@ -90,7 +90,7 @@ export const SLASH_COMMANDS: Record<string, SlashCommandMeta> = {
   plan: {
     name: "plan",
     invocation: "/plan",
-    label: "Plan mode",
+    label: "Plan mode, or plan something: /plan add a login page",
     icon: CheckListIcon,
   },
   "claude-code": {
@@ -167,6 +167,11 @@ export function tryRunSlashCommand(input: string): SlashOutcome {
       if (tail === "off" || tail === "exit") {
         store.disable();
         return { kind: "handled", toast: "Plan mode off" };
+      }
+      // "/plan add a login page": plans that.
+      if (tail && tail !== "on") {
+        store.enable();
+        return { kind: "send-prompt", prompt: tail, commandName: "plan" };
       }
       store.toggle();
       const nowActive = usePlanStore.getState().active;

@@ -16,6 +16,8 @@ export interface OpenTerminalOptions {
 export interface AppBridge {
   /** `line` and `column` are 1-based; the column is ignored without a line. */
   openFile: (path: string, line?: number, column?: number) => void;
+  /** Shows a file at a line in the tab for passing looks, and leaves the keyboard where it is. */
+  showFile: (path: string, line: number) => void;
   openTerminal: (options?: OpenTerminalOptions) => void;
   openPreview: (url: string) => void;
   /** Leaf id of the active pane when the active tab is a terminal. */
@@ -66,6 +68,7 @@ export interface AppBridge {
 
 const noop: AppBridge = {
   openFile: () => {},
+  showFile: () => {},
   openTerminal: () => {},
   openPreview: () => {},
   activeTerminalLeaf: () => null,
