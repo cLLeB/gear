@@ -113,6 +113,11 @@ describe("repository targets", () => {
 });
 
 describe("activeRepositoryContextPath", () => {
+  it("stays with the workspace while a built-in tool is in front", () => {
+    const activeTab = { id: 1, kind: "editor", path: "gear-links://Links", title: "Links" } as Parameters<typeof activeRepositoryContextPath>[0]["activeTab"];
+    expect(activeRepositoryContextPath({ activeTab, activeTerminalLeafCwd: null, explorerRoot: "/work", workspaceFallbackPath: null })).toBe("/work");
+  });
+
   it("prefers the focused terminal leaf cwd", () => {
     expect(
       activeRepositoryContextPath({

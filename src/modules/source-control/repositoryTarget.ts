@@ -85,7 +85,8 @@ export function activeRepositoryContextPath({
   if (activeTab?.kind === "terminal") {
     return activeTerminalLeafCwd ?? explorerRoot ?? workspaceFallbackPath;
   }
-  if (activeTab?.kind === "editor") return dirname(activeTab.path);
+  // Built-in tools (gear-links://…) are tabs of this kind too, but not files.
+  if (activeTab?.kind === "editor" && !activeTab.path.startsWith("gear-")) return dirname(activeTab.path);
   if (activeTab?.kind === "git-diff") return activeTab.repoRoot;
   if (activeTab?.kind === "git-commit-file") return activeTab.repoRoot;
   if (activeTab?.kind === "git-history") return activeTab.repoRoot;
