@@ -30,6 +30,8 @@ import { mcpInstructions, mcpTools } from "../mcp/manager";
 import { buildWebFetchTool, buildWebSearchTool } from "../tools/web";
 import { loadLibrary, skillsPrompt } from "../custom/library";
 import { buildSkillTools } from "../tools/skill";
+import { fallbackFor, overrideOptions, withFallback } from "./fallback";
+import { toast } from "sonner";
 import { hasQueued } from "../store/queueStore";
 import { effortProviderOptions } from "./effort";
 import { modelSummarizer, summarizeIfNeeded } from "./summarize";
@@ -362,7 +364,7 @@ export type RunAgentOptions = {
 
 export async function runAgentStream(opts: RunAgentOptions) {
   const modelId = opts.modelId ?? DEFAULT_MODEL_ID;
-  const model = await buildConfiguredLanguageModel(modelId, opts.keys, {
+  const local: LocalProviderConfig = {
     lmstudioBaseURL: opts.lmstudioBaseURL,
     lmstudioModelId: opts.lmstudioModelId,
     mlxBaseURL: opts.mlxBaseURL,
@@ -372,7 +374,25 @@ export async function runAgentStream(opts: RunAgentOptions) {
     openaiCompatibleBaseURL: opts.openaiCompatibleBaseURL,
     openaiCompatibleModelId: opts.openaiCompatibleModelId,
     openrouterModelId: opts.openrouterModelId,
-  });
+  };
+  const prefs = usePreferencesStore.getState();
+  const chosen = await buildConfiguredLanguageModel(modelId, opts.keys, local);
+  // Overloaded or rate limited: wait, retry, then carry on with a similar model.
+  const backup = fallbackFor(modelId);
+  const model: LanguageModel =
+    backup && typeof chosen !== "string"
+      ? withFallback(
+          chosen,
+          async () => {
+            const m = await buildConfiguredLanguageModel(backup.id, opts.keys, local);
+            return typeof m === "string" ? null : overrideOptions(m, { providerOptions: effortProviderOptions(prefs.reasoningEffort, backup) });
+          },
+          {
+            retry: () => opts.onStep?.(`${getModel(modelId).label} is busy, trying again`),
+            fallback: () => toast.info(`${getModel(modelId).label} is overloaded`, { description: `Continuing this reply with ${backup.label}.` }),
+          },
+        )
+      : chosen;
   const provider = getModel(modelId).provider;
 
   // MCP servers from .mcp.json / ~/.gear/mcp.json. A broken server never blocks the chat.
@@ -427,11 +447,12 @@ export async function runAgentStream(opts: RunAgentOptions) {
     provider,
   );
 
-  const prefs = usePreferencesStore.getState();
   const maxSteps = prefs.agentMaxSteps;
   let stepsSeen = 0;
   return streamText({
     model,
+    // The fallback does its own retries.
+    maxRetries: backup ? 0 : 2,
     system: prompt.system,
     messages: prompt.messages,
     tools: { ...extraTools, ...buildTools(opts.toolContext) },
