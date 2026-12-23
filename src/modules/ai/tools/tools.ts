@@ -1,5 +1,6 @@
 import { buildManagedAgentTools } from "./agent";
 import { buildAskTools } from "./ask";
+import { buildCodeTools } from "./code";
 import { buildEditTools } from "./edit";
 import { buildFsTools } from "./fs";
 import { buildMemoryTools } from "./memory";
@@ -35,6 +36,7 @@ export function buildTools(ctx: import("./context").ToolContext) {
     ...buildAskTools(ctx),
     ...buildFsTools(ctx),
     ...buildEditTools(ctx),
+    ...buildCodeTools(ctx),
     ...buildMemoryTools(ctx),
     ...buildSearchTools(ctx),
     ...buildShellTools(ctx),

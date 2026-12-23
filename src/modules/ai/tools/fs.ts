@@ -7,6 +7,7 @@ import {
   checkWritableCanonical,
 } from "../lib/security";
 import { newQueuedEditId, usePlanStore } from "../store/planStore";
+import { errorsAfterEdit } from "./code";
 import { asksFirst, resolvePath, type ToolContext } from "./context";
 
 const READ_BYTE_CAP = 25 * 1024;
@@ -187,7 +188,8 @@ export function buildFsTools(ctx: ToolContext) {
         try {
           await native.writeFile(abs, content);
           ctx.readCache.set(abs, { size: content.length, hash: djb2(content) });
-          return { path: abs, bytesWritten: content.length, ok: true };
+          const errors = await errorsAfterEdit(abs);
+          return { path: abs, bytesWritten: content.length, ok: true, ...(errors?.length ? { errors_in_file: errors } : {}) };
         } catch (e) {
           return { error: String(e), path: abs };
         }

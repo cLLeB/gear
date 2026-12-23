@@ -385,6 +385,33 @@ export class GearLspClient extends LanguageServerClient {
     return this.known.get(uriKey(uri)) ?? [];
   }
 
+  private readonly heard = new Map<string, number>();
+  /**
+   * What the server says about a file it was just given (or that just changed):
+   * waits for its next word on it, and a moment more, as servers often send
+   * a file's syntax errors first and the rest after.
+   */
+  async freshDiagnostics(uri: string, ms: number): Promise<readonly LspRawDiagnostic[]> {
+    const key = uriKey(uri);
+    const editors = (this as unknown as { plugins: { documentUri: string }[] }).plugins.some((p) => uriKey(p.documentUri) === key);
+    const start = Date.now();
+    // Open in an editor and spoken about before: it may well have nothing new to say.
+    const until = start + (editors && this.heard.has(key) ? Math.min(ms, 1500) : ms);
+    const asked = this.heard.get(key) ?? 0;
+    while (Date.now() < until) {
+      const at = this.heard.get(key) ?? 0;
+      if (at > asked && Date.now() - at > (this.diagnosticsOf(uri).length ? 300 : 800)) break;
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    return this.diagnosticsOf(uri);
+  }
+
+  /** Any question about a place in a file. */
+  ask(method: string, uri: string, position: LspPos, more: Record<string, unknown> = {}): Promise<unknown> {
+    const context = method === "textDocument/references" ? { context: { includeDeclaration: true } } : {};
+    return this.raw.request(method, { textDocument: { uri }, position, ...context, ...more }, 15_000);
+  }
+
   async codeActions(params: { textDocument: { uri: string }; range: { start: LspPos; end: LspPos }; context: { diagnostics: readonly LspRawDiagnostic[]; triggerKind: number } }): Promise<LspCodeAction[]> {
     return ((await this.raw.request("textDocument/codeAction", params, 8000)) as LspCodeAction[] | null) ?? [];
   }
@@ -441,6 +468,7 @@ export class GearLspClient extends LanguageServerClient {
     if (notification.method === "textDocument/publishDiagnostics") {
       const { params } = notification;
       const key = uriKey(params.uri);
+      this.heard.set(key, Date.now());
       if (params.diagnostics.length) this.known.set(key, params.diagnostics as LspRawDiagnostic[]);
       else this.known.delete(key);
       const list = params.diagnostics as LspRawDiagnostic[];

@@ -124,11 +124,12 @@ const under = (path: string, dir: string) => {
 /**
  * Do something with every server that knows about these files, with one of
  * the files open in it (a server may not load a project before that).
+ * `only` leaves out all but the sample's own server.
  */
-export async function withServersOf<T>(paths: readonly string[], sample: { path: string; langId: string; text: string } | null, run: (client: GearLspClient) => Promise<T>): Promise<T[]> {
+export async function withServersOf<T>(paths: readonly string[], sample: { path: string; langId: string; text: string } | null, run: (client: GearLspClient) => Promise<T>, only = false): Promise<T[]> {
   if (currentWorkspaceEnv().kind !== "local") return [];
   const own = sample ? await sessionFor(sample.path, sample.langId) : null;
-  const all = [...sessions.values()].filter((m) => !m.closing && (m === own || (m.refs.size > 0 && paths.some((p) => under(p, m.root)))));
+  const all = [...sessions.values()].filter((m) => !m.closing && (m === own || (!only && m.refs.size > 0 && paths.some((p) => under(p, m.root)))));
   const out = await Promise.all(
     all.map(async (m) => {
       await m.client.initializePromise;
@@ -144,6 +145,13 @@ export async function withServersOf<T>(paths: readonly string[], sample: { path:
     }),
   );
   return out;
+}
+
+/** Whether the server for a file's language is already up for its project. */
+export function serverIsUp(path: string, langId: string): boolean {
+  const { lspCustomServers, lspActivation } = usePreferencesStore.getState();
+  const preset = serverForLanguage(langId, lspCustomServers, lspActivation);
+  return !!preset && [...sessions.values()].some((m) => m.preset.id === preset.id && !m.closing && under(path, m.root));
 }
 
 export async function acquireDocExtension(

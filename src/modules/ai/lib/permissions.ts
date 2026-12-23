@@ -19,7 +19,7 @@ export interface PermissionRule {
 
 const MODE_KEY = "gear.ai.permissionMode";
 const RULES_KEY = "gear.ai.permissionRules";
-const EDIT_TOOLS = new Set(["edit", "multi_edit", "write_file", "create_directory"]);
+const EDIT_TOOLS = new Set(["edit", "multi_edit", "write_file", "create_directory", "rename_symbol"]);
 const COMMAND_TOOLS = new Set(["bash_run", "bash_background"]);
 /** The browser tools share one rule per site. */
 const BROWSER = "browser";

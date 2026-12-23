@@ -50,6 +50,9 @@ const TOOL_LABELS: Record<string, (input: Record<string, unknown>) => string> =
     multi_edit: (i) => `Editing ${shortPath(i.path)}`,
     write_file: (i) => `Writing ${shortPath(i.path)}`,
     create_directory: (i) => `Creating ${shortPath(i.path)}`,
+    diagnostics: (i) => (i.path ? `Checking ${shortPath(i.path)} for errors` : "Checking for errors"),
+    code_lookup: (i) => `Looking up ${ellipsize(String(i.symbol ?? shortPath(i.path)), 40)}`,
+    rename_symbol: (i) => `Renaming ${ellipsize(String(i.symbol ?? ""), 40)}`,
     bash_run: (i) => `Running ${ellipsize(String(i.command ?? ""), 60)}`,
     bash_background: (i) =>
       `Spawning ${ellipsize(String(i.command ?? ""), 60)}`,

@@ -3,10 +3,11 @@ import { z } from "zod";
 import { native } from "../lib/native";
 import { checkWritableCanonical } from "../lib/security";
 import { newQueuedEditId, usePlanStore } from "../store/planStore";
+import { errorsAfterEdit } from "./code";
 import { asksFirst, resolvePath, type ToolContext } from "./context";
 
 type EditResult =
-  | { ok: true; replacements: number; bytesWritten: number; path: string }
+  | { ok: true; replacements: number; bytesWritten: number; path: string; errors_in_file?: string[] }
   | { error: string; path: string };
 
 function djb2(s: string): number {
@@ -106,7 +107,9 @@ async function applyEdits(
   try {
     await native.writeFile(abs, content);
     readCache.set(abs, { size: content.length, hash: djb2(content) });
+    const errors = await errorsAfterEdit(abs);
     return {
+      ...(errors?.length ? { errors_in_file: errors } : {}),
       ok: true,
       replacements: totalReplacements,
       bytesWritten: content.length,

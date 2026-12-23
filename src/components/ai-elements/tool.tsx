@@ -48,6 +48,9 @@ const TOOL_META: Record<string, { label: string; icon: typeof File01Icon }> = {
   bash_kill: { label: "Kill", icon: TerminalIcon },
   grep: { label: "Search", icon: GlobalSearchIcon },
   glob: { label: "Glob", icon: Folder01Icon },
+  diagnostics: { label: "Problems", icon: CheckListIcon },
+  code_lookup: { label: "Look up", icon: GlobalSearchIcon },
+  rename_symbol: { label: "Rename", icon: Edit02Icon },
   suggest_command: { label: "Suggest", icon: SparklesIcon },
   open_preview: { label: "Preview", icon: EyeIcon },
   browser_open: { label: "Open page", icon: Globe02Icon },
@@ -97,6 +100,12 @@ function deriveSummary(toolName: string, input: unknown): string | null {
     case "create_directory":
     case "list_directory":
       return str("path");
+    case "diagnostics":
+      return str("path") ?? "project";
+    case "code_lookup":
+      return [str("kind")?.replace("_", " "), str("symbol") ?? str("path")].filter(Boolean).join(" · ");
+    case "rename_symbol":
+      return `${str("symbol") ?? ""} → ${str("new_name") ?? ""}`;
     case "bash_run":
     case "bash_background":
       return str("command");

@@ -30,6 +30,7 @@ const TOOL_META: Record<string, { label: string; icon: typeof FilePlusIcon }> =
     edit: { label: "Edit file", icon: FileEditIcon },
     multi_edit: { label: "Edit file (batch)", icon: Edit02Icon },
     create_directory: { label: "Create directory", icon: FolderAddIcon },
+    rename_symbol: { label: "Rename in every file", icon: Edit02Icon },
     bash_run: { label: "Run shell command", icon: TerminalIcon },
     bash_background: { label: "Spawn background process", icon: TerminalIcon },
     web_fetch: { label: "Read a web page", icon: Globe02Icon },
@@ -204,6 +205,16 @@ function PreviewBlock({
           {edits.length} edit{edits.length === 1 ? "" : "s"} · review in the
           diff tab
         </div>
+      </div>
+    );
+  }
+  if (toolName === "rename_symbol") {
+    return (
+      <div className="space-y-0.5 font-mono text-[11px]">
+        <div>
+          {String(input.symbol ?? "")} → {String(input.new_name ?? "")}
+        </div>
+        <div className="text-muted-foreground">{String(input.path ?? "")}</div>
       </div>
     );
   }
