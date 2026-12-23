@@ -24,6 +24,7 @@ import {
   locationsPanel,
   openLocationsPanel,
 } from "./locationsPanel";
+import type { LspCodeAction, LspCommand } from "./codeActions";
 import { editorViewForPath } from "@/modules/editor/lib/activeEditor";
 import { fileUriToPath, uriKey } from "./uri";
 import { applyWorkspaceEdit } from "./workspaceEdit";
@@ -36,6 +37,8 @@ export {
 type LspPos = { line: number; character: number };
 type LspRange = { start: LspPos };
 type LspLocation = { uri: string; range: LspRange };
+/** A diagnostic as the server sent it (code and data included, which its fixes need back). */
+export type LspRawDiagnostic = { range: { start: LspPos; end: LspPos }; message: string; severity?: number; source?: string; code?: unknown; data?: unknown };
 export type LspInlayHint = {
   position: LspPos;
   label: string | { value: string }[];
@@ -413,13 +416,42 @@ export class GearLspClient extends LanguageServerClient {
       ...params.capabilities.textDocument,
       publishDiagnostics: { relatedInformation: true },
       inlayHint: { dynamicRegistration: false },
+      codeAction: {
+        codeActionLiteralSupport: { codeActionKind: { valueSet: ["", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports", "source.fixAll"] } },
+        isPreferredSupport: true,
+        disabledSupport: true,
+        dataSupport: true,
+        resolveSupport: { properties: ["edit"] },
+      },
     } as typeof params.capabilities.textDocument;
     params.capabilities.workspace = {
       ...params.capabilities.workspace,
       applyEdit: true,
-      workspaceEdit: { documentChanges: true },
+      workspaceEdit: { documentChanges: true, resourceOperations: ["create"] },
     };
     return params;
+  }
+
+  private known = new Map<string, LspRawDiagnostic[]>();
+  /** What the server last said about a file, in its own form. */
+  diagnosticsOf(uri: string): readonly LspRawDiagnostic[] {
+    return this.known.get(uriKey(uri)) ?? [];
+  }
+
+  async codeActions(params: { textDocument: { uri: string }; range: { start: LspPos; end: LspPos }; context: { diagnostics: readonly LspRawDiagnostic[]; triggerKind: number } }): Promise<LspCodeAction[]> {
+    return ((await this.raw.request("textDocument/codeAction", params, 8000)) as LspCodeAction[] | null) ?? [];
+  }
+
+  async codeActionResolve(action: LspCodeAction): Promise<LspCodeAction | null> {
+    return (await this.raw.request("codeAction/resolve", action, 8000)) as LspCodeAction | null;
+  }
+
+  /** What the user picked, to name the edits its command sends back. */
+  doing = "Change";
+
+  async executeCommand(c: LspCommand): Promise<void> {
+    this.doing = c.title || "Change";
+    await this.raw.request("workspace/executeCommand", { command: c.command, arguments: c.arguments }, 20_000);
   }
 
   // The lib matches files by the exact text of their address, and servers on
@@ -428,6 +460,8 @@ export class GearLspClient extends LanguageServerClient {
     if (notification.method === "textDocument/publishDiagnostics") {
       const { params } = notification;
       const key = uriKey(params.uri);
+      if (params.diagnostics.length) this.known.set(key, params.diagnostics as LspRawDiagnostic[]);
+      else this.known.delete(key);
       const open = (this as unknown as { plugins: { documentUri: string }[] }).plugins.find((p) => uriKey(p.documentUri) === key);
       if (open && open.documentUri !== params.uri) {
         super.processNotification({ ...notification, params: { ...params, uri: open.documentUri } });

@@ -27,6 +27,7 @@ import {
   uniqueLines,
 } from "./lineOps";
 
+import { openQuickFix } from "./quickFix";
 import { getActiveEditor, getVisibleEditor } from "./activeEditor";
 
 // --- selection helpers -----------------------------------------------------
@@ -255,6 +256,7 @@ export interface CodeActionDescriptor {
 }
 
 export const CODE_ACTIONS: CodeActionDescriptor[] = [
+  { id: "code.quickFix", label: "Quick fix and refactor at the cursor", keywords: ["fix", "code action", "lightbulb", "import", "refactor", "ctrl+.", "problem"], run: (v) => void openQuickFix(v) },
   { id: "code.expandSelection", label: "Expand selection", keywords: ["select", "grow", "semantic"], run: expandSelectionCmd },
   { id: "code.shrinkSelection", label: "Shrink selection", keywords: ["select", "shrink", "semantic"], run: shrinkSelectionCmd },
   { id: "code.toCamelCase", label: "Convert to camelCase", keywords: ["case", "rename", "identifier"], run: (v) => toCamelCase(v) },

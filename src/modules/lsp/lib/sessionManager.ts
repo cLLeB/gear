@@ -118,7 +118,7 @@ export async function acquireDocExtension(
 
   const uri = pathToFileUri(path);
   const languageId = preset.languages[langId] ?? langId;
-  const [mod, { lspInlayHints }] = await Promise.all([import("./client"), import("./inlayHints")]);
+  const [mod, { lspInlayHints }, { lspCodeActions }] = await Promise.all([import("./client"), import("./inlayHints"), import("./codeActions")]);
   const extension: Extension = [
     mod.lspInteractions({
       client: managed.client,
@@ -142,6 +142,7 @@ export async function acquireDocExtension(
       synchronizationMethod: mod.SynchronizationMethod.Incremental,
     }) as Extension,
     lspInlayHints({ client: managed.client, documentUri: uri }),
+    lspCodeActions(managed.client, uri),
   ];
 
   addRef(managed, uri);
@@ -194,7 +195,6 @@ async function createSession(
   }
 
   const transport = new TauriLspTransport();
-  transport.onApplyEdit = async (edit) => (await import("./workspaceEdit")).applyWorkspaceEdit(edit, "Change");
   try {
     await transport.start({
       command: preset.command,
@@ -223,6 +223,8 @@ async function createSession(
     onClose: () => handleServerExit(key),
     onError: (e) => console.error(`[lsp:${preset.id}]`, e),
   });
+
+  transport.onApplyEdit = async (edit) => (await import("./workspaceEdit")).applyWorkspaceEdit(edit, client.doing);
 
   const managed: Managed = {
     key,
