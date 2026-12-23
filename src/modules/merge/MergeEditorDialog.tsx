@@ -17,12 +17,14 @@ import { native } from "@/modules/ai/lib/native";
 import { conflictLens } from "@/modules/editor/lib/conflictLens";
 import { buildSharedExtensions } from "@/modules/editor/lib/extensions";
 import { resolveLanguageSync } from "@/modules/editor/lib/languageResolver";
+import { oneShotUnavailableReason } from "@/modules/ai/lib/oneShot";
 import { parseConflicts } from "@/modules/editor/lib/textTools/conflicts";
 import { EDITOR_THEME_EXT } from "@/modules/editor/lib/themes";
 import { git } from "@/modules/git-actions/gitCli";
 import { notifyGitChanged } from "@/modules/git-actions/partialApply";
 import { confirmPick } from "@/modules/quick-pick";
 import { usePreferencesStore } from "@/modules/settings/preferences";
+import { askFor, askMerge } from "./aiMerge";
 import { mergeRegions, operationFrom, regionSpans, renderResult, sidesFromMarkers, type Choice, type Region } from "./mergeModel";
 
 export interface MergeRequest {
@@ -194,6 +196,8 @@ function MergeEditor({ request }: { request: MergeRequest }) {
   const autoMerged = spans.filter((s) => s.who !== "conflict").length;
   const [result, setResult] = useState(initial);
   const [saving, setSaving] = useState(false);
+  /** Conflicts the AI is still working on. */
+  const [asking, setAsking] = useState(0);
   const left = useRef<ReactCodeMirrorRef>(null);
   const mid = useRef<ReactCodeMirrorRef>(null);
   const right = useRef<ReactCodeMirrorRef>(null);
@@ -269,6 +273,49 @@ function MergeEditor({ request }: { request: MergeRequest }) {
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
   };
 
+  /** The AI merges what is left; what it can't decide stays a conflict. */
+  const mergeWithAi = async () => {
+    const start = mid.current?.view?.state.doc.toString();
+    if (asking || start === undefined) return;
+    const no = oneShotUnavailableReason();
+    if (no) return void toast.error("AI is not configured", { description: no });
+    const waiting = parseConflicts(start);
+    const total = waiting.length;
+    if (!total) return void toast.success("No conflicts left");
+    setAsking(total);
+    let done = 0;
+    let failed = "";
+    const open: string[] = [];
+    const one = async () => {
+      for (let b = waiting.shift(); b; b = waiting.shift()) {
+        const { current, incoming } = b;
+        const region = conflictRegions.find((r) => joinLines(r.ours) === current && joinLines(r.theirs) === incoming);
+        try {
+          const a = await askMerge(askFor(start, b, region ? joinLines(region.base) : null, { file: request.relPath ?? request.absPath, oursLabel: request.oursLabel, theirsLabel: request.theirsLabel }));
+          const view = mid.current?.view;
+          // Closed, or another file is being merged now.
+          if (!view || useMergeStore.getState().request !== request) return;
+          const now = parseConflicts(view.state.doc.toString()).find((x) => x.current === current && x.incoming === incoming);
+          if ("unsure" in a) open.push(a.unsure);
+          else if (now) {
+            view.dispatch({ changes: { from: now.from, to: now.to, insert: a.text }, userEvent: "input" });
+            done++;
+          }
+        } catch (e) {
+          failed = e instanceof Error ? e.message : String(e);
+          waiting.length = 0;
+        }
+        setAsking((n) => Math.max(1, n - 1));
+      }
+    };
+    await Promise.all([one(), one(), one()]);
+    setAsking(0);
+    if (useMergeStore.getState().request !== request) return;
+    if (failed) toast.error("The AI couldn't finish", { description: failed });
+    else if (open.length) toast.warning(done ? `Merged ${done}; ${open.length} need${open.length === 1 ? "s" : ""} you` : `${open.length === 1 ? "This one needs" : "These need"} you`, { description: open.slice(0, 3).join(" · "), duration: 20_000 });
+    else toast.success(`Merged ${done} conflict${done === 1 ? "" : "s"}`, { description: "Read the result before you save. Ctrl+Z in it takes one back." });
+  };
+
   const reset = () => {
     const view = mid.current?.view;
     if (view) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: initial } });
@@ -337,6 +384,9 @@ function MergeEditor({ request }: { request: MergeRequest }) {
             </button>
             <button type="button" className={btn} onClick={() => goto(1)} title="Next conflict">
               ↓
+            </button>
+            <button type="button" className={btn} onClick={() => void mergeWithAi()} disabled={asking > 0 || !remaining} title="Let the AI merge the conflicts that are left; you check the result">
+              {asking ? `Merging… ${asking} left` : "Merge with AI"}
             </button>
             <button type="button" className={btn} onClick={() => acceptAll("ours")}>
               All ours
