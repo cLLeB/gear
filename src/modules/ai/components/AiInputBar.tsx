@@ -16,6 +16,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getModel, useModels } from "@/modules/ai/config";
 import type { FileAttachment } from "../lib/attachments";
+import { dropSuggestion, useSuggestion } from "../lib/chatExtras";
 import { useComposer } from "../lib/composer";
 import { useWorkspaceFiles } from "../hooks/useWorkspaceFiles";
 import { SLASH_COMMANDS } from "../lib/slashCommands";
@@ -118,6 +119,13 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
   const workspaceRoot = useChatStore((s) => s.live.getWorkspaceRoot());
   const selectedModelId = useChatStore((s) => s.selectedModelId);
 
+  const chatId = useChatStore((s) => s.activeSessionId);
+  const suggestion = useSuggestion((s) => (s.on && s.chat === chatId ? s.text : ""));
+  // Something else was sent: it no longer follows.
+  useEffect(() => {
+    if (c.isBusy) dropSuggestion();
+  }, [c.isBusy]);
+
   const [trigger, setTrigger] = useState<SnippetTrigger | null>(null);
   const [fileTrigger, setFileTrigger] = useState<FileTrigger | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -132,6 +140,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
   );
   const hasImageAttachment = c.files.some((f) => f.kind === "image");
   const engine = useAcpStore((s) => s.engine);
+  const offered = !c.isBusy && engine === "gear" ? suggestion : "";
   const takesMidTurn = useAcpStore((s) => s.steers);
   const agentCommands = useAcpStore((s) => s.commands);
   const showVisionWarning = hasImageAttachment && !supportsVision && engine === "gear";
@@ -476,6 +485,12 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                     else useAcpStore.getState().cycleMode();
                     return;
                   }
+                  if (offered && !c.value && !pickerOpen && !e.shiftKey && (e.key === "Tab" || e.key === "ArrowRight")) {
+                    e.preventDefault();
+                    c.setValue(offered);
+                    dropSuggestion();
+                    return;
+                  }
                   if (pickerOpen) {
                     const items = fileTrigger ? attachEntries : filteredItems;
                     if (e.key === "ArrowDown") {
@@ -527,8 +542,11 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                     c.submit();
                   }
                 }}
+                title={offered && !c.value ? "Tab to use the suggestion" : undefined}
                 placeholder={
-                  inPanel
+                  offered
+                    ? `${offered}   (Tab)`
+                    : inPanel
                     ? `Ask ${engine === "gear" ? "Gear" : engineLabel(engine)}…  (@ files, ${engine === "gear" ? "#" : "/"} commands)`
                     : engine === "gear"
                       ? "Ask Gear anything   -   # for snippets and commands, @ for files"

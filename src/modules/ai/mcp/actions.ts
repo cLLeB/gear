@@ -9,6 +9,7 @@ import { native } from "@/modules/ai/lib/native";
 import { openChatLibrary } from "@/modules/ai/library/ChatLibrary";
 import { addNeverRule } from "@/modules/ai/components/GearModePicker";
 import { AGENT_GOAL, goalPrompt, setGoal } from "@/modules/ai/lib/goal";
+import { setSuggestions, useSuggestion } from "@/modules/ai/lib/chatExtras";
 import { useFollow } from "@/modules/ai/lib/follow";
 import { showHooks } from "@/modules/ai/lib/hookActions";
 import { showSchedules } from "@/modules/ai/lib/scheduleActions";
@@ -167,6 +168,15 @@ export const MCP_ACTIONS = [
     const { on, set } = useFollow.getState();
     set(!on);
     toast.success(on ? "No longer following the AI" : "Following the AI through the files");
+  } },
+  { id: "ai.suggest", label: "AI: Suggest what to say next (on or off)", keywords: ["suggestion", "reply", "prompt", "predict", "next"], run: async () => {
+    const on = !useSuggestion.getState().on;
+    setSuggestions(on);
+    toast.success(on ? "Suggestions are on" : "Suggestions are off", { description: on ? "After a reply, the message box offers what you may say next. Tab takes it." : undefined });
+  } },
+  { id: "ai.recap", label: "AI: Recap this chat", keywords: ["summary", "status", "where", "resume", "catch up"], run: async () => {
+    useChatStore.getState().openMini();
+    await (await import("../lib/aside")).recap();
   } },
   { id: "ai.never", label: "AI: Never allow…", keywords: ["deny", "block", "forbid", "permission", "rule", "protect", "secret"], run: addNeverRule },
 ];

@@ -43,6 +43,7 @@ import { AiInputBar } from "./AiInputBar";
 import { PanelEmptyState } from "./panelParts";
 import { exportConversationAsMarkdown } from "../lib/exportConversation";
 import { usePreferencesStore } from "@/modules/settings/preferences";
+import { AsideCard } from "./AsideCard";
 import { GearChangesBar } from "../acp/ChangesBar";
 import { GearQueuedMessages } from "../acp/QueuedMessages";
 import { openChatLibrary } from "../library/ChatLibrary";
@@ -271,6 +272,7 @@ function Body({
         )}
       </div>
 
+      <AsideCard sessionId={sessionId} />
       <TodoStrip sessionId={sessionId} />
       <GearChangesBar busy={helpers.status === "streaming" || helpers.status === "submitted"} />
       <GearQueuedMessages />

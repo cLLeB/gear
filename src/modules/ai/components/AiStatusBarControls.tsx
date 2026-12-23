@@ -54,6 +54,8 @@ import {
 } from "../config";
 import { ACCEPTED_FILES, useComposer } from "../lib/composer";
 import { VoiceButton } from "@/modules/voice/VoiceButton";
+import { useAutoModel } from "../lib/autoModel";
+import { smallModelFor } from "../lib/smallModel";
 import { toggleFavoriteModel } from "../lib/modelPrefs";
 import { EFFORT_LEVELS, resolveBudget, resolveEffort, supportsEffort, type EffortLevel } from "../lib/effort";
 import { setReasoningEffort } from "@/modules/settings/store";
@@ -273,6 +275,9 @@ export function ModelDropdown() {
   }, [apiKeys]);
 
   const models = useModels();
+  const { on: auto, set: setAuto } = useAutoModel();
+  const cheaper = smallModelFor(selected, models);
+  const small = cheaper.id === selected ? null : cheaper;
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     let pool: readonly ModelInfo[] = models;
@@ -324,7 +329,7 @@ export function ModelDropdown() {
               : `${current.label} — no key configured`
           }
         >
-          <span className="truncate">{current.label}</span>
+          <span className="truncate">{auto && small ? `Auto · ${current.label}` : current.label}</span>
           <HugeiconsIcon
             icon={ArrowDown01Icon}
             size={11}
@@ -382,6 +387,15 @@ export function ModelDropdown() {
             count={recentIds.length || undefined}
           />
         </div>
+
+        {small && (
+          <label className="flex cursor-pointer items-center gap-2 border-b border-border/70 px-3 py-2 text-[11.5px]" title="Only while a chat has nothing but short questions; from the first task on it stays with the model you picked" data-ai-auto-model>
+            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} className="accent-primary" />
+            <span className="min-w-0 flex-1 truncate">
+              Auto: simple questions go to <span className="font-medium">{small.label}</span>, the rest to {current.label}
+            </span>
+          </label>
+        )}
 
         <div className="flex max-h-104 min-h-0">
           {/* Provider sidebar — configured first, unconfigured muted, no dividers. */}

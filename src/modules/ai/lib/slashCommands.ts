@@ -17,6 +17,7 @@ import {
   ArchiveIcon,
   BookOpen01Icon,
   BrainIcon,
+  BubbleChatQuestionIcon,
   CheckListIcon,
   Flag01Icon,
   Robot01Icon,
@@ -108,6 +109,8 @@ export const SLASH_COMMANDS: Record<string, SlashCommandMeta> = {
   model: { name: "model", invocation: "/model", label: "Switch model: /model haiku", icon: AiMagicIcon },
   effort: { name: "effort", invocation: "/effort", label: "How hard it thinks: /effort high", icon: BrainIcon },
   context: { name: "context", invocation: "/context", label: "What fills the AI's memory in this chat", icon: PieChartIcon },
+  btw: { name: "btw", invocation: "/btw", label: "Ask something on the side: /btw what does that flag do?", icon: BubbleChatQuestionIcon },
+  recap: { name: "recap", invocation: "/recap", label: "Where this chat stands", icon: ArchiveIcon },
   usage: { name: "usage", invocation: "/usage", label: "Usage and monthly limit", icon: Coins01Icon },
   chats: { name: "chats", invocation: "/chats", label: "Search all chats", icon: Search01Icon },
   copy: { name: "copy", invocation: "/copy", label: "Copy the last reply", icon: Copy01Icon },
@@ -246,6 +249,16 @@ export function tryRunSlashCommand(input: string): SlashOutcome {
       if (id) openContext(id);
       return { kind: "handled" };
     }
+    case "btw":
+    case "aside": {
+      const q = trimmed.slice(1 + head.length).trim();
+      if (!q) return { kind: "handled", toast: "Usage: /btw <question>. It isn't added to the chat." };
+      void import("./aside").then((m) => m.askAside(q));
+      return { kind: "handled" };
+    }
+    case "recap":
+      void import("./aside").then((m) => m.recap());
+      return { kind: "handled" };
     case "usage":
     case "cost":
       openUsage();

@@ -14,6 +14,7 @@ import {
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { getEffectiveCustomInstructions } from "@/modules/settings/workspaceConfig";
 import { BUILTIN_AGENTS } from "../lib/agents";
+import { autoModelFor, useAutoModel } from "../lib/autoModel";
 import { startTurn } from "../lib/checkpoints";
 import { setOrigins } from "../lib/isolated";
 import { removeLoopsOf } from "../lib/schedules";
@@ -282,7 +283,12 @@ function makeChat(sessionId: string): Chat<UIMessage> {
   const readCache = new Map<string, { size: number; hash: number }>();
   const meta = () => useChatStore.getState().sessions.find((s) => s.id === sessionId);
   const isActive = () => useChatStore.getState().activeSessionId === sessionId;
-  const modelId = () => (meta()?.modelId ?? useChatStore.getState().selectedModelId) as ModelId;
+  const modelId = (): ModelId => {
+    const own = meta()?.modelId;
+    if (own) return own;
+    const { selectedModelId } = useChatStore.getState();
+    return useAutoModel.getState().on ? autoModelFor(selectedModelId, chats.get(sessionId)?.messages ?? []) : selectedModelId;
+  };
   // Plan mode is for the work in the project; an agent with its own copy can't harm it.
   const planning = () => usePlanStore.getState().active && (!meta()?.copy || isActive());
   const toolContext: ToolContext = {

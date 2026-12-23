@@ -3,6 +3,7 @@
 
 import { getOrCreateChat } from "../store/chatStore";
 import { originRoot, sendOnIn, sessionRoot } from "./sessionPlace";
+import { nameChat, suggestNext } from "./chatExtras";
 import { checkGoal } from "./goal";
 import { runHooks } from "./hooks";
 
@@ -13,6 +14,7 @@ export const freshTurn = (id: string) => rounds.delete(id);
 
 /** True when the AI was given more to do. */
 export async function afterTurn(id: string): Promise<boolean> {
+  void nameChat(id);
   const messages = getOrCreateChat(id, true).messages;
   const lastUser = [...messages].reverse().find((m) => m.role === "user");
   if (!(lastUser?.metadata as { again?: boolean } | undefined)?.again) freshTurn(id);
@@ -26,5 +28,7 @@ export async function afterTurn(id: string): Promise<boolean> {
     return true;
   }
   if (h.halt) return false;
-  return checkGoal(id, originRoot(id));
+  if (await checkGoal(id, originRoot(id))) return true;
+  void suggestNext(id);
+  return false;
 }
