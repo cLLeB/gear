@@ -58,6 +58,8 @@ const TOOL_META: Record<string, { label: string; icon: typeof File01Icon }> = {
   glob: { label: "Glob", icon: Folder01Icon },
   diagnostics: { label: "Problems", icon: CheckListIcon },
   code_lookup: { label: "Look up", icon: GlobalSearchIcon },
+  search_code: { label: "Find", icon: GlobalSearchIcon },
+  search_docs: { label: "Docs", icon: GlobalSearchIcon },
   rename_symbol: { label: "Rename", icon: Edit02Icon },
   suggest_command: { label: "Suggest", icon: SparklesIcon },
   open_preview: { label: "Preview", icon: EyeIcon },
@@ -132,6 +134,9 @@ function deriveSummary(toolName: string, input: unknown): string | null {
     case "bash_logs":
     case "bash_kill":
       return typeof i.handle === "number" ? `#${i.handle}` : null;
+    case "search_docs":
+      return [str("docs"), str("query")].filter(Boolean).join(" · ");
+    case "search_code":
     case "grep":
       return str("pattern") ?? str("query");
     case "glob":

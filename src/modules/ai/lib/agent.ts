@@ -50,6 +50,8 @@ const TOOL_LABELS: Record<string, (input: Record<string, unknown>) => string> =
     list_directory: (i) => `Listing ${shortPath(i.path)}`,
     grep: (i) => `Grepping ${ellipsize(String(i.pattern ?? ""), 40)}`,
     glob: (i) => `Globbing ${ellipsize(String(i.pattern ?? ""), 40)}`,
+    search_code: (i) => `Looking for ${ellipsize(String(i.query ?? ""), 50)}`,
+    search_docs: (i) => `Looking in the ${String(i.docs ?? "")} docs`,
     edit: (i) => `Editing ${shortPath(i.path)}`,
     multi_edit: (i) => `Editing ${shortPath(i.path)}`,
     write_file: (i) => `Writing ${shortPath(i.path)}`,

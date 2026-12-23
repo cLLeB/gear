@@ -16,7 +16,7 @@ export interface RuleContext {
 }
 
 const COMMANDS = new Set(["bash_run", "bash_background", "terminal_open", "terminal_send"]);
-const READS = new Set(["read_file", "read_notebook", "list_directory", "grep", "glob", "diagnostics", "code_lookup"]);
+const READS = new Set(["read_file", "read_notebook", "list_directory", "grep", "glob", "diagnostics", "code_lookup", "search_code"]);
 const EDIT_WORDS = new Set(["edit", "write", "multiedit", "notebookedit"]);
 
 /** What Claude Code calls a tool, for hooks and rules written for it. */

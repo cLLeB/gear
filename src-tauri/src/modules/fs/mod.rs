@@ -9,6 +9,7 @@ pub mod scrollback;
 pub mod search;
 pub mod sqlite;
 pub mod stats;
+pub mod texts;
 pub mod tree;
 pub mod watch;
 

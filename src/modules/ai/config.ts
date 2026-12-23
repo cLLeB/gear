@@ -368,6 +368,7 @@ Every turn carries a short <env> block (prepended to the latest user message): w
 
 # Tools
 - Read: read_file, list_directory, grep, glob, get_terminal_output
+- Find: search_code answers "where is the code that does X?" when you don't know its name yet.
 - Code: code_lookup (definition, references, type, outline, find by name), diagnostics (errors without running anything), rename_symbol (every use at once). Prefer these to grep for questions about names.
 - Web: web_search (find pages), web_fetch (read a page). Use them for docs, error messages, release notes and anything newer than your training — don't guess an API from memory when the docs are a fetch away.
 - MCP: tools named mcp__<server>__<tool> come from the user's MCP servers; use them when they fit the task.
@@ -418,7 +419,7 @@ Every turn carries a short <env> block (prepended to the latest user message): w
 
 export const SYSTEM_PROMPT_LITE = `You are Gear, the AI built into the Gear developer terminal. Each turn carries an <env> block (workspace_root, active_terminal_cwd, optional active_file) prepended to the user's message — treat as ground truth.
 
-Tools: read_file, list_directory, grep, glob, code_lookup, diagnostics, rename_symbol, get_terminal_output, web_search, web_fetch, edit, multi_edit, write_file, create_directory, move_path, copy_path, delete_path, read_notebook, edit_notebook, bash_run, bash_background, terminal_open, terminal_send, terminal_read, bash_logs, bash_list, bash_kill, suggest_command, browser_open, browser_read, browser_act, browser_screenshot, browser_console.
+Tools: read_file, list_directory, grep, glob, search_code, code_lookup, diagnostics, rename_symbol, get_terminal_output, web_search, web_fetch, edit, multi_edit, write_file, create_directory, move_path, copy_path, delete_path, read_notebook, edit_notebook, bash_run, bash_background, terminal_open, terminal_send, terminal_read, bash_logs, bash_list, bash_kill, suggest_command, browser_open, browser_read, browser_act, browser_screenshot, browser_console.
 
 Rules:
 - Execute, don't echo. When asked to create/fix/edit a file, go straight to the tool call. The approval card is the confirmation; don't print the file content in chat first.

@@ -123,6 +123,8 @@ export const MCP_ACTIONS = [
   { id: "ai.usage", label: "AI: Usage and monthly limit…", keywords: ["cost", "tokens", "spend", "budget", "billing", "price"], run: async () => openUsage() },
   { id: "ai.chats", label: "AI: Search all chats…", keywords: ["history", "conversations", "find", "sessions", "resume", "continue", "rename", "pin"], run: async () => openChatLibrary() },
   { id: "ai.memory", label: "AI: Edit what Gear remembers about me…", keywords: ["memory", "remember", "preferences", "rules", "personal", "instructions"], run: editMemory },
+  { id: "ai.search", label: "AI: Search the project by meaning…", keywords: ["semantic", "embedding", "index", "vector", "codebase", "find"], run: async () => (await import("../search/actions")).chooseSearch() },
+  { id: "ai.docs", label: "AI: Documentation it can use…", keywords: ["docs", "documentation", "reference", "manual", "site", "crawl"], run: async () => (await import("../search/actions")).showDocs() },
   { id: "ai.mcpServers", label: "AI: MCP servers…", keywords: ["mcp", "model context protocol", "tools", "servers", "integrations", "ai"], run: showMcpServers },
   { id: "ai.mcpImport", label: "AI: Import MCP servers from other apps…", keywords: ["mcp", "import", "claude", "cursor", "codex", "gemini", "windsurf", "vs code", "zed"], run: importMcpServers },
   { id: "ai.hooks", label: "AI: Hooks…", keywords: ["hook", "automation", "before", "after", "tool", "command", "claude", "settings", "lint", "format"], run: showHooks },

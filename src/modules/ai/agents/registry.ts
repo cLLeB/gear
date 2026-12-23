@@ -13,7 +13,7 @@ export type SubagentDef = {
   model?: string;
 };
 
-const READ_ONLY_TOOLS = ["read_file", "list_directory", "grep", "glob"];
+const READ_ONLY_TOOLS = ["read_file", "list_directory", "grep", "glob", "search_code", "search_docs", "code_lookup"];
 
 export const SUBAGENTS: Record<string, SubagentDef> = {
   explore: {

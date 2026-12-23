@@ -14,6 +14,7 @@ import {
   Add01Icon,
   AiMagicIcon,
   ArchiveIcon,
+  BookOpen01Icon,
   BrainIcon,
   CheckListIcon,
   Flag01Icon,
@@ -108,6 +109,8 @@ export const SLASH_COMMANDS: Record<string, SlashCommandMeta> = {
   chats: { name: "chats", invocation: "/chats", label: "Search all chats", icon: Search01Icon },
   copy: { name: "copy", invocation: "/copy", label: "Copy the last reply", icon: Copy01Icon },
   memory: { name: "memory", invocation: "/memory", label: "Edit what Gear remembers", icon: NotebookIcon },
+  search: { name: "search", invocation: "/search", label: "How the AI searches your project: by words or by meaning", icon: Search01Icon },
+  docs: { name: "docs", invocation: "/docs", label: "Documentation the AI can use", icon: BookOpen01Icon },
   mcp: { name: "mcp", invocation: "/mcp", label: "MCP servers", icon: Plug01Icon },
 };
 
@@ -247,6 +250,12 @@ export function tryRunSlashCommand(input: string): SlashOutcome {
     }
     case "memory":
       void import("../mcp/actions").then((m) => m.editMemory());
+      return { kind: "handled" };
+    case "search":
+      void import("../search/actions").then((m) => m.chooseSearch());
+      return { kind: "handled" };
+    case "docs":
+      void import("../search/actions").then((m) => m.showDocs());
       return { kind: "handled" };
     case "mcp":
       void import("../mcp/actions").then((m) => m.showMcpServers());

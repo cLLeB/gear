@@ -294,6 +294,7 @@ pub fn run() {
             fs::watch::fs_watch_remove,
             fs::search::fs_search,
             fs::search::fs_list_files,
+            fs::texts::fs_changed_texts,
             fs::grep::fs_grep,
             fs::stats::fs_workspace_stats,
             fs::stats::fs_duplicate_files,
