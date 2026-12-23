@@ -6,12 +6,14 @@ import { splitAttachments, splitContextNote } from "../acp/messageParts";
 import type { SavedConversation } from "../acp/history";
 import type { Item } from "../acp/protocol";
 import type { SessionMeta } from "../lib/sessions";
+import type { TerminalSession } from "./terminal";
 
 export interface ChatEntry {
   /** Unique across both kinds. */
   key: string;
   id: string;
-  kind: "gear" | "agent";
+  /** "terminal": a Claude Code session Gear has only seen on disk. */
+  kind: "gear" | "agent" | "terminal";
   title: string;
   /** Who answered. */
   engine: string;
@@ -22,11 +24,12 @@ export interface ChatEntry {
 
 const folderName = (p: string | null) => p?.replace(/\\/g, "/").split("/").filter(Boolean).pop();
 
-export function listChats(sessions: readonly SessionMeta[], history: readonly SavedConversation[], label: (e: SavedConversation["agent"]) => string): ChatEntry[] {
+export function listChats(sessions: readonly SessionMeta[], history: readonly SavedConversation[], label: (e: SavedConversation["agent"]) => string, terminal: readonly TerminalSession[] = []): ChatEntry[] {
   return [
     // Empty chats aren't worth finding.
     ...sessions.filter((s) => s.title && s.title !== "New chat").map((s): ChatEntry => ({ key: `g:${s.id}`, id: s.id, kind: "gear", title: s.title, engine: "Gear AI", updatedAt: s.updatedAt, pinned: s.pinned === true })),
     ...history.map((h): ChatEntry => ({ key: `a:${h.id}`, id: h.id, kind: "agent", title: h.title, engine: label(h.agent), updatedAt: h.updatedAt, pinned: h.pinned === true, folder: folderName(h.cwd) })),
+    ...terminal.map((t): ChatEntry => ({ key: `t:${t.id}`, id: t.id, kind: "terminal", title: t.title, engine: "Claude Code, outside Gear", updatedAt: t.modified, pinned: false, folder: folderName(t.cwd) })),
   ].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
 }
 

@@ -112,6 +112,8 @@ interface AcpState {
   /** Rename or pin a saved conversation. */
   updateSaved: (id: string, patch: Pick<SavedConversation, "title" | "renamed"> | Pick<SavedConversation, "pinned">) => void;
   deleteSaved: (id: string) => void;
+  /** Add a conversation held elsewhere (a Claude Code session from the terminal). */
+  adopt: (saved: SavedConversation) => void;
   /** Files the agent wrote in the live conversation, with their content from before. */
   changes: FileChange[];
   /** Put one file back as it was before the agent touched it (deleting it if the agent created it). */
@@ -498,6 +500,11 @@ export const useAcpStore = create<AcpState>((set, get) => {
     },
     updateSaved: (id, patch) => {
       const history = get().history.map((c) => (c.id === id ? { ...c, ...patch } : c));
+      saveHistory(history);
+      set({ history });
+    },
+    adopt: (saved) => {
+      const history = upsert(get().history, saved);
       saveHistory(history);
       set({ history });
     },

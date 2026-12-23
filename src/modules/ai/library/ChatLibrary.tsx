@@ -4,6 +4,7 @@
 import { Cancel01Icon, Delete02Icon, Download01Icon, PencilEdit02Icon, PinIcon, PinOffIcon, Search01Icon, Share05Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { create } from "zustand";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -17,6 +18,7 @@ import { useAcpStore } from "../acp/store";
 import { sendToAi } from "../lib/sendToAi";
 import { loadAllMessages } from "../lib/sessions";
 import { flushPersist, useChatStore } from "../store/chatStore";
+import { asSaved, listTerminalSessions, notInGear, readTerminalSession, type TerminalSession } from "./terminal";
 import { type ChatEntry, listChats, searchChats, toMarkdown, type Turn, turnsOfItems, turnsOfMessages } from "./chats";
 
 export const useChatLibrary = create<{ open: boolean }>(() => ({ open: false }));
@@ -25,6 +27,20 @@ export const openChatLibrary = () => useChatLibrary.setState({ open: true });
 type Icon = ComponentProps<typeof HugeiconsIcon>["icon"];
 /** Enough for another agent to pick up from; the end matters most. */
 const HANDOFF_CHARS = 60_000;
+
+async function openTerminalSession(s: TerminalSession): Promise<void> {
+  try {
+    const { turns, cut } = await readTerminalSession(s.id);
+    const saved = asSaved(s, turns, cut);
+    const acp = useAcpStore.getState();
+    acp.adopt(saved);
+    acp.setEngine("claude");
+    await useAcpStore.getState().openSaved(saved.id);
+    useChatStore.getState().openMini();
+  } catch (e) {
+    toast.error("Couldn't open that session", { description: e instanceof Error ? e.message : String(e) });
+  }
+}
 
 function openChat(c: ChatEntry): void {
   const acp = useAcpStore.getState();
@@ -80,21 +96,36 @@ function Library() {
   const [renaming, setRenaming] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const [outside, setOutside] = useState<TerminalSession[]>([]);
+  // What was read of them so far, by key; null while one loads.
+  const [outsideTurns, setOutsideTurns] = useState<ReadonlyMap<string, Turn[] | null>>(new Map());
 
   useEffect(() => {
     flushPersist();
+    void listTerminalSessions().then(setOutside);
     void loadAllMessages().then((all) => setGearTurns(new Map([...all].map(([id, m]) => [`g:${id}`, turnsOfMessages(m)]))));
   }, []);
   const turns = useMemo(() => {
     const m = new Map(gearTurns ?? []);
     for (const h of history) m.set(`a:${h.id}`, turnsOfItems(h.items));
+    for (const [k, t] of outsideTurns) if (t) m.set(k, t);
     return m;
-  }, [gearTurns, history]);
+  }, [gearTurns, history, outsideTurns]);
   const texts = useMemo(() => new Map([...turns].map(([k, t]) => [k, t.map((x) => x.text).join("\n")])), [turns]);
-  const chats = useMemo(() => listChats(sessions, history, engineLabel), [sessions, history]);
+  const chats = useMemo(() => listChats(sessions, history, engineLabel, notInGear(outside, history)), [sessions, history, outside]);
   const hits = useMemo(() => searchChats(query, chats, (k) => texts.get(k)), [query, chats, texts]);
   const current = hits.find((h) => h.chat.key === picked)?.chat ?? hits[0]?.chat ?? null;
   const shown = current ? (turns.get(current.key) ?? []) : [];
+
+  useEffect(() => {
+    if (current?.kind !== "terminal" || outsideTurns.has(current.key)) return;
+    const { key, id } = current;
+    setOutsideTurns((m) => new Map(m).set(key, null));
+    readTerminalSession(id).then(
+      (t) => setOutsideTurns((m) => new Map(m).set(key, t.turns)),
+      () => setOutsideTurns((m) => new Map(m).set(key, [])),
+    );
+  }, [current, outsideTurns]);
 
   useEffect(() => {
     setRenaming(false);
@@ -104,7 +135,9 @@ function Library() {
 
   const close = () => useChatLibrary.setState({ open: false });
   const act = (c: ChatEntry) => {
-    openChat(c);
+    const s = c.kind === "terminal" ? outside.find((x) => x.id === c.id) : undefined;
+    if (s) void openTerminalSession(s);
+    else openChat(c);
     close();
   };
   const move = (by: number) => {
@@ -196,8 +229,12 @@ function Library() {
                 ) : (
                   <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium">{current.title}</span>
                 )}
-                <Tool icon={PencilEdit02Icon} label="Rename" onClick={() => setRenaming(true)} />
-                <Tool icon={current.pinned ? PinOffIcon : PinIcon} label={current.pinned ? "Unpin" : "Pin to the top"} onClick={() => pin(current)} />
+                {current.kind !== "terminal" && (
+                  <>
+                    <Tool icon={PencilEdit02Icon} label="Rename" onClick={() => setRenaming(true)} />
+                    <Tool icon={current.pinned ? PinOffIcon : PinIcon} label={current.pinned ? "Unpin" : "Pin to the top"} onClick={() => pin(current)} />
+                  </>
+                )}
                 <Tool icon={Download01Icon} label="Save as Markdown" onClick={() => download(current.title, toMarkdown(current.title, shown, current.engine))} />
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -222,7 +259,7 @@ function Library() {
                     ))}
                   </DropdownMenuContent>
                 </DropdownMenu>
-                <button
+                {current.kind !== "terminal" && <button
                   type="button"
                   title="Delete this chat"
                   aria-label="Delete this chat"
@@ -232,13 +269,13 @@ function Library() {
                 >
                   <HugeiconsIcon icon={Delete02Icon} size={13} />
                   {confirming && "Delete for good?"}
-                </button>
+                </button>}
                 <button type="button" onClick={() => act(current)} className="ml-1 rounded-lg bg-primary px-2.5 py-1 text-[11.5px] font-medium text-primary-foreground hover:bg-primary/90">
-                  Open
+                  {current.kind === "terminal" ? "Continue here" : "Open"}
                 </button>
               </div>
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 text-[12.5px]" key={current.key}>
-                {current.kind === "gear" && !gearTurns && <p className="text-muted-foreground">Loading…</p>}
+                {((current.kind === "gear" && !gearTurns) || (current.kind === "terminal" && !outsideTurns.get(current.key))) && <p className="text-muted-foreground">Loading…</p>}
                 {shown.slice(-60).map((t, i) => (
                   <div key={i}>
                     <div className="mb-0.5 text-[10.5px] text-muted-foreground">{t.who === "you" ? "You" : current.engine}</div>
