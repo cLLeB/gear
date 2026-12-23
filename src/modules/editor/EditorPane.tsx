@@ -62,7 +62,7 @@ import { initVimGlobals, vimHandlersExtension } from "./lib/vim";
 
 initVimGlobals();
 import { resolveLanguage } from "./lib/languageResolver";
-import { clearActiveEditor, registerEditorView, setActiveEditor, unregisterEditorView } from "./lib/activeEditor";
+import { clearActiveEditor, noteDocChanged, registerEditorView, setActiveEditor, unregisterEditorView } from "./lib/activeEditor";
 import { codeActionsKeymap } from "./lib/codeActions";
 import { quickFixes } from "./lib/quickFix";
 import { snippets } from "./lib/snippets/library";
@@ -98,6 +98,11 @@ import { nextEdit } from "./lib/autocomplete/nextEdit";
 import { linkedTags } from "./lib/linkedTags";
 import { getKey } from "@/modules/ai/lib/keyring";
 import { onKeysChanged } from "@/modules/settings/store";
+
+/** Lets other panes follow the text as it changes (the Markdown page). */
+const docSignal = EditorView.updateListener.of((u) => {
+  if (u.docChanged) noteDocChanged(u.view);
+});
 
 export type EditorSearchFlags = {
   caseSensitive: boolean;
@@ -409,6 +414,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
     );
     const extensions = useMemo(
       () => [
+        docSignal,
         // basicSetup is added before user extensions by @uiw/react-codemirror,
         // so we must elevate vim's precedence to win the keymap.
         vimCompartment.of(

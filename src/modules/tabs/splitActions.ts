@@ -51,15 +51,24 @@ export function openToSide(id: number, dir?: SplitDirection): boolean {
   return putOnSide(id, prev ? otherSide(prev.focus) : "second", dir ?? prev?.dir ?? "row");
 }
 
+export interface ToSide {
+  /** Opens Markdown as text rather than as a page. */
+  raw?: boolean;
+  /** Side for the file when nothing is split yet; the right one by default. */
+  side?: SplitSide;
+  /** Leaves the keyboard where it is. */
+  stay?: boolean;
+}
+
 /** Opens a file beside whatever is active now. */
-export function openFileToSide(path: string): void {
+export function openFileToSide(path: string, { raw, side: first = "second", stay }: ToSide = {}): void {
   const before = app().activeTabId();
   const prev = currentSplit();
-  const id = app().openTab(path);
+  const id = app().openTab(path, raw);
   if (id === null || id === before) return;
-  const side = prev ? otherSide(prev.focus) : "second";
+  const side = prev ? otherSide(prev.focus) : first;
   if (prev?.[otherSide(side)] === id) return;
-  apply(placeOn(prev, id, side, before, prev?.dir ?? "row"), id);
+  apply(placeOn(prev, id, side, before, prev?.dir ?? "row"), stay ? before : id);
 }
 
 export function closeSplit(): void {

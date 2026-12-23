@@ -1030,12 +1030,12 @@ export default function App() {
 		};
 	}, []);
 
-	// Watch parent dirs of open editor files so external changes trigger reload.
+	// Watch parent dirs of open files so external changes trigger reload.
 	const editorWatchRef = useRef<Set<string>>(new Set());
 	useEffect(() => {
 		const newDirs = new Set<string>();
 		for (const t of tabs) {
-			if (t.kind === "editor") {
+			if (t.kind === "editor" || t.kind === "markdown") {
 				const d = dirname(t.path);
 				if (d) newDirs.add(d);
 			}
@@ -2206,6 +2206,7 @@ export default function App() {
 	// go through refs so the registration never goes stale between renders.
 	const bridgeDeps = useRef({
 		handleOpenFile,
+		openFileTab,
 		openControlFile,
 		newTab,
 		openPreviewTab,
@@ -2226,6 +2227,7 @@ export default function App() {
 	});
 	bridgeDeps.current = {
 		handleOpenFile,
+		openFileTab,
 		openControlFile,
 		newTab,
 		openPreviewTab,
@@ -2306,7 +2308,8 @@ export default function App() {
 			tabs: () => tabsRef.current,
 			activeTabId: () => activeIdRef.current,
 			activateTab: (id) => d().setActiveId(id),
-			openTab: (path) => d().handleOpenFile(path, true),
+			openTab: (path, raw) =>
+				raw ? d().openFileTab(path, true) : d().handleOpenFile(path, true),
 			focusActiveTab: () => {
 				// After the switch has been drawn.
 				requestAnimationFrame(() => {

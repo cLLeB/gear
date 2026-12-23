@@ -1,22 +1,16 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { type ComponentProps, type MouseEvent, useMemo, useRef } from "react";
+import { defaultRehypePlugins, Streamdown } from "streamdown";
+import { app } from "@/app/appBridge";
 import { MarkdownCode } from "@/components/ai-elements/markdown-code";
 import { cn } from "@/lib/utils";
-import { currentWorkspaceEnv } from "@/modules/workspace";
-import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
-import { Streamdown } from "streamdown";
-import { MarkdownLink } from "./MarkdownLink";
+import { openFileToSide } from "@/modules/tabs/splitActions";
+import { MarkdownLink, type MarkdownLinkProps } from "./MarkdownLink";
+import { headingSlug, localTarget, rehypeSourceLines, rehypeWrittenAddresses, withoutFrontMatter } from "./model";
+import { useEditorFor, useMarkdownSource } from "./useMarkdownSource";
+import { useScrollSync } from "./useScrollSync";
 
-type ReadResult =
-  | { kind: "text"; content: string; size: number }
-  | { kind: "binary"; size: number }
-  | { kind: "toolarge"; size: number; limit: number };
-
-type Status =
-  | { kind: "loading" }
-  | { kind: "ready"; content: string }
-  | { kind: "binary" }
-  | { kind: "toolarge"; size: number; limit: number }
-  | { kind: "error"; message: string };
+type Written = { "data-written"?: string };
 
 type Props = {
   path: string;
@@ -24,89 +18,95 @@ type Props = {
   onEditRaw?: () => void;
 };
 
-const components = { a: MarkdownLink, code: MarkdownCode };
+// After the page is cleaned of unsafe HTML, which would take these marks out.
+const { harden, ...cleaning } = defaultRehypePlugins;
+const rehypePlugins = [...Object.values(cleaning), rehypeWrittenAddresses, harden, rehypeSourceLines];
+
+const button = "rounded px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent/40 hover:text-foreground";
 
 export function MarkdownPreviewPane({ path, visible, onEditRaw }: Props) {
-  const [status, setStatus] = useState<Status>({ kind: "loading" });
+  const page = useRef<HTMLDivElement>(null);
+  const editor = useEditorFor(path);
+  const source = useMarkdownSource(path, editor, visible);
+  const { goToLine } = useScrollSync(page, editor, visible && source.kind === "ready");
 
-  useEffect(() => {
-    let cancelled = false;
-    setStatus({ kind: "loading" });
-    invoke<ReadResult>("fs_read_file", {
-      path,
-      workspace: currentWorkspaceEnv(),
-    })
-      .then((res) => {
-        if (cancelled) return;
-        if (res.kind === "text") {
-          setStatus({ kind: "ready", content: res.content });
-        } else if (res.kind === "binary") {
-          setStatus({ kind: "binary" });
-        } else {
-          setStatus({
-            kind: "toolarge",
-            size: res.size,
-            limit: res.limit,
-          });
-        }
-      })
-      .catch((e) => {
-        if (!cancelled) setStatus({ kind: "error", message: String(e) });
-      });
-    return () => {
-      cancelled = true;
+  const components = useMemo(() => {
+    const goToAnchor = (anchor: string) => {
+      const want = headingSlug(safeDecode(anchor));
+      const heading = [...(page.current?.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6") ?? [])].find((h) => headingSlug(h.textContent ?? "") === want);
+      heading?.scrollIntoView({ block: "start", behavior: "smooth" });
+    };
+    return {
+      code: MarkdownCode,
+      a: ({ "data-written": written, ...props }: MarkdownLinkProps & Written) => {
+        const href = written ?? props.href ?? "";
+        const file = localTarget(path, href, app().workspaceRoot());
+        if (!file && !href.startsWith("#")) return <MarkdownLink {...props} />;
+        return (
+          <MarkdownLink
+            {...props}
+            title={props.title ?? file?.path}
+            onClick={(e) => {
+              e.preventDefault();
+              if (!file) goToAnchor(href.slice(1));
+              else if (e.ctrlKey || e.metaKey) openFileToSide(file.path);
+              else app().openFile(file.path);
+            }}
+          />
+        );
+      },
+      img: ({ node: _node, src, alt, "data-written": written, ...props }: ComponentProps<"img"> & Written & { node?: unknown }) => {
+        const file = localTarget(path, written ?? (typeof src === "string" ? src : ""), app().workspaceRoot());
+        return <img {...props} alt={alt ?? ""} src={file ? convertFileSrc(file.path) : src} className="inline-block max-w-full rounded-md" loading="lazy" />;
+      },
     };
   }, [path]);
 
+  const onDoubleClick = (e: MouseEvent) => {
+    const line = Number((e.target as HTMLElement).closest<HTMLElement>("[data-line]")?.dataset.line);
+    if (!line || !editor) return;
+    window.getSelection()?.removeAllRanges();
+    goToLine(line);
+  };
+
+  const content = source.kind === "ready" ? source.content : null;
+  const shown = useMemo(() => (content === null ? "" : withoutFrontMatter(content)), [content]);
+
   return (
-    <div
-      className={cn(
-        "flex h-full w-full flex-col overflow-hidden rounded-md border border-border/60 bg-background",
-        !visible && "pointer-events-none",
-      )}
-    >
+    <div className={cn("flex h-full w-full flex-col overflow-hidden rounded-md border border-border/60 bg-background", !visible && "pointer-events-none")}>
       {onEditRaw && (
         <div className="flex shrink-0 items-center justify-end border-b border-border/50 px-2 py-1">
-          <button
-            type="button"
-            onClick={onEditRaw}
-            className="rounded px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent/40 hover:text-foreground"
-            title="Open the raw Markdown in the code editor"
-          >
+          <button type="button" onClick={() => openFileToSide(path, { raw: true, side: "first" })} className={button} title="Edit the Markdown with this page beside it, updated as you type">
+            Edit beside
+          </button>
+          <button type="button" onClick={onEditRaw} className={button} title="Open the raw Markdown in the code editor">
             Edit raw
           </button>
         </div>
       )}
-      <div className="flex-1 overflow-auto px-6 py-4">
-        {status.kind === "loading" && (
-          <p className="text-[12px] text-muted-foreground">Loading…</p>
-        )}
-        {status.kind === "error" && (
-          <p className="text-[12px] text-destructive">
-            Failed to read file: {status.message}
-          </p>
-        )}
-        {status.kind === "binary" && (
+      <div ref={page} className="min-h-0 flex-1 overflow-auto px-6 py-4" onDoubleClick={onDoubleClick} title={editor ? "Double-click to go to that line in the editor" : undefined} data-markdown-page>
+        {source.kind === "loading" && <p className="text-[12px] text-muted-foreground">Loading…</p>}
+        {source.kind === "error" && <p className="text-[12px] text-destructive">Failed to read file: {source.message}</p>}
+        {source.kind === "binary" && <p className="text-[12px] text-muted-foreground">Binary file — cannot render as markdown.</p>}
+        {source.kind === "toolarge" && (
           <p className="text-[12px] text-muted-foreground">
-            Binary file — cannot render as markdown.
+            File is {source.size} bytes; limit {source.limit}.
           </p>
         )}
-        {status.kind === "toolarge" && (
-          <p className="text-[12px] text-muted-foreground">
-            File is {status.size} bytes; limit {status.limit}.
-          </p>
-        )}
-        {status.kind === "ready" && (
-          <Streamdown
-            className="prose-sm [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
-            components={components}
-            mode="static"
-            parseIncompleteMarkdown={false}
-          >
-            {status.content}
+        {source.kind === "ready" && (
+          <Streamdown className="prose-sm [&>*:first-child]:mt-0 [&>*:last-child]:mb-0" components={components} rehypePlugins={rehypePlugins} mode="static" parseIncompleteMarkdown={false}>
+            {shown}
           </Streamdown>
         )}
       </div>
     </div>
   );
+}
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
 }

@@ -11,6 +11,7 @@ import {
   Message02Icon,
   MoreHorizontalIcon,
   PlayIcon,
+  ViewIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { invoke } from "@tauri-apps/api/core";
@@ -49,6 +50,7 @@ import type { Tab } from "./lib/useTabs";
 
 type ShellProfile = { name: string; path: string };
 import type { SplitView } from "./lib/splitView";
+import { isMarkdownFile, previewBeside } from "@/modules/markdown/actions";
 import { openToSide } from "./splitActions";
 import { TAB_MIME } from "./tabDrag";
 
@@ -400,6 +402,19 @@ export function TabBar({
           )}
         >
           <HugeiconsIcon icon={PlayIcon} size={14} strokeWidth={2} />
+        </Button>
+      )}
+      {activeTab?.kind === "editor" && isMarkdownFile(activeTab.path) && (
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => previewBeside(activeTab.path)}
+          aria-label="Show the page beside"
+          title="Show the page beside, updated as you type"
+          className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+          data-markdown-beside
+        >
+          <HugeiconsIcon icon={ViewIcon} size={14} strokeWidth={1.75} />
         </Button>
       )}
       <NewTabMenu

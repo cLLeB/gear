@@ -106,9 +106,35 @@ export function dirtyEditors(): { path: string; text: string }[] {
 /** The file behind an editor: whether it has unsaved changes, and saving it. */
 export const editorFile = (view: EditorView): EditorFile | null => files.get(view) ?? null;
 
+const watchers = new Set<() => void>();
+
+/** Calls `fn` whenever an editor opens or closes. */
+export function onEditorsChanged(fn: () => void): () => void {
+  watchers.add(fn);
+  return () => void watchers.delete(fn);
+}
+
+const typed = new Map<EditorView, Set<() => void>>();
+
+/** Told by the editor itself: listeners added to a view are lost when it is reconfigured. */
+export function noteDocChanged(view: EditorView): void {
+  for (const fn of typed.get(view) ?? []) fn();
+}
+
+/** Calls `fn` after every change to the text of `view`. */
+export function onDocChanged(view: EditorView, fn: () => void): () => void {
+  const fns = typed.get(view) ?? new Set();
+  typed.set(view, fns.add(fn));
+  return () => {
+    fns.delete(fn);
+    if (!fns.size) typed.delete(view);
+  };
+}
+
 export function registerEditorView(path: string, view: EditorView, file?: EditorFile): void {
   if (file) files.set(view, file);
   paths.set(view, path);
+  for (const fn of watchers) queueMicrotask(fn);
   const k = pathKey(path);
   byPath.set(k, [...(byPath.get(k) ?? []).filter((v) => v !== view), view]);
 }
@@ -119,6 +145,7 @@ export function unregisterEditorView(view: EditorView): void {
     if (rest.length) byPath.set(k, rest);
     else byPath.delete(k);
   }
+  for (const fn of watchers) queueMicrotask(fn);
 }
 
 /** The editor showing `path`: the one on screen when there are several, else the latest. */

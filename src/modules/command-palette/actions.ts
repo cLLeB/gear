@@ -38,6 +38,7 @@ import { TERMINAL_FEATURE_ACTIONS } from "@/modules/terminal/features";
 import { RUN_TASK_ACTIONS } from "@/modules/run/taskActions";
 import { RUN_FILE_ACTIONS } from "@/modules/run/runActions";
 import { WORKSPACE_ACTIONS } from "@/modules/workspace/actions";
+import { MARKDOWN_ACTIONS } from "@/modules/markdown/actions";
 import { SPLIT_ACTIONS } from "@/modules/tabs/splitActions";
 import { pickClosedTab, TAB_ACTIONS } from "@/modules/tabs/tabActions";
 import { deleteSavedLayout, openSavedLayout, saveCurrentLayout } from "@/modules/tabs/layoutActions";
@@ -571,7 +572,7 @@ export function createCommandPaletteActions(
       run: () => void action.run(),
       deferRun: true,
     })),
-    ...[...THEME_ACTIONS, ...NOTIFICATION_ACTIONS, ...UI_ACTIONS].map((action): CommandPaletteAction => ({
+    ...[...THEME_ACTIONS, ...NOTIFICATION_ACTIONS, ...UI_ACTIONS, ...MARKDOWN_ACTIONS].map((action): CommandPaletteAction => ({
       id: action.id,
       label: action.label,
       group: "View",
