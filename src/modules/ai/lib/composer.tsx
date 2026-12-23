@@ -13,6 +13,8 @@ import { tryRunSlashCommand, type SlashCommandMeta } from "./slashCommands";
 import { getOrCreateChat, useChatStore } from "../store/chatStore";
 import { useSnippetsStore } from "../store/snippetsStore";
 import { useAcpStore } from "../acp/store";
+import { enqueue } from "../store/queueStore";
+import type { UIMessage } from "ai";
 import { startTurn } from "./checkpoints";
 import { AI_ATTACH_EVENT, type AiAttachDetail } from "./sendToAi";
 import { ambientNote } from "./ambientContext";
@@ -310,9 +312,6 @@ export function AiComposerProvider({ children }: ProviderProps) {
   };
 
   const submit = () => {
-    // Gear's own agent can't take a second message mid-turn; the subscription
-    // agents queue it and send it when the turn ends.
-    if (isBusy && engine === "gear") return;
     const trimmed = value.trim();
     if (
       !trimmed &&
@@ -435,6 +434,18 @@ export function AiComposerProvider({ children }: ProviderProps) {
     }
 
     if (!sessionId) return;
+    const clear = () => {
+      setValue("");
+      setFiles([]);
+      setPickedSnippets([]);
+      setPickedCommands([]);
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    };
+    // Mid-run (or while a tool waits for approval) it goes in after the current step.
+    if (isBusy || status === "awaiting-approval") {
+      enqueue(sessionId, parts as UIMessage["parts"]);
+      return clear();
+    }
     const chat = getOrCreateChat(sessionId);
     // Gear's own agent: this message starts a checkpoint turn too.
     const checkpoint = startTurn();
@@ -444,12 +455,7 @@ export function AiComposerProvider({ children }: ProviderProps) {
     const store = useChatStore.getState();
     store.patchAgentMeta({ hitStepCap: false, compactionNotice: null });
     if (!store.mini.open) store.openMini();
-    setValue("");
-    setFiles([]);
-    setPickedSnippets([]);
-    setPickedCommands([]);
-    // Re-focus immediately after submit so the user can type a follow-up
-    requestAnimationFrame(() => textareaRef.current?.focus());
+    clear();
   };
 
   // Other parts of the app hand things to the agent (a failed run, a terminal error).
@@ -478,7 +484,6 @@ export function AiComposerProvider({ children }: ProviderProps) {
   };
 
   const canSend =
-    (!isBusy || engine !== "gear") &&
     (value.trim().length > 0 ||
       files.length > 0 ||
       pickedSnippets.length > 0 ||

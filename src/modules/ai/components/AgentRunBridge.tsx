@@ -2,7 +2,9 @@ import { useChat, type UIMessage } from "@ai-sdk/react";
 import type { ToolUIPart, UIMessagePart } from "ai";
 import { useEffect, useMemo, useRef } from "react";
 import { native } from "../lib/native";
+import { startTurn } from "../lib/checkpoints";
 import { useAskStore } from "../store/askStore";
+import { takeQueued, useQueueStore } from "../store/queueStore";
 import { checkReadable } from "../lib/security";
 import { resolvePath } from "../tools/tools";
 import {
@@ -122,6 +124,19 @@ function Bridge({
       ...(runStatus === "idle" ? { error: null } : {}),
     });
   }, [status, approvalsPending, patch]);
+
+  // The run paused (or ended): send what the user wrote meanwhile. After an
+  // error it stays queued, so nothing is sent into a broken conversation.
+  const queued = useQueueStore((s) => s.queued);
+  useEffect(() => {
+    if (status !== "ready" || approvalsPending > 0) return;
+    // Just answered: the run is about to resume with that answer first.
+    const last = messages[messages.length - 1];
+    if (last?.parts.some((p) => (p as { state?: string }).state === "approval-responded")) return;
+    const next = takeQueued(sessionId);
+    if (!next) return;
+    void chat.sendMessage({ role: "user", parts: next.parts, metadata: { checkpoint: startTurn(), steering: true } } as Parameters<typeof chat.sendMessage>[0]);
+  }, [status, approvalsPending, queued, sessionId, chat, messages]);
 
   useEffect(() => {
     if (approvalsPending > 0) openMini();

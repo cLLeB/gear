@@ -456,8 +456,8 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                     </Button>
                   )}
                   {/* While the agent works, a written message can still go: it is queued. */}
-                  {(!c.isBusy || (engine !== "gear" && c.canSend)) && (
-                    <Button type="button" size="icon" onClick={c.submit} disabled={!c.canSend} className="size-7 shrink-0 rounded-lg" aria-label={c.isBusy ? "Queue" : "Send"} title={c.isBusy ? `Queue: sent when ${engineLabel(engine)} finishes (Enter)` : "Send (Enter)"}>
+                  {(!c.isBusy || c.canSend) && (
+                    <Button type="button" size="icon" onClick={c.submit} disabled={!c.canSend} className="size-7 shrink-0 rounded-lg" aria-label={c.isBusy ? "Queue" : "Send"} title={c.isBusy ? (engine === "gear" ? "Send: Gear reads it after its current step (Enter)" : `Queue: sent when ${engineLabel(engine)} finishes (Enter)`) : "Send (Enter)"}>
                       <HugeiconsIcon icon={ArrowUp02Icon} size={14} strokeWidth={2} />
                     </Button>
                   )}

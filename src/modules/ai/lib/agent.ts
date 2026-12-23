@@ -30,6 +30,7 @@ import { mcpInstructions, mcpTools } from "../mcp/manager";
 import { buildWebFetchTool, buildWebSearchTool } from "../tools/web";
 import { loadLibrary, skillsPrompt } from "../custom/library";
 import { buildSkillTools } from "../tools/skill";
+import { hasQueued } from "../store/queueStore";
 import { effortProviderOptions } from "./effort";
 import { modelSummarizer, summarizeIfNeeded } from "./summarize";
 import { usePreferencesStore } from "@/modules/settings/preferences";
@@ -434,7 +435,8 @@ export async function runAgentStream(opts: RunAgentOptions) {
     system: prompt.system,
     messages: prompt.messages,
     tools: { ...extraTools, ...buildTools(opts.toolContext) },
-    stopWhen: stepCountIs(maxSteps),
+    // A message written meanwhile is taken up right after the current step.
+    stopWhen: [stepCountIs(maxSteps), () => hasQueued(opts.toolContext.getSessionId())],
     // Long runs grow inside one turn too: summarize between steps when needed.
     prepareStep: async ({ messages }) => {
       const s = await summarizeIfNeeded(messages, contextLimit, summarizer, opts.abortSignal);

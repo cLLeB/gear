@@ -41,6 +41,7 @@ import { AiInputBar } from "./AiInputBar";
 import { PanelEmptyState } from "./panelParts";
 import { exportConversationAsMarkdown } from "../lib/exportConversation";
 import { usePreferencesStore } from "@/modules/settings/preferences";
+import { GearQueuedMessages } from "../acp/QueuedMessages";
 import { usePlanStore } from "../store/planStore";
 import { AgentSwitcher } from "./AgentSwitcher";
 import { AiChatView } from "./AiChat";
@@ -264,6 +265,7 @@ function Body({
       </div>
 
       <TodoStrip sessionId={sessionId} />
+      <GearQueuedMessages />
     </>
   );
 }

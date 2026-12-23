@@ -3,6 +3,7 @@ import { type ModelId } from "../config";
 import { runAgentStream, type AgentUsageDelta } from "./agent";
 import type { ProviderKeys } from "./keyring";
 import { formatAiError } from "./errors";
+import { markSteering } from "../store/queueStore";
 import { native } from "./native";
 import type { ToolContext } from "../tools/tools";
 
@@ -101,9 +102,10 @@ export function createContextAwareTransport(deps: Deps) {
     const live = deps.getLive();
     const projectMemory = await readProjectRules(live.workspaceRoot);
     const envBlock = formatEnvBlock(live);
+    const marked = markSteering(options.messages);
     const messagesForRun = envBlock
-      ? injectEnvIntoLastUser(options.messages, envBlock)
-      : options.messages;
+      ? injectEnvIntoLastUser(marked, envBlock)
+      : marked;
     const result = await runAgentStream({
       keys: deps.getKeys(),
       modelId: deps.getModelId(),
