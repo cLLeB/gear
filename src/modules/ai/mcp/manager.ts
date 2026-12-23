@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { jsonSchema, tool, type Tool } from "ai";
 import { create } from "zustand";
 import { native } from "../lib/native";
+import { needsApproval } from "../lib/permissions";
 import { McpConnection, resultToModel, type McpTool } from "./client";
 import { mergeServers, parseMcpConfig, toolName, type McpServerConfig } from "./config";
 
@@ -132,7 +133,7 @@ export async function mcpTools(root: string | null): Promise<Record<string, Tool
       out[name] = tool({
         description: `[MCP: ${server}] ${t.description ?? t.title ?? t.name}`.slice(0, 1024),
         inputSchema: jsonSchema(normalizeSchema(t.inputSchema)),
-        needsApproval: !readOnly,
+        needsApproval: (input) => !readOnly && needsApproval(name, (input ?? {}) as Record<string, unknown>, { root, resolve: () => null }),
         execute: async (args) => {
           try {
             return resultToModel(await conn.callTool(t.name, args));

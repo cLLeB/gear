@@ -1,0 +1,183 @@
+// What Gear's own agent may do without asking: a mode for the whole chat, and
+// rules the user adds with "Always allow" on an approval card.
+
+import { create } from "zustand";
+import { usePlanStore } from "../store/planStore";
+
+/** plan is kept by the plan store; it is listed with the others in the UI. */
+export type PermissionMode = "ask" | "edits" | "auto";
+
+/** A tool the user always allows in one workspace; commands by their first words. */
+export interface PermissionRule {
+  tool: string;
+  /** For commands: the words it must start with, e.g. "npm test". */
+  prefix?: string;
+  /** Workspace root the rule belongs to. */
+  root: string;
+}
+
+const MODE_KEY = "gear.ai.permissionMode";
+const RULES_KEY = "gear.ai.permissionRules";
+const EDIT_TOOLS = new Set(["edit", "multi_edit", "write_file", "create_directory"]);
+const COMMAND_TOOLS = new Set(["bash_run", "bash_background"]);
+
+function read<T>(key: string, fallback: T, ok: (v: unknown) => boolean): T {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+    return ok(v) ? (v as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+const write = (key: string, v: unknown) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(v));
+  } catch {
+    /* applies to this session only */
+  }
+};
+
+interface PermissionState {
+  mode: PermissionMode;
+  rules: PermissionRule[];
+  setMode: (m: PermissionMode) => void;
+  addRule: (r: PermissionRule) => void;
+  removeRule: (r: PermissionRule) => void;
+}
+
+const same = (a: PermissionRule, b: PermissionRule) => a.tool === b.tool && a.prefix === b.prefix && normalize(a.root) === normalize(b.root);
+
+export const usePermissions = create<PermissionState>((set, get) => ({
+  mode: read<PermissionMode>(MODE_KEY, "ask", (v) => v === "ask" || v === "edits" || v === "auto"),
+  rules: read<PermissionRule[]>(RULES_KEY, [], Array.isArray),
+  setMode: (mode) => {
+    write(MODE_KEY, mode);
+    set({ mode });
+  },
+  addRule: (r) => {
+    if (get().rules.some((x) => same(x, r))) return;
+    const rules = [...get().rules, r];
+    write(RULES_KEY, rules);
+    set({ rules });
+  },
+  removeRule: (r) => {
+    const rules = get().rules.filter((x) => !same(x, r));
+    write(RULES_KEY, rules);
+    set({ rules });
+  },
+}));
+
+/** Forward slashes, "." and ".." resolved, no trailing slash; Windows paths lower-cased. */
+export function normalize(path: string): string {
+  const p = path.replace(/\\/g, "/");
+  const out: string[] = [];
+  for (const part of p.split("/")) {
+    if (part === "." || (part === "" && out.length)) continue;
+    if (part === ".." && out.length && out[out.length - 1] !== "") out.pop();
+    else out.push(part);
+  }
+  const s = out.join("/");
+  return /^[a-zA-Z]:/.test(s) ? s.toLowerCase() : s;
+}
+
+export function isInside(path: string, root: string | null): boolean {
+  if (!root) return false;
+  const p = normalize(path);
+  const r = normalize(root);
+  return p === r || p.startsWith(`${r}/`);
+}
+
+/** Anything that chains, substitutes or redirects: the first words no longer say what runs. */
+const COMPOUND = /[;&|<>`\n\r]|\$\(|\$\{|%\w+%/;
+
+/** Commands that destroy work, publish, or reach beyond the project: always asked, even in auto mode. */
+const RISKY = [
+  /\b(rm|rmdir|del|erase|rd|remove-item|ri|shred|unlink|truncate|format|clear-content)\b/i,
+  /\b(sudo|su|doas|runas|chmod|chown|icacls|takeown|kill|pkill|killall|taskkill|stop-process|shutdown|reboot|restart-computer|reg|regedit|setx|schtasks|crontab|systemctl|launchctl)\b/i,
+  /\bgit\b.*\b(push|reset|clean|rebase|filter-branch|restore|checkout|switch|stash|branch\s+-[dD]|tag\s+-d|remote|config|gc|update-ref)\b/i,
+  /\b(npm|pnpm|yarn|bun|cargo|gem|twine|poetry|uv)\b.*\b(publish|unpublish|login|logout|yank|owner|token)\b/i,
+  /\b(gh|glab|az|aws|gcloud|kubectl|helm|terraform|pulumi|docker|podman|vercel|netlify|flyctl|fly|heroku|wrangler|firebase|supabase)\b/i,
+  /\b(ssh|scp|sftp|rsync|nc|ncat|telnet|ftp|curl|wget|invoke-webrequest|iwr|invoke-restmethod|irm|start-bitstransfer)\b/i,
+  /\b(psql|mysql|mongosh?|redis-cli|sqlcmd|sqlite3)\b/i,
+  // Inline code, bulk deletion, and writing outside the project.
+  /\b(node|deno|bun|python3?|py|perl|ruby|php|bash|sh|zsh|pwsh|powershell|cmd)\b.*\s(-e|-c|-r|-command|-encodedcommand|-enc|\/c|\/k|eval)(\s|$)/i,
+  /\bfind\b.*\s-(delete|exec|execdir|ok)\b|\bxargs\b/i,
+  />{1,2}\s*["']?(\/(?!dev\/null)|~|\\|[a-z]:|\.\.|\$)/i,
+  /\b(eval|iex|invoke-expression|base64|start-process)\b/i,
+  /\.env\b|\bid_rsa\b|\.ssh\b|\.aws\b|\.npmrc\b/i,
+  /(^|\s)(-f|--force|--hard|--no-verify)(\s|=|$)/i,
+];
+
+export function isRisky(command: string): boolean {
+  return /\$\(|`/.test(command) || RISKY.some((re) => re.test(command));
+}
+
+/** The words an "Always allow" rule keeps: the program and its subcommand, never its arguments. */
+export function rulePrefix(command: string): string | null {
+  const c = command.trim();
+  if (!c || COMPOUND.test(c) || isRisky(c)) return null;
+  const words = c.split(/\s+/);
+  const runner = /^(npm|pnpm|yarn|bun|npx|pnpx|bunx|cargo|go|git|make|just|task|python3?|py|node|deno|dotnet|mvn|gradle|gradlew|uv|poetry|rake|bundle|composer|php|mix|flutter|dart|swift|zig)$/i;
+  if (!runner.test(words[0].replace(/^\.\//, ""))) return words[0];
+  // "npm run build", not every "npm run"; and a bare interpreter would allow any script.
+  const n = /^(run|exec|dlx|x)$/i.test(words[1] ?? "") ? 3 : 2;
+  return words.length >= n ? words.slice(0, n).join(" ") : null;
+}
+
+function ruleMatches(r: PermissionRule, tool: string, input: Record<string, unknown>, root: string | null): boolean {
+  if (r.tool !== tool || !root || normalize(r.root) !== normalize(root)) return false;
+  if (!COMMAND_TOOLS.has(tool)) return true;
+  const c = String(input.command ?? "").trim();
+  return !!r.prefix && !COMPOUND.test(c) && !isRisky(c) && (c === r.prefix || c.startsWith(`${r.prefix} `));
+}
+
+export interface PermissionContext {
+  root: string | null;
+  /** Absolute path for the tool's `path` input, or null when it can't be resolved. */
+  resolve: (path: string) => string | null;
+}
+
+/** Whether this call has to be approved by the user. */
+export function needsApproval(tool: string, input: Record<string, unknown>, ctx: PermissionContext): boolean {
+  const { mode, rules } = usePermissions.getState();
+  const isEdit = EDIT_TOOLS.has(tool);
+  // Plan mode only queues edits; they are reviewed together at the end.
+  const planning = usePlanStore.getState().active;
+  if (planning) return !isEdit;
+  if (isEdit) {
+    const abs = ctx.resolve(String(input.path ?? ""));
+    // Outside the project is asked in every mode.
+    if (!abs || !isInside(abs, ctx.root)) return true;
+    return mode === "ask";
+  }
+  if (rules.some((r) => ruleMatches(r, tool, input, ctx.root))) return false;
+  if (COMMAND_TOOLS.has(tool)) return mode !== "auto" || isRisky(String(input.command ?? ""));
+  return true;
+}
+
+/** The rule "Always allow" would add for a call, or null when it shouldn't be offered. */
+export function ruleFor(tool: string, input: Record<string, unknown>, root: string | null): PermissionRule | null {
+  if (!root || EDIT_TOOLS.has(tool)) return null;
+  if (COMMAND_TOOLS.has(tool)) {
+    const prefix = rulePrefix(String(input.command ?? ""));
+    return prefix ? { tool, prefix, root } : null;
+  }
+  return tool.startsWith("mcp__") ? { tool, root } : null;
+}
+
+export const isEditTool = (tool: string) => EDIT_TOOLS.has(tool);
+
+export const MODES: { id: PermissionMode | "plan"; name: string; detail: string }[] = [
+  { id: "ask", name: "Ask first", detail: "Asks before every edit and command" },
+  { id: "edits", name: "Accept edits", detail: "Edits project files freely, asks before commands" },
+  { id: "auto", name: "Auto", detail: "Also runs commands; still asks before risky ones" },
+  { id: "plan", name: "Plan", detail: "Queues every edit for one review at the end" },
+];
+
+/** The mode shown in the picker, with plan mode folded in. */
+export function setActiveMode(id: PermissionMode | "plan"): void {
+  const plan = usePlanStore.getState();
+  if (id === "plan") return plan.enable();
+  if (plan.active) plan.disable();
+  usePermissions.getState().setMode(id);
+}

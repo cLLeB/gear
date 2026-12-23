@@ -26,6 +26,7 @@ import { useAcpStore } from "../acp/store";
 import { EngineSwitcher, engineLabel } from "../acp/EngineSwitcher";
 import { AgentSwitcher } from "./AgentSwitcher";
 import { AttachMenu } from "./AttachMenu";
+import { cycleGearMode, GearModePicker } from "./GearModePicker";
 import { VoiceButton, VoiceStatus } from "@/modules/voice/VoiceButton";
 import { ModePicker } from "../acp/ModePicker";
 import { EffortDropdown, ModelDropdown } from "./AiStatusBarControls";
@@ -365,9 +366,10 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                 }}
                 onKeyDown={(e) => {
                   // Shift+Tab switches the agent's mode, as in Claude Code.
-                  if (e.key === "Tab" && e.shiftKey && !pickerOpen && useAcpStore.getState().engine !== "gear" && useAcpStore.getState().modes.length > 1) {
+                  if (e.key === "Tab" && e.shiftKey && !pickerOpen && (engine === "gear" || useAcpStore.getState().modes.length > 1)) {
                     e.preventDefault();
-                    useAcpStore.getState().cycleMode();
+                    if (engine === "gear") cycleGearMode();
+                    else useAcpStore.getState().cycleMode();
                     return;
                   }
                   if (pickerOpen) {
@@ -428,6 +430,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                 <div className="flex min-w-0 items-center gap-1">
                   <AttachMenu />
                   <ModePicker />
+                  {engine === "gear" && <GearModePicker />}
                   {engine === "gear" && <ModelDropdown />}
                   {engine === "gear" && <EffortDropdown />}
                   <div className="flex-1" />
