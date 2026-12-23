@@ -34,6 +34,8 @@ type Options = {
 
 export function useDocument({ path, onDirtyChange }: Options) {
   const [doc, setDoc] = useState<DocumentState>({ status: "loading" });
+  const docRef = useRef(doc);
+  docRef.current = doc;
   const [dirty, showDirty] = useState(false);
   const [reloadCounter, setReloadCounter] = useState(0);
 
@@ -196,40 +198,6 @@ export function useDocument({ path, onDirtyChange }: Options) {
     };
   }, [path, reloadCounter]);
 
-  /** Re-read the file from disk. No-op (silent) if the buffer is dirty —
-   *  callers shouldn't clobber unsaved user edits. Returns whether reload ran. */
-  const reload = useCallback((): boolean => {
-    if (dirtyRef.current || path === "") return false;
-    invoke<ReadResult>("fs_read_file", {
-      path,
-      workspace: currentWorkspaceEnv(),
-      force: forcedPathRef.current === path,
-    })
-      .then((res) => {
-        // Re-check dirty: typing can start while the read is in flight, and the
-        // reload must never clobber those fresh edits. Compare in LF space.
-        if (dirtyRef.current) return;
-        if (res.kind === "text" && normalizeToLf(res.content) !== savedRef.current) {
-          setReloadCounter((n) => n + 1);
-        }
-      })
-      .catch(() => {});
-    return true;
-  }, [path]);
-
-  // Re-read a too-large file past the normal limit. Bound to this path, so a
-  // later reload keeps honoring the choice while a file switch clears it.
-  const openAnyway = useCallback(() => {
-    forcedPathRef.current = path;
-    setReloadCounter((n) => n + 1);
-  }, [path]);
-
-  const save = useCallback(async (): Promise<boolean> => {
-    clearAutoSaveTimer();
-    if (bufferRef.current === savedRef.current) return true;
-    return saveNow();
-  }, [clearAutoSaveTimer, saveNow]);
-
   // Adopt externally formatted disk content as the new saved baseline before
   // the matching editor dispatch lands, so the buffer never flashes dirty. The
   // formatter's own write becomes the known mtime, or the next save would
@@ -245,6 +213,49 @@ export function useDocument({ path, onDirtyChange }: Options) {
     },
     [],
   );
+
+  /** Re-read the file from disk. No-op (silent) if the buffer is dirty —
+   *  callers shouldn't clobber unsaved user edits. Returns whether reload ran.
+   *  `takeIn` puts the new text in the open editor; without one (or when it
+   *  can't), the document is loaded anew. */
+  const reload = useCallback((takeIn?: (text: string) => boolean): boolean => {
+    if (dirtyRef.current || path === "") return false;
+    invoke<ReadResult>("fs_read_file", {
+      path,
+      workspace: currentWorkspaceEnv(),
+      force: forcedPathRef.current === path,
+    })
+      .then((res) => {
+        // Re-check dirty: typing can start while the read is in flight, and the
+        // reload must never clobber those fresh edits. Compare in LF space.
+        if (dirtyRef.current) return;
+        if (res.kind === "text" && normalizeToLf(res.content) !== savedRef.current) {
+          if (takeIn && docRef.current.status === "ready" && !forcedPathRef.current) {
+            const before = { text: savedRef.current, eol: eolRef.current, mtime: diskMtimeRef.current };
+            if (takeIn(adoptDiskText(res.content, res.mtime))) return;
+            savedRef.current = before.text;
+            eolRef.current = before.eol;
+            diskMtimeRef.current = before.mtime;
+          }
+          setReloadCounter((n) => n + 1);
+        }
+      })
+      .catch(() => {});
+    return true;
+  }, [path, adoptDiskText]);
+
+  // Re-read a too-large file past the normal limit. Bound to this path, so a
+  // later reload keeps honoring the choice while a file switch clears it.
+  const openAnyway = useCallback(() => {
+    forcedPathRef.current = path;
+    setReloadCounter((n) => n + 1);
+  }, [path]);
+
+  const save = useCallback(async (): Promise<boolean> => {
+    clearAutoSaveTimer();
+    if (bufferRef.current === savedRef.current) return true;
+    return saveNow();
+  }, [clearAutoSaveTimer, saveNow]);
 
   // Hot-exit backup, debounced separately from autosave: autosave may be off
   // entirely, and the backup still has to keep up with typing.

@@ -50,3 +50,18 @@ describe("hunkAt", () => {
     expect(hunkAt(hunks, 5, 5)?.old).toEqual(["e"]);
   });
 });
+
+describe("lineHunks", () => {
+  it("stays quick when a big file is rewritten", () => {
+    const text = (n: number, s: string) => Array.from({ length: n }, (_, i) => `${s} ${i}`).join("\n");
+    const started = performance.now();
+    const base = text(20_000, "old");
+    const current = text(20_000, "new");
+    const hunks = lineHunks(base, current);
+    expect(performance.now() - started).toBeLessThan(3000);
+    const doc = Text.of(current.split("\n"));
+    const c = revertHunk(doc, hunks[0]);
+    expect(hunks).toHaveLength(1);
+    expect(current.slice(0, c.from) + c.insert + current.slice(c.to)).toBe(base);
+  });
+});

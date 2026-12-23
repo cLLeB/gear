@@ -1,3 +1,6 @@
+import { isolateHistory } from "@codemirror/commands";
+import { diff } from "@codemirror/merge";
+import { Annotation } from "@codemirror/state";
 import { quoteShellArg } from "@/lib/shellQuote";
 import type { EditorFormatter } from "@/modules/settings/store";
 import { currentWorkspaceEnv } from "@/modules/workspace";
@@ -153,25 +156,16 @@ export async function readFileText(
   return { text: res.content, mtime: res.mtime ?? 0 };
 }
 
-// Minimal change dispatch: trimming the common prefix/suffix keeps the
-// cursor in place through CodeMirror's position mapping.
+/** Marks a change that came from the file on disk, not from the user. */
+export const fromDisk = Annotation.define<boolean>();
+
+/** Take in the text a file holds now. Only what differs is replaced, so the
+ *  cursor, the scroll position, folds and undo history stay. */
 export function applyFormattedContent(view: EditorView, next: string): void {
   const current = view.state.doc.toString();
   if (current === next) return;
-  let start = 0;
-  const minLen = Math.min(current.length, next.length);
-  while (start < minLen && current[start] === next[start]) start += 1;
-  let endCur = current.length;
-  let endNext = next.length;
-  while (
-    endCur > start &&
-    endNext > start &&
-    current[endCur - 1] === next[endNext - 1]
-  ) {
-    endCur -= 1;
-    endNext -= 1;
-  }
   view.dispatch({
-    changes: { from: start, to: endCur, insert: next.slice(start, endNext) },
+    changes: diff(current, next, { scanLimit: 1000, timeout: 200 }).map((c) => ({ from: c.fromA, to: c.toA, insert: next.slice(c.fromB, c.toB) })),
+    annotations: [fromDisk.of(true), isolateHistory.of("full")],
   });
 }

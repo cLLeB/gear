@@ -2,7 +2,7 @@
 // editor's change gutter: VS Code's "dirty diff" markers.
 
 import type { Text } from "@codemirror/state";
-import { diffLinesMyers } from "@/lib/lang/myersDiff";
+import { diff } from "@codemirror/merge";
 
 export type ChangeKind = "added" | "modified" | "deleted";
 
@@ -21,21 +21,39 @@ export interface LineHunk {
   old: string[];
 }
 
-export function lineHunks(base: string, current: string): LineHunk[] {
-  const out: LineHunk[] = [];
-  let line = 1; // current-document line of the next entry
-  let open: LineHunk | null = null;
-  for (const e of diffLinesMyers(base, current)) {
-    if (e.op === "equal") {
-      open = null;
-      line++;
-      continue;
+/** A text as one character per line, equal lines the same one; null with more different lines than there are characters. */
+function asCharacters(texts: string[][]): string[] | null {
+  const known = new Map<string, number>();
+  const out: string[] = [];
+  for (const lines of texts) {
+    const units = new Uint16Array(lines.length);
+    for (let i = 0; i < lines.length; i++) {
+      let c = known.get(lines[i]);
+      if (c === undefined) {
+        // Not the halves of surrogate pairs, which a text diff keeps together.
+        c = known.size + 1 < 0xd800 ? known.size + 1 : known.size + 1 + 0x800;
+        if (c > 0xffff) return null;
+        known.set(lines[i], c);
+      }
+      units[i] = c;
     }
-    if (!open) out.push((open = { from: line, to: line - 1, old: [] }));
-    if (e.op === "delete") open.old.push(e.value);
-    else open.to = line++;
+    let s = "";
+    for (let i = 0; i < units.length; i += 8192) s += String.fromCharCode(...units.subarray(i, i + 8192));
+    out.push(s);
   }
   return out;
+}
+
+const linesOf = (s: string) => (s.length ? s.split("\n") : []);
+
+export function lineHunks(base: string, current: string): LineHunk[] {
+  if (base === current) return [];
+  const a = linesOf(base);
+  const b = linesOf(current);
+  const chars = asCharacters([a, b]);
+  // A file rewritten from top to bottom gets a coarser answer, not a frozen window.
+  const parts = chars ? diff(chars[0], chars[1], { scanLimit: 2000, timeout: 250 }) : [{ fromA: 0, toA: a.length, fromB: 0, toB: b.length }];
+  return parts.map((p) => ({ from: p.fromB + 1, to: p.toB, old: a.slice(p.fromA, p.toA) }));
 }
 
 export function changesOf(hunks: readonly LineHunk[], lines: number): LineChange[] {

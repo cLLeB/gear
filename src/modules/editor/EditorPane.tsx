@@ -680,7 +680,13 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
           return view.state.sliceDoc(from, to);
         },
         getPath: () => path,
-        reload: () => reloadRef.current(),
+        reload: () =>
+          reloadRef.current((text) => {
+            const view = cmRef.current?.view;
+            if (!view) return false;
+            applyFormattedContent(view, text);
+            return true;
+          }),
         gotoLine: (line: number, options) => {
           pendingLineRef.current = { line, column: options?.column, focus: options?.focus ?? true };
           applyPendingGoto();
