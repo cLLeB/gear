@@ -46,8 +46,8 @@ describe("library", () => {
     files.set("C:/w/.agents/skills/hidden/SKILL.md", "---\nname: hidden\ndescription: d\ndisable-model-invocation: true\n---\nx");
     files.set("C:/w/.claude/agents/reviewer.md", "---\nname: reviewer\ndescription: Reviews code\ntools: Read, Grep, Bash\nmodel: haiku\n---\nYou review.");
     const lib = await loadLibrary("C:\\w", true);
-    expect(lib.commands.map((c) => c.name)).toEqual(["fix", "hidden", "pdf"]);
-    expect(lib.commands[0]).toMatchObject({ description: "Fix an issue", hint: "<number>" });
+    expect(lib.commands.filter((c) => c.path).map((c) => c.name)).toEqual(["fix", "hidden", "pdf"]);
+    expect(lib.commands.find((c) => c.name === "fix")).toMatchObject({ description: "Fix an issue", hint: "<number>" });
     // Only what the model may use by itself is described to it.
     expect(skillsPrompt(lib.commands)).toContain("- pdf: Work with PDFs");
     expect(skillsPrompt(lib.commands)).not.toContain("hidden");

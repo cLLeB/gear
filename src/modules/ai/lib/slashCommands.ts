@@ -32,6 +32,7 @@ import {
   Plug01Icon,
   Search01Icon,
   Share01Icon,
+  Download01Icon,
   ClaudeIcon,
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
@@ -117,6 +118,7 @@ export const SLASH_COMMANDS: Record<string, SlashCommandMeta> = {
   btw: { name: "btw", invocation: "/btw", label: "Ask something on the side: /btw what does that flag do?", icon: BubbleChatQuestionIcon },
   recap: { name: "recap", invocation: "/recap", label: "Where this chat stands", icon: ArchiveIcon },
   share: { name: "share", invocation: "/share", label: "Share this chat as a secret gist", icon: Share01Icon },
+  install: { name: "install", invocation: "/install", label: "Add skills, commands and agents from GitHub: /install owner/repo", icon: Download01Icon },
   usage: { name: "usage", invocation: "/usage", label: "Usage and monthly limit", icon: Coins01Icon },
   chats: { name: "chats", invocation: "/chats", label: "Search all chats", icon: Search01Icon },
   copy: { name: "copy", invocation: "/copy", label: "Copy the last reply", icon: Copy01Icon },
@@ -274,6 +276,9 @@ export function tryRunSlashCommand(input: string): SlashOutcome {
       void import("./aside").then((m) => m.askAside(q));
       return { kind: "handled" };
     }
+    case "install":
+      void import("../custom/install").then((m) => m.installSkills(trimmed.slice(1 + head.length)));
+      return { kind: "handled" };
     case "share":
       void import("./shareChat").then((m) => m.shareChat());
       return { kind: "handled" };

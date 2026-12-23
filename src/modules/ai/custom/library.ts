@@ -5,6 +5,7 @@
 import { homeDir } from "@tauri-apps/api/path";
 import { create } from "zustand";
 import { native } from "../lib/native";
+import { BUILTIN_COMMANDS } from "./builtin";
 import { flag, list, parseFrontmatter, str } from "./frontmatter";
 
 export interface CustomCommand {
@@ -39,7 +40,7 @@ interface Library {
   styles: { name: string; description: string; prompt: string; path: string }[];
 }
 
-export const useLibrary = create<Library>(() => ({ root: null, loadedAt: 0, commands: [], agents: [], styles: [] }));
+export const useLibrary = create<Library>(() => ({ root: null, loadedAt: 0, commands: [...BUILTIN_COMMANDS], agents: [], styles: [] }));
 
 const MAX_AGE = 10_000;
 const slash = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
@@ -91,7 +92,7 @@ export function toAgent(path: string, text: string): CustomAgent | null {
 }
 
 /** A skill folder, or a folder of them (synced and plugin skills are one level down). */
-async function skillsIn(dir: string, depth = 0): Promise<CustomCommand[]> {
+export async function skillsIn(dir: string, depth = 0): Promise<CustomCommand[]> {
   const dirs = (await entries(dir)).filter((e) => e.kind !== "file" && !e.name.startsWith("."));
   const found = await Promise.all(
     dirs.map(async (d) => {
@@ -104,7 +105,7 @@ async function skillsIn(dir: string, depth = 0): Promise<CustomCommand[]> {
   return found.flat().filter((s): s is CustomCommand => s !== null);
 }
 
-async function markdownIn(dir: string, depth = 0): Promise<{ path: string; text: string }[]> {
+export async function markdownIn(dir: string, depth = 0): Promise<{ path: string; text: string }[]> {
   const out = await Promise.all(
     (await entries(dir)).map(async (e) => {
       const path = `${dir}/${e.name}`;
@@ -125,7 +126,7 @@ export function loadLibrary(root: string | null, force = false): Promise<Library
   if (!force && now.root === root && Date.now() - now.loadedAt < MAX_AGE) return Promise.resolve(now);
   loading ??= (async () => {
     const home = slash(await homeDir().catch(() => ""));
-    const commands = new Map<string, CustomCommand>();
+    const commands = new Map<string, CustomCommand>(BUILTIN_COMMANDS.map((c) => [c.name, c]));
     const agents = new Map<string, CustomAgent>();
     const styles = new Map<string, Library["styles"][number]>();
     // Personal first, so the project's files replace them.

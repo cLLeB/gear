@@ -171,6 +171,7 @@ export const MCP_ACTIONS = [
   } },
   { id: "ai.compare", label: "AI: Give a task to several models…", keywords: ["compare", "best of", "models", "race", "arena", "side by side"], run: async () => useChatStore.getState().focusInput("/compare ") },
   { id: "ai.style", label: "AI: How it answers…", keywords: ["style", "output", "tone", "brief", "explain", "teach", "learning", "verbose"], run: async () => (await import("../lib/styles")).chooseStyle() },
+  { id: "ai.install", label: "AI: Add skills, commands and agents from GitHub…", keywords: ["skill", "plugin", "install", "marketplace", "download"], run: async () => (await import("../custom/install")).installSkills() },
   { id: "ai.images", label: "AI: Model for pictures…", keywords: ["image", "picture", "draw", "generate", "dall-e", "imagen"], run: async () => (await import("../lib/imageModels")).chooseImageModel() },
   { id: "ai.share", label: "AI: Share this chat…", keywords: ["gist", "github", "link", "export", "publish"], run: async () => (await import("../lib/shareChat")).shareChat() },
   { id: "ai.suggest", label: "AI: Suggest what to say next (on or off)", keywords: ["suggestion", "reply", "prompt", "predict", "next"], run: async () => {
