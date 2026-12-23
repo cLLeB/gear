@@ -190,12 +190,12 @@ export async function reviewCopy(id: string): Promise<void> {
   openCompare({ title: path, originalLabel: "Before", modifiedLabel: s.title, original: before.ok ? before.stdout : "", modified: after ?? "", languageHint: path });
 }
 
-/** Removes the copy and its branch, asking first when that loses work. */
-export async function removeCopy(id: string): Promise<boolean> {
+/** Removes the copy and its branch, asking first when that loses work and the user hasn't `agreed` already. */
+export async function removeCopy(id: string, agreed = false): Promise<boolean> {
   const s = copyOf(id);
   if (!s) return true;
-  if (isBusyRun(id) && !(await confirmPick(`"${s.title}" is still working`, "Stop it and delete its copy"))) return false;
-  const changes = await changesIn(s).catch(() => []);
+  if (!agreed && isBusyRun(id) && !(await confirmPick(`"${s.title}" is still working`, "Stop it and delete its copy"))) return false;
+  const changes = agreed ? [] : await changesIn(s).catch(() => []);
   if (changes.length && !(await confirmPick(`Delete the copy of "${s.title}"?`, "Delete", `Its changes to ${changes.length} file${changes.length === 1 ? "" : "s"} weren't brought over and are lost.`))) return false;
   useChatStore.getState().stopSession(id);
   const { top, folder, branch } = s.copy;

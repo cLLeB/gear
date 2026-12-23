@@ -169,6 +169,8 @@ export const MCP_ACTIONS = [
     set(!on);
     toast.success(on ? "No longer following the AI" : "Following the AI through the files");
   } },
+  { id: "ai.compare", label: "AI: Give a task to several models…", keywords: ["compare", "best of", "models", "race", "arena", "side by side"], run: async () => useChatStore.getState().focusInput("/compare ") },
+  { id: "ai.style", label: "AI: How it answers…", keywords: ["style", "output", "tone", "brief", "explain", "teach", "learning", "verbose"], run: async () => (await import("../lib/styles")).chooseStyle() },
   { id: "ai.suggest", label: "AI: Suggest what to say next (on or off)", keywords: ["suggestion", "reply", "prompt", "predict", "next"], run: async () => {
     const on = !useSuggestion.getState().on;
     setSuggestions(on);

@@ -35,9 +35,11 @@ interface Library {
   loadedAt: number;
   commands: CustomCommand[];
   agents: CustomAgent[];
+  /** Ways of answering: see lib/styles.ts. */
+  styles: { name: string; description: string; prompt: string; path: string }[];
 }
 
-export const useLibrary = create<Library>(() => ({ root: null, loadedAt: 0, commands: [], agents: [] }));
+export const useLibrary = create<Library>(() => ({ root: null, loadedAt: 0, commands: [], agents: [], styles: [] }));
 
 const MAX_AGE = 10_000;
 const slash = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
@@ -125,12 +127,14 @@ export function loadLibrary(root: string | null, force = false): Promise<Library
     const home = slash(await homeDir().catch(() => ""));
     const commands = new Map<string, CustomCommand>();
     const agents = new Map<string, CustomAgent>();
+    const styles = new Map<string, Library["styles"][number]>();
     // Personal first, so the project's files replace them.
     for (const base of [home, root ? slash(root) : ""].filter(Boolean)) {
-      const [skills, cmds, subs] = await Promise.all([
+      const [skills, cmds, subs, ways] = await Promise.all([
         Promise.all([".claude", ".agents", ".gear"].map((d) => skillsIn(`${base}/${d}/skills`))),
         Promise.all([".claude", ".gear"].map((d) => markdownIn(`${base}/${d}/commands`))),
         Promise.all([".claude", ".gear"].map((d) => markdownIn(`${base}/${d}/agents`))),
+        Promise.all([".claude", ".gear"].map((d) => markdownIn(`${base}/${d}/output-styles`))),
       ]);
       for (const f of cmds.flat()) {
         const c = toCommand(f.path, f.text);
@@ -141,8 +145,13 @@ export function loadLibrary(root: string | null, force = false): Promise<Library
         const a = toAgent(f.path, f.text);
         if (a) agents.set(a.name, a);
       }
+      for (const f of ways.flat()) {
+        const { meta, body } = parseFrontmatter(f.text);
+        const name = str(meta.name) || (f.path.split("/").pop() ?? "").replace(/\.md$/i, "");
+        if (name && body) styles.set(name, { name, description: str(meta.description), prompt: body, path: f.path });
+      }
     }
-    const lib: Library = { root, loadedAt: Date.now(), commands: [...commands.values()].sort((a, b) => a.name.localeCompare(b.name)), agents: [...agents.values()].sort((a, b) => a.name.localeCompare(b.name)) };
+    const lib: Library = { root, loadedAt: Date.now(), commands: [...commands.values()].sort((a, b) => a.name.localeCompare(b.name)), agents: [...agents.values()].sort((a, b) => a.name.localeCompare(b.name)), styles: [...styles.values()] };
     useLibrary.setState(lib);
     return lib;
   })().finally(() => {

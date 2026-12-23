@@ -102,10 +102,10 @@ function Act({ icon, label, onClick }: { icon: ComponentProps<typeof HugeiconsIc
   );
 }
 
-const summary = (c: Changed[]) => (c.length ? `${c.length} file${c.length === 1 ? "" : "s"}, +${c.reduce((n, x) => n + x.added, 0)} −${c.reduce((n, x) => n + x.removed, 0)}` : "no changes yet");
+export const summary = (c: Changed[]) => (c.length ? `${c.length} file${c.length === 1 ? "" : "s"}, +${c.reduce((n, x) => n + x.added, 0)} −${c.reduce((n, x) => n + x.removed, 0)}` : "no changes yet");
 
 /** Counted when shown and whenever the agent stops. */
-function useChanges(id: string, state: string, version?: string): Changed[] | null {
+export function useChanges(id: string, state: string, version?: string): Changed[] | null {
   const [changes, setChanges] = useState<Changed[] | null>(null);
   useEffect(() => {
     const s = copyOf(id);

@@ -7,6 +7,7 @@ import { turnsOfMessages } from "../library/chats";
 import { openChatLibrary } from "../library/ChatLibrary";
 import { getOrCreateChat, useChatStore } from "../store/chatStore";
 import { openContext } from "./contextParts";
+import { lastGroup, useCompareRuns } from "./compareRuns";
 import { EFFORT_LEVELS } from "./effort";
 import { startLoop } from "./scheduleActions";
 import { dropGoal, goalPrompt, setGoal, useGoals } from "./goal";
@@ -20,6 +21,7 @@ import {
   BubbleChatQuestionIcon,
   CheckListIcon,
   Flag01Icon,
+  GitCompareIcon,
   Robot01Icon,
   RepeatIcon,
   Calendar03Icon,
@@ -109,6 +111,8 @@ export const SLASH_COMMANDS: Record<string, SlashCommandMeta> = {
   model: { name: "model", invocation: "/model", label: "Switch model: /model haiku", icon: AiMagicIcon },
   effort: { name: "effort", invocation: "/effort", label: "How hard it thinks: /effort high", icon: BrainIcon },
   context: { name: "context", invocation: "/context", label: "What fills the AI's memory in this chat", icon: PieChartIcon },
+  compare: { name: "compare", invocation: "/compare", label: "Give a task to several models and take the best", icon: GitCompareIcon },
+  style: { name: "style", invocation: "/style", label: "How it answers: brief, explaining, teaching or your own", icon: AiMagicIcon },
   btw: { name: "btw", invocation: "/btw", label: "Ask something on the side: /btw what does that flag do?", icon: BubbleChatQuestionIcon },
   recap: { name: "recap", invocation: "/recap", label: "Where this chat stands", icon: ArchiveIcon },
   usage: { name: "usage", invocation: "/usage", label: "Usage and monthly limit", icon: Coins01Icon },
@@ -249,6 +253,18 @@ export function tryRunSlashCommand(input: string): SlashOutcome {
       if (id) openContext(id);
       return { kind: "handled" };
     }
+    case "compare": {
+      const task = trimmed.slice(1 + head.length).trim();
+      if (task) return { kind: "send-prompt", prompt: task, deliver: (parts) => useCompareRuns.setState({ ask: { parts, task }, group: null }) };
+      const group = lastGroup();
+      if (!group) return { kind: "handled", toast: "Usage: /compare <task>. Several models work on it, and you take the best." };
+      useCompareRuns.setState({ ask: null, group });
+      return { kind: "handled" };
+    }
+    case "style":
+    case "output-style":
+      void import("./styles").then((m) => m.chooseStyle(tail));
+      return { kind: "handled" };
     case "btw":
     case "aside": {
       const q = trimmed.slice(1 + head.length).trim();

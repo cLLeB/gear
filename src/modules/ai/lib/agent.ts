@@ -34,6 +34,7 @@ import { mcpInstructions, mcpTools } from "../mcp/manager";
 import { buildBrowserTools } from "../tools/browser";
 import { buildWebFetchTool, buildWebSearchTool } from "../tools/web";
 import { loadLibrary, skillsPrompt } from "../custom/library";
+import { stylePrompt } from "./styles";
 import { buildSkillTools } from "../tools/skill";
 import { fallbackFor, overrideOptions, withFallback } from "./fallback";
 import { toast } from "sonner";
@@ -458,6 +459,7 @@ export async function runAgentStream(opts: RunAgentOptions) {
       opts.projectMemory ?? null,
     ) +
     skillsPrompt(library?.commands ?? []) +
+    stylePrompt(library?.styles ?? []) +
     (serverNotes ? `\n\n## MCP SERVERS\nTools named mcp__<server>__<tool> come from these servers.\n${serverNotes}` : "");
 
   // A run stopped mid-tool leaves a call without a result, which providers reject.
@@ -497,7 +499,7 @@ export async function runAgentStream(opts: RunAgentOptions) {
     system: [
       { name: "Gear's instructions", text: selectSystemPrompt(getModel(modelId).id) + (opts.planMode ? PLAN_MODE_PROMPT : "") },
       { name: "Your rules and notes", text: opts.projectMemory ?? "" },
-      { name: "Agent and custom instructions", text: `${opts.agentPersona?.instructions ?? ""}${opts.customInstructions ?? ""}` },
+      { name: "Agent and custom instructions", text: `${opts.agentPersona?.instructions ?? ""}${opts.customInstructions ?? ""}${stylePrompt(library?.styles ?? [])}` },
       { name: "Skills", text: skillsPrompt(library?.commands ?? []) },
       { name: "MCP servers' notes", text: serverNotes },
     ],
