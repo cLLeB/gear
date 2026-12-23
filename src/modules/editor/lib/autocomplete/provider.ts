@@ -30,8 +30,12 @@ const MAX_OUTPUT_TOKENS_DEFAULT = 128;
 // empty text. The trim step still caps visible output at MAX_LINES.
 const MAX_OUTPUT_TOKENS_REASONING = 1024;
 
-export async function requestCompletion(
-  req: CompletionRequest,
+export const requestCompletion = async (req: CompletionRequest, deps: CompletionDeps, signal: AbortSignal): Promise<string> =>
+  cleanCompletion(await askCompletionModel({ system: COMPLETION_SYSTEM_PROMPT, prompt: buildUserPrompt(req), maxOutputTokens: MAX_OUTPUT_TOKENS_DEFAULT }, deps, signal));
+
+/** One short question to the model picked for completions. */
+export async function askCompletionModel(
+  ask: { system: string; prompt: string; maxOutputTokens: number },
   deps: CompletionDeps,
   signal: AbortSignal,
 ): Promise<string> {
@@ -63,11 +67,11 @@ export async function requestCompletion(
 
   const { text } = await generateText({
     model,
-    system: COMPLETION_SYSTEM_PROMPT,
-    prompt: buildUserPrompt(req),
+    system: ask.system,
+    prompt: ask.prompt,
     maxOutputTokens: isReasoning
       ? MAX_OUTPUT_TOKENS_REASONING
-      : MAX_OUTPUT_TOKENS_DEFAULT,
+      : ask.maxOutputTokens,
     maxRetries: 0,
     abortSignal: signal,
     ...(modelSupportsTemperature(deps.provider, modelId)
@@ -76,7 +80,7 @@ export async function requestCompletion(
     ...(providerOptions ? { providerOptions } : {}),
   });
 
-  return cleanCompletion(text);
+  return text;
 }
 
 function cleanCompletion(raw: string): string {

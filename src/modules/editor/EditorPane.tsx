@@ -94,6 +94,7 @@ import {
   inlineCompletion,
   triggerInlineCompletion,
 } from "./lib/autocomplete/inlineExtension";
+import { nextEdit } from "./lib/autocomplete/nextEdit";
 import { getKey } from "@/modules/ai/lib/keyring";
 import { onKeysChanged } from "@/modules/settings/store";
 
@@ -371,6 +372,40 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
     );
     const lspExt = useLspExtension(path, langId, doc.status === "ready");
 
+    const completionContext = useMemo(
+      () => ({
+        getPrefs: () => {
+          const s = usePreferencesStore.getState();
+          const p = s.autocompleteProvider;
+          const modelId =
+            p === "lmstudio"
+              ? s.lmstudioModelId
+              : p === "mlx"
+                ? s.mlxModelId
+                : p === "ollama"
+                  ? s.ollamaModelId
+                  : p === "openai-compatible"
+                    ? s.openaiCompatibleModelId
+                    : p === "openrouter"
+                      ? s.openrouterModelId
+                      : s.autocompleteModelId;
+          return {
+            enabled: s.autocompleteEnabled,
+            trigger: s.autocompleteTrigger,
+            provider: p,
+            modelId,
+            apiKey: apiKeyRef.current,
+            lmstudioBaseURL: s.lmstudioBaseURL,
+            mlxBaseURL: s.mlxBaseURL,
+            ollamaBaseURL: s.ollamaBaseURL,
+            openaiCompatibleBaseURL: s.openaiCompatibleBaseURL,
+          };
+        },
+        getPath: () => pathRef.current,
+        getLanguage: () => languageRef.current,
+      }),
+      [],
+    );
     const extensions = useMemo(
       () => [
         // basicSetup is added before user extensions by @uiw/react-codemirror,
@@ -394,37 +429,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
         snippets(() => pathRef.current, () => analyzableLangRef.current),
         serverDiagnostics,
         problemsInEditor(() => pathRef.current),
-        inlineCompletion({
-          getPrefs: () => {
-            const s = usePreferencesStore.getState();
-            const p = s.autocompleteProvider;
-            const modelId =
-              p === "lmstudio"
-                ? s.lmstudioModelId
-                : p === "mlx"
-                  ? s.mlxModelId
-                  : p === "ollama"
-                    ? s.ollamaModelId
-                    : p === "openai-compatible"
-                      ? s.openaiCompatibleModelId
-                      : p === "openrouter"
-                        ? s.openrouterModelId
-                        : s.autocompleteModelId;
-            return {
-              enabled: s.autocompleteEnabled,
-              trigger: s.autocompleteTrigger,
-              provider: p,
-              modelId,
-              apiKey: apiKeyRef.current,
-              lmstudioBaseURL: s.lmstudioBaseURL,
-              mlxBaseURL: s.mlxBaseURL,
-              ollamaBaseURL: s.ollamaBaseURL,
-              openaiCompatibleBaseURL: s.openaiCompatibleBaseURL,
-            };
-          },
-          getPath: () => pathRef.current,
-          getLanguage: () => languageRef.current,
-        }),
+        inlineCompletion(completionContext),
+        nextEdit(completionContext),
         // Track the last-focused editor so the command palette can act on it.
         EditorView.domEventHandlers({
           focus: (_event, view) => {

@@ -70,6 +70,7 @@ export const FEATURE_DEFAULTS = {
   "editor.highlightTrailingWhitespace": false,
   "editor.gitGutter": true,
   "editor.aiEdits": true,
+  "editor.nextEdit": true,
   "explorer.updateImports": true,
   "editor.inlayHints": true,
   "git.commitLint": "conventional",
@@ -169,6 +170,11 @@ export const FEATURE_META: Record<FeatureKey, Meta> = {
   "editor.aiEdits": {
     label: "Show what the AI changed",
     description: "Files the AI edited show each change with the lines it replaced, to keep or undo.",
+    section: "Editor",
+  },
+  "editor.nextEdit": {
+    label: "Predict the next edit",
+    description: "With AI autocomplete on: after a change, suggest the one that follows from it elsewhere in the file. Tab goes there and applies it.",
     section: "Editor",
   },
   "editor.rulers": {

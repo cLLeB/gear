@@ -28,6 +28,7 @@ import {
 } from "./lineOps";
 
 import { keepAiEdits, nextAiEdit, undoAiEdits } from "@/modules/ai/inline/aiEditsView";
+import { predictNextEdit } from "./autocomplete/nextEdit";
 import { lookUp } from "./lookup";
 import { openQuickFix } from "./quickFix";
 import { getActiveEditor, getVisibleEditor } from "./activeEditor";
@@ -259,6 +260,7 @@ export interface CodeActionDescriptor {
 
 export const CODE_ACTIONS: CodeActionDescriptor[] = [
   { id: "code.quickFix", label: "Quick fix and refactor at the cursor", keywords: ["fix", "code action", "lightbulb", "import", "refactor", "ctrl+.", "problem"], run: (v) => void openQuickFix(v) },
+  { id: "ai.predictEdit", label: "AI: Suggest the next edit", keywords: ["predict", "tab", "autocomplete", "rename", "follow"], run: (v) => predictNextEdit(v) },
   { id: "ai.nextEdit", label: "AI: Go to the next change it made", keywords: ["review", "agent", "diff", "change"], run: (v) => nextAiEdit(v) },
   { id: "ai.keepEdits", label: "AI: Keep all its changes in this file", keywords: ["accept", "review", "agent", "approve"], run: (v) => keepAiEdits(v) },
   { id: "ai.undoEdits", label: "AI: Undo all its changes in this file", keywords: ["reject", "revert", "review", "agent"], run: (v) => undoAiEdits(v) },
