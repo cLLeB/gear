@@ -39,7 +39,8 @@ import {
   TerminalIcon,
 } from "@hugeicons/core-free-icons";
 import { SLASH_COMMANDS, Gear_CMD_RE } from "../lib/slashCommands";
-import { useChatStore, sendMessage } from "../store/chatStore";
+import { getOrCreateChat, resendEdited, retryReply, sendMessage, useChatStore } from "../store/chatStore";
+import { EditMessage, MessageActions } from "./MessageActions";
 import type {
   ChatStatus,
   DynamicToolUIPart,
@@ -47,7 +48,7 @@ import type {
   UIMessage,
   UIMessagePart,
 } from "ai";
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { AiToolApproval } from "./AiToolApproval";
 import { AskUserCard } from "./AskUserCard";
 
@@ -234,6 +235,8 @@ export function AiChatView({
             message={m}
             onApproval={onApproval}
             streaming={m.id === streamingMessageId}
+            busy={isBusy}
+            last={m === lastMessage}
           />
         ))}
         {compactionNotice && (
@@ -310,11 +313,22 @@ const RenderedMessage = memo(function RenderedMessage({
   message,
   onApproval,
   streaming,
+  busy,
+  last,
 }: {
   message: UIMessage;
   onApproval: (id: string, approved: boolean) => void;
   streaming: boolean;
+  busy: boolean;
+  last: boolean;
 }) {
+  const [editing, setEditing] = useState(false);
+  const fork = () => {
+    const id = useChatStore.getState().activeSessionId;
+    if (!id) return;
+    const all = getOrCreateChat(id).messages;
+    useChatStore.getState().forkSession(all.slice(0, all.findIndex((m) => m.id === message.id) + 1));
+  };
   // Index of the trailing text part — only that one is "live" mid-stream.
   // Earlier text parts (separated by tool calls) are already finalized.
   let lastTextIdx = -1;
@@ -339,7 +353,9 @@ const RenderedMessage = memo(function RenderedMessage({
     const cmdMatch = rawText.match(Gear_CMD_RE);
     const commandName = cmdMatch?.[1] ?? null;
     const withoutCmd = cmdMatch ? rawText.slice(cmdMatch[0].length) : rawText;
-    const stripped = stripUserContextBlocks(withoutCmd);
+    const all = stripUserContextBlocks(withoutCmd);
+    // A command's own instructions are the command, not something attached.
+    const stripped = { text: all.text, chips: all.chips.filter((c) => c.kind !== "snippet" || c.name !== commandName) };
 
     const chips = (
       <>
@@ -348,16 +364,40 @@ const RenderedMessage = memo(function RenderedMessage({
       </>
     );
     const checkpoint = (message.metadata as { checkpoint?: number } | undefined)?.checkpoint;
+    if (editing)
+      return (
+        <EditMessage
+          initial={stripped.text}
+          onCancel={() => setEditing(false)}
+          onSave={(next) => {
+            setEditing(false);
+            // Attachments and context around the typed words stay.
+            void resendEdited(message.id, (t) => {
+              const i = stripped.text ? t.lastIndexOf(stripped.text) : -1;
+              return i < 0 ? `${t}\n\n${next}`.trim() : t.slice(0, i) + next + t.slice(i + stripped.text.length);
+            });
+          }}
+        />
+      );
     return (
       <div className="group/msg flex flex-col items-end gap-0.5 self-end">
         {stripped.text ? <UserBubble chips={chips}>{stripped.text}</UserBubble> : <div className="ml-10 flex flex-col items-end gap-1">{chips}</div>}
-        <CheckpointButton checkpoint={checkpoint} />
+        <div className="flex items-center gap-1">
+          <CheckpointButton checkpoint={checkpoint} />
+          {!busy && <MessageActions id={message.id} text={stripped.text} onEdit={() => setEditing(true)} />}
+        </div>
       </div>
     );
   }
 
+  const reply = message.parts
+    .filter((p): p is { type: "text"; text: string } => p.type === "text")
+    .map((p) => p.text)
+    .join("\n\n")
+    .trim();
+  const waiting = message.parts.some((p) => (p as { state?: string }).state === "approval-requested");
   return (
-    <Message from={message.role}>
+    <Message from={message.role} className="group/msg">
       <MessageContent>
         <div className="flex flex-col gap-3">
           {groups.map((g) => {
@@ -389,6 +429,7 @@ const RenderedMessage = memo(function RenderedMessage({
               </PartAppear>
             );
           })}
+          {!(busy && last) && !waiting && <MessageActions id={message.id} text={reply} speak pinned={last} onRetry={last && !busy ? () => void retryReply(message.id) : undefined} onFork={busy ? undefined : fork} />}
         </div>
       </MessageContent>
     </Message>

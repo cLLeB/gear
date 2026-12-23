@@ -37,6 +37,7 @@ import { ViewingBanner } from "./AgentHistoryPicker";
 import { splitAttachments, splitContextNote } from "./messageParts";
 import { ChangesBar } from "./ChangesBar";
 import { CheckpointButton } from "../components/CheckpointButton";
+import { MessageActions } from "../components/MessageActions";
 import { QueuedMessages } from "./QueuedMessages";
 import { useAcpStore } from "./store";
 
@@ -244,7 +245,10 @@ function ItemView({ item }: { item: Item }) {
       return (
         <div className="group/msg flex flex-col items-end gap-0.5 self-end" data-acp-user>
           {rest ? <UserBubble chips={chips}>{rest}</UserBubble> : <div className="ml-10 flex justify-end">{chips}</div>}
-          <CheckpointButton checkpoint={item.checkpoint} />
+          <div className="flex items-center gap-1">
+            <CheckpointButton checkpoint={item.checkpoint} />
+            <MessageActions id={`u-${item.checkpoint ?? item.text.length}`} text={rest} editLabel="Write this again" onEdit={rest ? () => useChatStore.getState().focusInput(rest) : undefined} />
+          </div>
         </div>
       );
     }
@@ -353,6 +357,16 @@ function Setup({ agent, avail }: { agent: AgentId; avail: Availability | null })
   return null;
 }
 
+/** Everything the agent said in the turn that ends at `end`. */
+export function replyBefore(items: readonly Item[], end: number): string {
+  const said: string[] = [];
+  for (let i = end; i >= 0 && items[i].kind !== "user"; i--) {
+    const it = items[i];
+    if (it.kind === "agent") said.unshift(it.text);
+  }
+  return said.join("\n\n").trim();
+}
+
 function EmptyState({ agent }: { agent: AgentId }) {
   const def = agentDef(agent);
   const focusInput = useChatStore((s) => s.focusInput);
@@ -379,9 +393,22 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
       ) : (
         <Conversation>
           <ConversationContent className="gap-3.5 px-3.5 py-3">
-            {items.map((it, i) => (
-              <ItemView key={i} item={it} />
-            ))}
+            {items.map((it, i) => {
+              // Under the last thing said in each turn, once the turn is over.
+              const next = items[i + 1];
+              const ends = it.kind !== "user" && (!next || next.kind === "user") && !(i === items.length - 1 && (status === "working" || status === "starting"));
+              const said = ends ? replyBefore(items, i) : "";
+              return (
+                <div key={i} className="group/msg contents">
+                  <ItemView item={it} />
+                  {said && (
+                    <div className="group/msg -mt-2">
+                      <MessageActions id={`acp-${i}`} text={said} speak pinned={!next} />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
             {(status === "starting" || status === "working") && <WorkingDots label={status === "starting" ? `Starting ${def.name}…` : `${def.name} is working…`} />}
             {error && <ErrorCard message={error} actionLabel="Start over" onAction={() => void reset()} />}
           </ConversationContent>
