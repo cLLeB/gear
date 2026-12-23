@@ -69,6 +69,7 @@ export const FEATURE_DEFAULTS = {
   "editor.renderWhitespace": false,
   "editor.highlightTrailingWhitespace": false,
   "editor.gitGutter": true,
+  "editor.aiEdits": true,
   "explorer.updateImports": true,
   "editor.inlayHints": true,
   "git.commitLint": "conventional",
@@ -164,6 +165,11 @@ export const FEATURE_META: Record<FeatureKey, Meta> = {
     label: "Git change markers",
     description: "Mark added, modified and deleted lines in the gutter compared with the staged version of the file.",
     section: "Git",
+  },
+  "editor.aiEdits": {
+    label: "Show what the AI changed",
+    description: "Files the AI edited show each change with the lines it replaced, to keep or undo.",
+    section: "Editor",
   },
   "editor.rulers": {
     label: "Vertical rulers",

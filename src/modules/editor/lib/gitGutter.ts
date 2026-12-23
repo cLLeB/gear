@@ -155,7 +155,7 @@ const ACTIONS: readonly ChangeAction[] = [
   { label: "✕", title: "Close (Esc)", run: closeChange },
 ];
 
-async function loadBase(path: string): Promise<Base | null> {
+export async function loadBase(path: string): Promise<Base | null> {
   const dir = path.replace(/[\\/][^\\/]*$/, "");
   const repo = await native.gitResolveRepo(dir).catch(() => null);
   if (!repo) return null;

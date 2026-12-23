@@ -11,7 +11,8 @@ import { currentWorkspaceEnv } from "@/modules/workspace";
 import { editTargets, type FileChange, originalFrom, recordWrite } from "./changes";
 import { AcpClient, sliceLines } from "./client";
 import { loadHistory, mergeHistory, type SavedConversation, saveHistory, storableChanges, titleFor, upsert } from "./history";
-import { claim, noteBefore, startTurn } from "../lib/checkpoints";
+import { aiEditRestored, aiWrote, forgetAiEdit, onAiEditSettled, settleAiEdit, settledThisTurn } from "../lib/aiEdits";
+import { claim, noteBefore, pathKey, startTurn } from "../lib/checkpoints";
 import { applyUpdate, type AuthMethod, autoAnswer, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest } from "./protocol";
 import { stepTracker } from "./steering";
 
@@ -241,6 +242,8 @@ export const useAcpStore = create<AcpState>((set, get) => {
           // Forward slashes, as the editor saves them: Rewind matches a file's history by path.
           void invoke("fs_record_external_edit", { path: path.replace(/\\/g, "/"), before, after: now, source: "agent", workspaceRoot: root }).catch(() => {});
         const tracked = get().changes.some((c) => c.path === path);
+        if (now === null) aiEditRestored(path, null);
+        else if (before !== undefined) aiWrote(path, settledThisTurn(path) ?? before, now, "agent");
         if (!tracked && original === now) return;
         set((s) => ({ changes: recordWrite(s.changes, path, original, now ?? "") }));
       })();
@@ -282,7 +285,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
           original = null; // doesn't exist yet: the agent is creating it
         }
       }
-      await native.writeFile(full, content, "agent");
+      await native.writeFile(full, content, "agent", "agent");
       if (tracked || original !== undefined) set((s) => ({ changes: recordWrite(s.changes, full, original ?? null, content) }));
     },
     onExit: () => {
@@ -536,6 +539,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       if (!c) return;
       if (c.original === null) await invoke("fs_delete", { path, workspace: currentWorkspaceEnv() });
       else await native.writeFile(path, c.original, "user");
+      forgetAiEdit(path);
       baselines.delete(path);
       set((s) => ({ changes: s.changes.filter((x) => x.path !== path) }));
       persist();
@@ -549,6 +553,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     },
     keepChanges: () => {
       baselines.clear();
+      for (const c of get().changes) settleAiEdit(c.path);
       set({ changes: [] });
       persist();
     },
@@ -604,6 +609,12 @@ if (typeof window !== "undefined") {
     if (useAcpStore.getState().engine !== next) useAcpStore.getState().setEngine(next);
   });
 }
+
+// Kept or undone in the editor: the list shows what the file holds now.
+onAiEditSettled((path, now) => {
+  const c = useAcpStore.getState().changes.find((x) => pathKey(x.path) === pathKey(path));
+  if (c) useAcpStore.getState().settleChange(c.path, now);
+});
 
 /**
  * One question to the selected agent, for small helpers (commit messages,

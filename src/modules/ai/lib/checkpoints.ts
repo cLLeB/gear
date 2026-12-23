@@ -9,6 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { getLaunchDir } from "@/lib/launchDir";
 import { currentWorkspaceEnv } from "@/modules/workspace";
+import { aiEditRestored } from "./aiEdits";
 
 type Before = { path: string; content: string | null };
 type Turn = { id: number; ts: number; files: Map<string, Before> };
@@ -85,6 +86,7 @@ export async function restoreTo(id: number): Promise<number> {
   for (const f of files) {
     if (f.content === null) await invoke("fs_delete", { path: f.path, workspace }).catch(() => {});
     else await invoke("fs_write_file", { path: f.path, content: f.content, workspace, source: "rewind", workspaceRoot: getLaunchDir() ?? null });
+    aiEditRestored(f.path, f.content);
   }
   // Those turns are undone; earlier checkpoints stay.
   turns = turns.filter((t) => t.id < id);
