@@ -66,6 +66,14 @@ export function filesSince(id: number): Before[] {
   return [...out.values()];
 }
 
+/** The turn the last sent message started (0 before any). */
+export const currentTurn = (): number => current()?.id ?? 0;
+
+/** Paths an AI changed during one turn. */
+export function filesInTurn(id: number): string[] {
+  return [...(turns.find((t) => t.id === id)?.files.values() ?? [])].map((f) => f.path);
+}
+
 export function hasChangesSince(id: number): boolean {
   return turns.some((t) => t.id >= id && t.files.size > 0);
 }

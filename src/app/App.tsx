@@ -216,6 +216,7 @@ import { AcpNotificationsBridge } from "@/modules/ai/acp/AcpNotificationsBridge"
 import { openInlineEdit } from "@/modules/ai/inline/inlineEdit";
 import { refreshCatalog } from "@/modules/ai/catalog/refresh";
 import { UsageDialog } from "@/modules/ai/components/UsageDialog";
+import { startAutoCheck } from "@/modules/ai/lib/autoCheck";
 import { ChatLibrary } from "@/modules/ai/library/ChatLibrary";
 import { refreshVersions } from "@/lib/versions";
 import { installTerminalFeatures } from "@/modules/terminal/features";
@@ -890,6 +891,7 @@ export default function App() {
 	useEffect(() => {
 		if (keysLoaded) void ensureUsableEngine(hasAnyKey(apiKeys) || hasLocalModel);
 	}, [keysLoaded, apiKeys, hasLocalModel]);
+	useEffect(() => startAutoCheck(), []);
 	// Keep the model catalog current: on start, when keys change, and every few hours.
 	useEffect(() => {
 		if (!keysLoaded) return;

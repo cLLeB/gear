@@ -37,6 +37,7 @@ import { ViewingBanner } from "./AgentHistoryPicker";
 import { splitAttachments, splitContextNote } from "./messageParts";
 import { ChangesBar } from "./ChangesBar";
 import { CheckpointButton } from "../components/CheckpointButton";
+import { CheckStrip } from "../components/CheckStrip";
 import { MessageActions } from "../components/MessageActions";
 import { QueuedMessages } from "./QueuedMessages";
 import { useAcpStore } from "./store";
@@ -416,6 +417,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
         </Conversation>
       )}
       <QueuedMessages />
+      <CheckStrip />
       <ChangesBar />
       <Permissions />
     </div>

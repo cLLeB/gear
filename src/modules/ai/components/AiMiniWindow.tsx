@@ -47,6 +47,7 @@ import { openChatLibrary } from "../library/ChatLibrary";
 import { usePlanStore } from "../store/planStore";
 import { AgentSwitcher } from "./AgentSwitcher";
 import { AiChatView } from "./AiChat";
+import { CheckStrip } from "./CheckStrip";
 import { AcpConversation } from "../acp/AcpConversation";
 import { EngineSwitcher } from "../acp/EngineSwitcher";
 import { AgentHistoryPicker } from "../acp/AgentHistoryPicker";
@@ -268,6 +269,7 @@ function Body({
 
       <TodoStrip sessionId={sessionId} />
       <GearQueuedMessages />
+      <CheckStrip />
     </>
   );
 }

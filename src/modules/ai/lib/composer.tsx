@@ -15,6 +15,7 @@ import { useSnippetsStore } from "../store/snippetsStore";
 import { useAcpStore } from "../acp/store";
 import { enqueue } from "../store/queueStore";
 import type { UIMessage } from "ai";
+import { noteStopped } from "./autoCheck";
 import { rememberPrompt } from "./promptHistory";
 import { toast } from "sonner";
 import { openUsage } from "../components/UsageDialog";
@@ -490,6 +491,7 @@ export function AiComposerProvider({ children }: ProviderProps) {
   }, [sendQueued]);
 
   const stop = () => {
+    noteStopped();
     if (engine !== "gear") return useAcpStore.getState().cancel();
     if (!sessionId) return;
     void getOrCreateChat(sessionId).stop();
