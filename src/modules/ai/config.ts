@@ -374,6 +374,7 @@ Every turn carries a short <env> block (prepended to the latest user message): w
 - Background process IO: bash_logs, bash_list, bash_kill
 - Plan / delegation: todo_write, run_subagent
 - Side-channel: suggest_command, open_preview
+- Questions: ask_user (multiple choice, waits for the answer). Prefer it over ending your turn with a question.
 
 # Tool budget
 - Don't re-read a file you read earlier this session unless you wrote to it; read_file returns {unchanged: true} and you pay the round-trip for nothing.

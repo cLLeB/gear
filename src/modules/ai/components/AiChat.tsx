@@ -49,6 +49,7 @@ import type {
 } from "ai";
 import { memo, useCallback, useMemo } from "react";
 import { AiToolApproval } from "./AiToolApproval";
+import { AskUserCard } from "./AskUserCard";
 
 function CommandSnippet({ name }: { name: string }) {
   const meta = SLASH_COMMANDS[name];
@@ -656,6 +657,10 @@ const RenderedTool = memo(function RenderedTool({
         onRespond={(approved) => onApproval(part.approval.id, approved)}
       />
     );
+  }
+
+  if (toolName === "ask_user" && part.state !== "input-streaming" && part.state !== "output-error") {
+    return <AskUserCard id={part.toolCallId} input={part.input as never} output={("output" in part ? part.output : undefined) as never} />;
   }
 
   return (

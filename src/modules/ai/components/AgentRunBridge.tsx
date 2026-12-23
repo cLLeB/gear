@@ -2,6 +2,7 @@ import { useChat, type UIMessage } from "@ai-sdk/react";
 import type { ToolUIPart, UIMessagePart } from "ai";
 import { useEffect, useMemo, useRef } from "react";
 import { native } from "../lib/native";
+import { useAskStore } from "../store/askStore";
 import { checkReadable } from "../lib/security";
 import { resolvePath } from "../tools/tools";
 import {
@@ -92,6 +93,8 @@ function Bridge({
     return () => flushPersist(sessionId);
   }, [sessionId]);
 
+  // A question waits for the user just like an approval does.
+  const asking = useAskStore((s) => s.pending.filter((p) => p.sessionId === sessionId).length);
   const approvalsPending = useMemo(() => {
     let n = 0;
     for (const m of messages) {
@@ -100,8 +103,8 @@ function Bridge({
         if ((p as { state?: string }).state === "approval-requested") n++;
       }
     }
-    return n;
-  }, [messages]);
+    return n + asking;
+  }, [messages, asking]);
 
   useEffect(() => {
     let runStatus: AgentRunStatus;

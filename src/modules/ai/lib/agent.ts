@@ -55,6 +55,7 @@ const TOOL_LABELS: Record<string, (input: Record<string, unknown>) => string> =
     todo_write: (i) =>
       `Updating plan (${Array.isArray(i.todos) ? i.todos.length : 0} items)`,
     run_subagent: (i) => `Spawning ${String(i.type ?? "subagent")} subagent`,
+    ask_user: () => "Waiting for your answer",
     web_fetch: (i) => `Reading ${ellipsize(String(i.url ?? "").replace(/^https?:\/\//, ""), 60)}`,
     web_search: (i) => `Searching the web for ${ellipsize(String(i.query ?? ""), 50)}`,
   };
@@ -386,7 +387,8 @@ export async function runAgentStream(opts: RunAgentOptions) {
       opts.projectMemory ?? null,
     ) + (serverNotes ? `\n\n## MCP SERVERS\nTools named mcp__<server>__<tool> come from these servers.\n${serverNotes}` : "");
 
-  const history = await convertToModelMessages(opts.uiMessages);
+  // A run stopped mid-tool leaves a call without a result, which providers reject.
+  const history = await convertToModelMessages(opts.uiMessages, { ignoreIncompleteToolCalls: true });
   const prunedHistory = pruneMessages({
     messages: history,
     reasoning: modelKeepsReasoning(modelId) ? "none" : "before-last-message",
