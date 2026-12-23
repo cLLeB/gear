@@ -21,6 +21,8 @@ export interface Goal {
   round: number;
   state: "working" | "checking" | "met" | "stuck" | "stopped";
   note?: string;
+  /** The last check gave no usable answer. */
+  unclear?: boolean;
 }
 
 export const useGoals = create<{ goals: Record<string, Goal> }>(() => ({ goals: {} }));
@@ -94,11 +96,13 @@ export async function checkGoal(id: string, _root: string | null = null): Promis
   const round = g.round + 1;
   if (j?.met) put(id, { ...g, round, state: "met", note: j.why });
   else if (j?.stuck) put(id, { ...g, round, state: "stuck", note: j.why });
+  // Without a judge, it would only run up the bill.
+  else if (!j && g.unclear) put(id, { ...g, round, state: "stuck", note: "The model that checks the goal gives no clear answer. Look for yourself, or go on with another model." });
   else if (round >= MAX_ROUNDS) put(id, { ...g, round, state: "stuck", note: `Not reached after ${round} rounds. ${j?.why ?? ""}` });
   else if (overLimit()) put(id, { ...g, round, state: "stuck", note: "Your monthly limit is reached" });
   else {
     const why = j?.why || "It isn't shown yet that the goal is reached.";
-    put(id, { ...g, round, state: "working", note: why });
+    put(id, { ...g, round, state: "working", note: why, unclear: !j });
     const text = `<note>The goal isn't reached yet. Goal: ${g.text}</note>\n\n${why}\n\nGo on until it is, and show the evidence.`;
     if (id === AGENT_GOAL) await useAcpStore.getState().send(text);
     else await sendOnIn(id, text);

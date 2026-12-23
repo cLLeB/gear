@@ -58,10 +58,13 @@ it("dropping the goal during the check doesn't send the AI on", async () => {
   expect(h.sent).toEqual([]);
 });
 
-it("goes on when the check's answer makes no sense", async () => {
+it("goes on when the check's answer makes no sense once, not twice", async () => {
   setGoal("a", "g");
   h.answer = "hmm";
   expect(await checkGoal("a")).toBe(true);
+  // Twice in a row, nobody is checking.
+  expect(await checkGoal("a")).toBe(false);
+  expect(useGoals.getState().goals.a.state).toBe("stuck");
   expect(readJudgement('Sure: {"met": true, "why": "x"} ok')).toEqual({ met: true, stuck: false, why: "x" });
   expect(readJudgement('{"met": "yes"}')).toBeNull();
 });

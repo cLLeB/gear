@@ -112,7 +112,7 @@ function Column({ session: s }: { session: SessionMeta }) {
           {[waiting ? "needs you" : busy ? (run?.step ?? "working") : status === "error" ? "failed" : "done", tools > 0 && `${tools} step${tools === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
         </span>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 text-[12px]">{text ? <MessageResponse streaming={busy}>{text}</MessageResponse> : <span className="text-muted-foreground">{busy ? "Working…" : (run?.error ?? "No answer")}</span>}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 text-[12px]">{text ? <MessageResponse streaming={busy}>{text}</MessageResponse> : <span className="text-muted-foreground">{busy ? "Working…" : (run?.error ?? (waiting ? "It asks for your OK in its chat." : "No answer"))}</span>}</div>
       <footer className="flex flex-wrap items-center gap-1.5 border-t border-border/50 px-3 py-2">
         <span className="min-w-0 flex-1 truncate text-[10.5px] text-muted-foreground">{s.copy && changes ? summary(changes) : ""}</span>
         {!!changes?.length && (
