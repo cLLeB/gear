@@ -63,6 +63,7 @@ export const FEATURE_DEFAULTS = {
   "editor.indentRainbow": false,
   "editor.stickyScroll": true,
   "editor.minimap": false,
+  "editor.fontFamily": "",
   "editor.snippets": "[\n  { \"name\": \"Log JSON\", \"lang\": \"js\", \"body\": \"console.log(JSON.stringify(${1:value}, null, 2));\" }\n]",
   "editor.rulers": "",
   "editor.renderWhitespace": false,
@@ -206,6 +207,11 @@ export const FEATURE_META: Record<FeatureKey, Meta> = {
   "editor.indentRainbow": {
     label: "Indentation rainbow",
     description: "Tint each indentation level a different colour (handy for YAML and Python).",
+    section: "Editor",
+  },
+  "editor.fontFamily": {
+    label: "Editor font",
+    description: "Font for code, or several separated by commas in order of preference, e.g. Cascadia Code, Consolas. Leave empty to let Gear pick an installed one.",
     section: "Editor",
   },
   "editor.stickyScroll": {
