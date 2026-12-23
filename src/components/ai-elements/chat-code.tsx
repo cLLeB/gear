@@ -13,6 +13,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
 
+import { Diagram } from "./diagram";
 import { Shimmer } from "./shimmer";
 import { highlight, isHighlightable, type HighlightedNode } from "./chat-code-lezer";
 
@@ -62,6 +63,8 @@ export type ChatCodeBlockProps = {
 export function ChatCodeBlock({ code, lang }: ChatCodeBlockProps) {
   const streaming = useContext(StreamingCtx);
   const label = normalizeLangLabel(lang ?? "");
+
+  if (label === "mermaid") return <Diagram code={code} waiting={streaming} />;
 
   if (streaming) {
     return <GeneratingPlaceholder label={label} />;

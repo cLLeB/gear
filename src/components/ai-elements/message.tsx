@@ -23,6 +23,7 @@ import {
   useState,
 } from "react";
 import { Streamdown } from "streamdown";
+import { useMath, withMath } from "./math-text";
 import { ChatStreamingProvider } from "./chat-code";
 import { MarkdownCode } from "./markdown-code";
 
@@ -324,18 +325,26 @@ export type MessageResponseProps = ComponentProps<typeof Streamdown> & {
 const streamdownComponents = { code: MarkdownCode };
 
 export const MessageResponse = memo(
-  ({ className, streaming = false, ...props }: MessageResponseProps) => (
-    <ChatStreamingProvider value={streaming}>
-      <Streamdown
-        className={cn(
-          "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
-          className,
-        )}
-        components={streamdownComponents}
-        {...props}
-      />
-    </ChatStreamingProvider>
-  ),
+  ({ className, streaming = false, children, ...props }: MessageResponseProps) => {
+    const text = typeof children === "string" ? withMath(children) : "";
+    const math = useMath(text);
+    return (
+      <ChatStreamingProvider value={streaming}>
+        <Streamdown
+          className={cn(
+            "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
+            className,
+          )}
+          components={streamdownComponents}
+          {...(math ? { plugins: { math } } : {})}
+          {...props}
+        >
+          {/* Until the renderer is there, the formula as it was written. */}
+          {math ? text : children}
+        </Streamdown>
+      </ChatStreamingProvider>
+    );
+  },
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&
     prevProps.streaming === nextProps.streaming &&
