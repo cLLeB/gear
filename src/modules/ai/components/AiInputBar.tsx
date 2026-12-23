@@ -32,7 +32,9 @@ import { VoiceButton, VoiceStatus } from "@/modules/voice/VoiceButton";
 import { ModePicker } from "../acp/ModePicker";
 import { EffortDropdown, ModelDropdown } from "./AiStatusBarControls";
 import { matchCommands } from "../acp/commandMatch";
-import { FilePickerContent } from "./FilePicker";
+import { FilePickerContent, type PickerEntry } from "./FilePicker";
+import { matchMentions } from "../lib/mentions";
+import { toast } from "sonner";
 import { SnippetPickerContent, type PickerItem } from "./SnippetPicker";
 
 type SnippetTrigger = {
@@ -212,6 +214,13 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
     return out;
   }, [fileTrigger, fileQuery, workspaceFiles.files]);
 
+  // Terminal, problems, changes… first, then files, then folders.
+  const attachEntries = useMemo<PickerEntry[]>(() => {
+    if (!fileTrigger) return [];
+    const mentions = matchMentions(fileQuery, workspaceFiles.files).map((mention) => ({ kind: "mention" as const, mention }));
+    return [...mentions.filter((m) => m.mention.icon !== "folder"), ...filteredFiles.map((path) => ({ kind: "file" as const, path })), ...mentions.filter((m) => m.mention.icon === "folder")];
+  }, [fileTrigger, fileQuery, workspaceFiles.files, filteredFiles]);
+
   const fileTriggerOpen = fileTrigger !== null;
   const snippetTriggerOpen = trigger !== null;
   useEffect(() => {
@@ -268,10 +277,30 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
     });
   };
 
+  const onPickEntry = async (entry: PickerEntry) => {
+    if (entry.kind === "file") return onPickFile(entry.path);
+    if (!fileTrigger) return;
+    const m = entry.mention;
+    c.setValue(`${c.value.slice(0, fileTrigger.start)}${c.value.slice(fileTrigger.end)}`);
+    setFileTrigger(null);
+    setActiveIndex(0);
+    const slow = m.icon === "web" ? toast.loading(`Reading ${m.label}…`) : undefined;
+    try {
+      const a = await m.get();
+      if (a) c.attachText(a.name, a.text);
+      else toast.info(m.empty);
+    } catch (e) {
+      toast.error(`Couldn't attach ${m.label}`, { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      if (slow !== undefined) toast.dismiss(slow);
+    }
+    c.textareaRef.current?.focus();
+  };
+
   const pickActive = () => {
     if (fileTrigger) {
-      const file = filteredFiles[activeIndex];
-      if (file) void onPickFile(file);
+      const entry = attachEntries[activeIndex];
+      if (entry) void onPickEntry(entry);
       return;
     }
     const it = filteredItems[activeIndex];
@@ -388,7 +417,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                     return;
                   }
                   if (pickerOpen) {
-                    const items = fileTrigger ? filteredFiles : filteredItems;
+                    const items = fileTrigger ? attachEntries : filteredItems;
                     if (e.key === "ArrowDown") {
                       e.preventDefault();
                       setActiveIndex((i) =>
@@ -467,12 +496,12 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
           </PopoverAnchor>
           {fileTrigger ? (
             <FilePickerContent
-              files={filteredFiles}
+              entries={attachEntries}
               activeIndex={activeIndex}
               indexing={workspaceFiles.indexing}
               truncated={workspaceFiles.truncated}
               hasWorkspace={workspaceRoot !== null}
-              onPick={(f) => void onPickFile(f)}
+              onPick={(e) => void onPickEntry(e)}
               onHover={setActiveIndex}
             />
           ) : (
