@@ -377,7 +377,7 @@ export function AiComposerProvider({ children }: ProviderProps) {
       .filter((f) => f.kind === "text")
       .map(
         (f) =>
-          `<file name="${f.name}" mediaType="${f.mediaType}">\n${f.text ?? ""}\n</file>`,
+          `<file name="${f.name.replace(/"/g, "'")}" mediaType="${f.mediaType}">\n${f.text ?? ""}\n</file>`,
       );
     const selectionBlocks = files
       .filter((f) => f.kind === "selection")

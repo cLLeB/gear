@@ -34,7 +34,8 @@ import { ModePicker } from "../acp/ModePicker";
 import { EffortDropdown, ModelDropdown } from "./AiStatusBarControls";
 import { matchCommands } from "../acp/commandMatch";
 import { FilePickerContent, type PickerEntry } from "./FilePicker";
-import { matchMentions, resourceMention } from "../lib/mentions";
+import { findMentions } from "../lib/findMentions";
+import { matchMentions, type Mention, resourceMention } from "../lib/mentions";
 import { ensureMcp, useMcpStore } from "../mcp/manager";
 import { isLongPaste, pasteName } from "../lib/pasted";
 import { isRecalling, recallPrompt } from "../lib/promptHistory";
@@ -245,6 +246,19 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
   }, [fileTrigger, fileQuery, workspaceFiles.files]);
 
   // Terminal, problems, changes… first, then files, then folders.
+  const [lookedUp, setLookedUp] = useState<{ query: string; found: Mention[] }>({ query: "", found: [] });
+  const looking = fileTrigger !== null;
+  useEffect(() => {
+    if (!looking || !fileQuery) return;
+    let late = false;
+    void findMentions(fileQuery, workspaceRoot).then((found) => {
+      if (!late) setLookedUp({ query: fileQuery, found });
+    });
+    return () => {
+      late = true;
+    };
+  }, [looking, fileQuery, workspaceRoot]);
+
   const attachEntries = useMemo<PickerEntry[]>(() => {
     if (!fileTrigger) return [];
     const mentions = matchMentions(fileQuery, workspaceFiles.files).map((mention) => ({ kind: "mention" as const, mention }));
@@ -252,8 +266,11 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
       .filter((r) => !fileQuery || `${r.name} ${r.title ?? ""} ${r.uri}`.toLowerCase().includes(fileQuery.toLowerCase()))
       .slice(0, 12)
       .map((r) => ({ kind: "mention" as const, mention: resourceMention(r) }));
-    return [...mentions.filter((m) => m.mention.icon !== "folder"), ...offered, ...filteredFiles.map((path) => ({ kind: "file" as const, path })), ...mentions.filter((m) => m.mention.icon === "folder")];
-  }, [fileTrigger, fileQuery, workspaceFiles.files, filteredFiles, serverResources]);
+    const more = (lookedUp.query === fileQuery ? lookedUp.found : []).map((mention) => ({ kind: "mention" as const, mention }));
+    const docs = more.filter((m) => m.mention.icon === "docs");
+    // A file by that very name is what was meant most often.
+    return [...mentions.filter((m) => m.mention.icon !== "folder"), ...offered, ...docs, ...(filteredFiles.length > 6 ? more.filter((m) => m.mention.icon === "symbol") : []), ...filteredFiles.map((path) => ({ kind: "file" as const, path })), ...mentions.filter((m) => m.mention.icon === "folder"), ...more.filter((m) => m.mention.icon !== "docs" && !(filteredFiles.length > 6 && m.mention.icon === "symbol"))];
+  }, [fileTrigger, fileQuery, workspaceFiles.files, filteredFiles, serverResources, lookedUp]);
 
   const fileTriggerOpen = fileTrigger !== null;
   const snippetTriggerOpen = trigger !== null;
@@ -321,6 +338,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
     const slow = m.icon === "web" ? toast.loading(`Reading ${m.label}…`) : undefined;
     try {
       const a = await m.get();
+      if (a === "none") return;
       if (a) c.attachText(a.name, a.text);
       else toast.info(m.empty);
     } catch (e) {

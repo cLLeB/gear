@@ -11,12 +11,13 @@ export interface Mention {
   id: string;
   label: string;
   detail: string;
-  icon: "terminal" | "run" | "problems" | "changes" | "branch" | "folder" | "web" | "server";
+  icon: "terminal" | "run" | "problems" | "changes" | "branch" | "folder" | "web" | "server" | "symbol" | "docs" | "chat" | "commit";
   /** Words that find it, besides the label. */
   keywords?: string;
   /** Shown when there is nothing to attach. */
   empty: string;
-  get: () => Attachment | null | Promise<Attachment | null>;
+  /** "none": it did something else, and there is nothing to attach. */
+  get: () => Attachment | null | "none" | Promise<Attachment | null | "none">;
 }
 
 const CONTEXT: Mention[] = [
