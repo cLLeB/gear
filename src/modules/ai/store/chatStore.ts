@@ -15,6 +15,7 @@ import { usePreferencesStore } from "@/modules/settings/preferences";
 import { getEffectiveCustomInstructions } from "@/modules/settings/workspaceConfig";
 import { BUILTIN_AGENTS } from "../lib/agents";
 import { startTurn } from "../lib/checkpoints";
+import { recordUsage } from "../lib/usage";
 import { useAgentsStore } from "./agentsStore";
 import { usePlanStore } from "./planStore";
 import { useTodosStore } from "./todoStore";
@@ -328,6 +329,7 @@ function makeChat(sessionId: string): Chat<UIMessage> {
       useChatStore.getState().patchAgentMeta({ hitStepCap: info.hitStepCap });
     },
     onUsage: (delta) => {
+      recordUsage(useChatStore.getState().selectedModelId, delta);
       const cur = useChatStore.getState().agentMeta.tokens;
       useChatStore.getState().patchAgentMeta({
         tokens: {

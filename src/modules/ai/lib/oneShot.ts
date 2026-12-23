@@ -5,6 +5,7 @@
 import { getModel, modelSupportsTemperature, providerNeedsKey } from "@/modules/ai/config";
 import { useAcpStore } from "@/modules/ai/acp/store";
 import { localModelConfig } from "@/modules/ai/lib/localConfig";
+import { recordUsage } from "@/modules/ai/lib/usage";
 import { useChatStore } from "@/modules/ai/store/chatStore";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 
@@ -48,5 +49,6 @@ export async function generateOneShot(options: {
     maxOutputTokens: options.maxOutputTokens ?? 400,
     ...(supportsTemperature && options.temperature !== undefined ? { temperature: options.temperature } : {}),
   });
+  recordUsage(modelId, { inputTokens: result.totalUsage.inputTokens ?? 0, outputTokens: result.totalUsage.outputTokens ?? 0, cachedInputTokens: result.totalUsage.inputTokenDetails?.cacheReadTokens ?? 0 });
   return result.text;
 }

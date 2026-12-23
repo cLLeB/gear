@@ -7,6 +7,7 @@ import type { ToolContext } from "../tools/context";
 import { buildFsTools } from "../tools/fs";
 import { buildSearchTools } from "../tools/search";
 import { buildWebSearchTool } from "../tools/web";
+import { recordUsage } from "../lib/usage";
 import { subagentModel } from "./custom";
 import type { SubagentDef } from "./registry";
 
@@ -55,5 +56,6 @@ export async function runSubagent({ def, prompt, keys, modelId, toolContext, onS
     },
   });
 
+  recordUsage(id, { inputTokens: result.totalUsage.inputTokens ?? 0, outputTokens: result.totalUsage.outputTokens ?? 0, cachedInputTokens: result.totalUsage.inputTokenDetails?.cacheReadTokens ?? 0 });
   return { summary: result.text || "(no output)", stepCount: result.steps?.length ?? 0, durationMs: Date.now() - start };
 }

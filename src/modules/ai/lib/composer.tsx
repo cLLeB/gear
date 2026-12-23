@@ -16,6 +16,9 @@ import { useAcpStore } from "../acp/store";
 import { enqueue } from "../store/queueStore";
 import type { UIMessage } from "ai";
 import { rememberPrompt } from "./promptHistory";
+import { toast } from "sonner";
+import { openUsage } from "../components/UsageDialog";
+import { overLimit, usd } from "./usage";
 import { startTurn } from "./checkpoints";
 import { AI_ATTACH_EVENT, type AiAttachDetail } from "./sendToAi";
 import { ambientNote } from "./ambientContext";
@@ -437,6 +440,11 @@ export function AiComposerProvider({ children }: ProviderProps) {
     }
 
     if (!sessionId) return;
+    const over = overLimit();
+    if (over) {
+      toast.error(`Monthly limit reached: ${usd(over.spent)} of ${usd(over.limit)}`, { description: "Raise or remove it to go on with Gear AI this month.", action: { label: "Change limit", onClick: openUsage } });
+      return;
+    }
     const clear = () => {
       setValue("");
       setFiles([]);

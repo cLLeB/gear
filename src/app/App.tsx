@@ -215,6 +215,7 @@ import { InlineEditOverlay } from "@/modules/ai/inline/InlineEditOverlay";
 import { AcpNotificationsBridge } from "@/modules/ai/acp/AcpNotificationsBridge";
 import { openInlineEdit } from "@/modules/ai/inline/inlineEdit";
 import { refreshCatalog } from "@/modules/ai/catalog/refresh";
+import { UsageDialog } from "@/modules/ai/components/UsageDialog";
 import { ChatLibrary } from "@/modules/ai/library/ChatLibrary";
 import { refreshVersions } from "@/lib/versions";
 import { installTerminalFeatures } from "@/modules/terminal/features";
@@ -2993,6 +2994,7 @@ export default function App() {
 					</AnimatePresence>
 
 					<ChatLibrary />
+					<UsageDialog />
 					<ShortcutsDialog
 						open={shortcutsOpen}
 						onOpenChange={setShortcutsOpen}
