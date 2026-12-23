@@ -9,7 +9,7 @@ import { detectBinary } from "./detect";
 import { getLspNavigator } from "./navigator";
 import { type LspPreset, serverForLanguage } from "./presets";
 import { languageFromExtension } from "@/lib/toolkit/languageFromExtension";
-import { addToOverride, snippetSource } from "@/modules/editor/lib/snippets/library";
+import { setOverride, snippetSource } from "@/modules/editor/lib/snippets/library";
 import { useLspRuntimeStore } from "./runtimeStore";
 import type { TauriLspTransport } from "./transport";
 import { clearServerProblems } from "@/modules/problems/store";
@@ -63,10 +63,8 @@ function recordCrash(key: string): void {
   crashTimes.set(key, times);
 }
 
-export async function acquireDocExtension(
-  path: string,
-  langId: string,
-): Promise<LspDocHandle | null> {
+/** The running server for a file, started when its language has one turned on. */
+async function sessionFor(path: string, langId: string): Promise<Managed | null> {
   if (currentWorkspaceEnv().kind !== "local") return null;
   const prefs = usePreferencesStore.getState();
   const preset = serverForLanguage(
@@ -115,13 +113,19 @@ export async function acquireDocExtension(
     }
   }
 
-  const managed =
-    sessions.get(key) ?? (await getOrCreateSession(key, preset, root));
+  return sessions.get(key) ?? getOrCreateSession(key, preset, root);
+}
+
+export async function acquireDocExtension(
+  path: string,
+  langId: string,
+): Promise<LspDocHandle | null> {
+  const managed = await sessionFor(path, langId);
   if (!managed) return null;
 
   const uri = pathToFileUri(path);
-  const languageId = preset.languages[langId] ?? langId;
-  const [mod, { lspInlayHints }, { lspCodeActions }, { lspSignatureHelp }] = await Promise.all([import("./client"), import("./inlayHints"), import("./codeActions"), import("./signatureHelp")]);
+  const languageId = managed.preset.languages[langId] ?? langId;
+  const [mod, { lspInlayHints }, { lspCodeActions }, { lspSignatureHelp }, { completionTracker, lspCompletionSource }] = await Promise.all([import("./client"), import("./inlayHints"), import("./codeActions"), import("./signatureHelp"), import("./completion")]);
   const server = mod.languageServerWithTransport({
       client: managed.client,
       transport: managed.transport,
@@ -134,8 +138,7 @@ export async function acquireDocExtension(
       allowHTMLContent: false,
       synchronizationMethod: mod.SynchronizationMethod.Incremental,
     }) as Extension;
-  // Its completion list is fixed, so snippets have to be put into it.
-  addToOverride(server, snippetSource(() => path, () => languageFromExtension(path)));
+  setOverride(server, [lspCompletionSource(managed.client, uri), snippetSource(() => path, () => languageFromExtension(path))]);
   const extension: Extension = [
     mod.lspInteractions({
       client: managed.client,
@@ -147,6 +150,7 @@ export async function acquireDocExtension(
       },
     }),
     server,
+    completionTracker,
     lspInlayHints({ client: managed.client, documentUri: uri }),
     lspCodeActions(managed.client, uri),
     lspSignatureHelp(managed.client, uri),

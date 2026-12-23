@@ -168,12 +168,12 @@ export function snippetSource(getPath: () => string, getLanguage: () => string):
   };
 }
 
-/** The language server's completion has a fixed list of sources; ours goes at its end. */
-export function addToOverride(extension: unknown, source: CompletionSource): boolean {
-  if (Array.isArray(extension)) return extension.some((e) => addToOverride(e, source));
+/** The language server extension has a fixed list of completion sources: put these in its place. */
+export function setOverride(extension: unknown, sources: readonly CompletionSource[]): boolean {
+  if (Array.isArray(extension)) return extension.some((e) => setOverride(e, sources));
   const v = (extension as { value?: { override?: unknown } } | null)?.value?.override;
   if (!Array.isArray(v)) return false;
-  v.push(source);
+  v.splice(0, v.length, ...sources);
   return true;
 }
 

@@ -25,6 +25,7 @@ import {
   openLocationsPanel,
 } from "./locationsPanel";
 import type { LspCodeAction, LspCommand } from "./codeActions";
+import { COMPLETION_CAPABILITIES, type LspCompletionItem, type LspCompletions } from "./completion";
 import type { LspSignatureHelp } from "./signatureHelp";
 import { showServerDiagnostics } from "@/modules/diagnostics/serverDiagnostics";
 import { setServerProblems } from "@/modules/problems/store";
@@ -422,6 +423,7 @@ export class GearLspClient extends LanguageServerClient {
       ...params.capabilities.textDocument,
       publishDiagnostics: { relatedInformation: true },
       inlayHint: { dynamicRegistration: false },
+      completion: COMPLETION_CAPABILITIES,
       codeAction: {
         codeActionLiteralSupport: { codeActionKind: { valueSet: ["", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports", "source.fixAll"] } },
         isPreferredSupport: true,
@@ -462,6 +464,20 @@ export class GearLspClient extends LanguageServerClient {
   async executeCommand(c: LspCommand): Promise<void> {
     this.doing = c.title || "Change";
     await this.raw.request("workspace/executeCommand", { command: c.command, arguments: c.arguments }, 20_000);
+  }
+
+  /** Whether the server itself runs this command. */
+  runs(command: string): boolean {
+    const provider = this.capabilities?.executeCommandProvider as { commands?: string[] } | undefined;
+    return !!provider?.commands?.includes(command);
+  }
+
+  async completion(params: { textDocument: { uri: string }; position: LspPos; context: { triggerKind: number; triggerCharacter?: string } }): Promise<LspCompletions> {
+    return (await this.raw.request("textDocument/completion", params, 10_000)) as LspCompletions;
+  }
+
+  async completionResolve(item: LspCompletionItem): Promise<LspCompletionItem | null> {
+    return (await this.raw.request("completionItem/resolve", item, 8000)) as LspCompletionItem | null;
   }
 
   async signatureHelp(params: { textDocument: { uri: string }; position: LspPos }): Promise<LspSignatureHelp | null> {
