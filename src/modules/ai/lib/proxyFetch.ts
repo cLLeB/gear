@@ -42,9 +42,20 @@ async function bodyToBytes(
   }
   if (body instanceof Blob)
     return Array.from(new Uint8Array(await body.arrayBuffer()));
-  // FormData / URLSearchParams / ReadableStream — uncommon for AI SDK calls.
-  const text = await new Response(body as BodyInit).text();
-  return Array.from(new TextEncoder().encode(text));
+  // URLSearchParams / ReadableStream. As bytes: a text round trip corrupts binary.
+  return Array.from(new Uint8Array(await new Response(body as BodyInit).arrayBuffer()));
+}
+
+/**
+ * Multipart uploads (audio to transcribe). The boundary is only known once the
+ * form is serialized, so the content type has to come from the same Response.
+ */
+async function formToRequest(form: FormData): Promise<{ body: number[]; contentType: string }> {
+  const r = new Response(form);
+  return {
+    contentType: r.headers.get("content-type") ?? "multipart/form-data",
+    body: Array.from(new Uint8Array(await r.arrayBuffer())),
+  };
 }
 
 export function createProxyFetch(
@@ -66,8 +77,13 @@ async function proxyFetchImpl(
 ): Promise<Response> {
   const url = input instanceof URL ? input.toString() : String(input);
   const method = (init?.method ?? "GET").toUpperCase();
-  const headers = headerInitToRecord(init?.headers);
-  const body = await bodyToBytes(init?.body);
+  let headers = headerInitToRecord(init?.headers);
+  let body: number[] | undefined;
+  if (init?.body instanceof FormData) {
+    const form = await formToRequest(init.body);
+    body = form.body;
+    headers = { ...headers, "content-type": form.contentType };
+  } else body = await bodyToBytes(init?.body);
 
   const signal = init?.signal;
   if (signal?.aborted) {
