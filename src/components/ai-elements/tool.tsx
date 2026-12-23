@@ -41,6 +41,14 @@ const TOOL_META: Record<string, { label: string; icon: typeof File01Icon }> = {
   create_directory: { label: "Create dir", icon: FolderAddIcon },
   edit: { label: "Edit", icon: FileEditIcon },
   multi_edit: { label: "Edit", icon: Edit02Icon },
+  move_path: { label: "Move", icon: FileEditIcon },
+  copy_path: { label: "Copy", icon: FilePlusIcon },
+  delete_path: { label: "Delete", icon: FileEditIcon },
+  read_notebook: { label: "Read", icon: File01Icon },
+  edit_notebook: { label: "Edit cell", icon: FileEditIcon },
+  terminal_open: { label: "Terminal", icon: TerminalIcon },
+  terminal_send: { label: "Type", icon: TerminalIcon },
+  terminal_read: { label: "Terminal", icon: TerminalIcon },
   bash_run: { label: "Run", icon: TerminalIcon },
   bash_background: { label: "Spawn", icon: TerminalIcon },
   bash_logs: { label: "Logs", icon: TerminalIcon },
@@ -93,6 +101,17 @@ function deriveSummary(toolName: string, input: unknown): string | null {
     typeof i[k] === "string" ? (i[k] as string) : null;
 
   switch (toolName) {
+    case "move_path":
+    case "copy_path":
+      return `${str("from") ?? ""} → ${str("to") ?? ""}`;
+    case "edit_notebook":
+      return `${str("path") ?? ""} · ${str("action") ?? ""} ${typeof i.index === "number" ? i.index : ""}`;
+    case "terminal_open":
+      return str("command");
+    case "terminal_send":
+      return [str("text"), Array.isArray(i.keys) ? i.keys.join(" ") : null].filter(Boolean).join(" · ");
+    case "delete_path":
+    case "read_notebook":
     case "read_file":
     case "write_file":
     case "edit":
@@ -162,6 +181,7 @@ const HEAVY_CONTENT_TOOLS = new Set([
   "write_file",
   "edit",
   "multi_edit",
+  "edit_notebook",
   "run_subagent",
   "todo_write",
 ]);

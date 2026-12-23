@@ -3,7 +3,10 @@ import { buildAskTools } from "./ask";
 import { buildCodeTools } from "./code";
 import { buildEditTools } from "./edit";
 import { buildFsTools } from "./fs";
+import { buildInteractiveTools } from "./interactive";
 import { buildMemoryTools } from "./memory";
+import { buildNotebookTools } from "./notebook";
+import { buildPathTools } from "./paths";
 import { buildSearchTools } from "./search";
 import { buildShellTools } from "./shell";
 import { buildSubagentTools } from "./subagent";
@@ -37,11 +40,14 @@ export function buildTools(ctx: import("./context").ToolContext) {
     ...buildFsTools(ctx),
     ...buildEditTools(ctx),
     ...buildCodeTools(ctx),
+    ...buildPathTools(ctx),
+    ...buildNotebookTools(ctx),
     ...buildMemoryTools(ctx),
     ...buildSearchTools(ctx),
     ...buildShellTools(ctx),
     ...buildSubagentTools(ctx),
     ...buildTerminalTools(ctx),
+    ...buildInteractiveTools(ctx),
     ...buildTodoTools(ctx),
     ...buildManagedAgentTools(ctx),
   } as const;

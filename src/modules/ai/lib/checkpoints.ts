@@ -85,7 +85,12 @@ export async function restoreTo(id: number): Promise<number> {
   const workspace = currentWorkspaceEnv();
   for (const f of files) {
     if (f.content === null) await invoke("fs_delete", { path: f.path, workspace }).catch(() => {});
-    else await invoke("fs_write_file", { path: f.path, content: f.content, workspace, source: "rewind", workspaceRoot: getLaunchDir() ?? null });
+    else {
+      // Its folder may have been deleted or moved with it.
+      const folder = f.path.replace(/[\\/][^\\/]*$/, "");
+      if (folder && folder !== f.path) await invoke("fs_create_dir", { path: folder, workspace }).catch(() => {});
+      await invoke("fs_write_file", { path: f.path, content: f.content, workspace, source: "rewind", workspaceRoot: getLaunchDir() ?? null });
+    }
     aiEditRestored(f.path, f.content);
   }
   // Those turns are undone; earlier checkpoints stay.

@@ -30,6 +30,12 @@ const TOOL_META: Record<string, { label: string; icon: typeof FilePlusIcon }> =
     edit: { label: "Edit file", icon: FileEditIcon },
     multi_edit: { label: "Edit file (batch)", icon: Edit02Icon },
     create_directory: { label: "Create directory", icon: FolderAddIcon },
+    move_path: { label: "Move or rename", icon: FileEditIcon },
+    copy_path: { label: "Copy", icon: FilePlusIcon },
+    delete_path: { label: "Delete, with everything in it", icon: Cancel01Icon },
+    edit_notebook: { label: "Edit a notebook cell", icon: FileEditIcon },
+    terminal_open: { label: "Open a terminal", icon: TerminalIcon },
+    terminal_send: { label: "Type in the terminal", icon: TerminalIcon },
     rename_symbol: { label: "Rename in every file", icon: Edit02Icon },
     bash_run: { label: "Run shell command", icon: TerminalIcon },
     bash_background: { label: "Spawn background process", icon: TerminalIcon },
@@ -141,7 +147,34 @@ function PreviewBlock({
   toolName: string;
   input: Record<string, unknown>;
 }) {
-  if (toolName === "bash_run" || toolName === "bash_background") {
+  if (toolName === "terminal_send") {
+    const keys = Array.isArray(input.keys) ? input.keys.join(" ") : null;
+    return (
+      <div className="space-y-1">
+        {input.id === undefined && <div className="text-[10.5px] text-amber-600 dark:text-amber-400">In your own terminal, the one in front</div>}
+        <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-relaxed">{[input.text, keys && `[${keys}]`].filter(Boolean).join(" ")}</pre>
+      </div>
+    );
+  }
+  if (toolName === "move_path" || toolName === "copy_path") {
+    return (
+      <div className="space-y-0.5 break-all font-mono text-[11px]">
+        <div className="text-muted-foreground">{String(input.from ?? "")}</div>
+        <div>→ {String(input.to ?? "")}</div>
+      </div>
+    );
+  }
+  if (toolName === "edit_notebook") {
+    return (
+      <div className="space-y-1 font-mono text-[11px]">
+        <div className="text-muted-foreground">
+          {String(input.path ?? "")} · {String(input.action ?? "")} cell {String(input.index ?? "")}
+        </div>
+        {typeof input.source === "string" && <pre className="max-h-40 overflow-auto rounded-md bg-muted/60 p-2 leading-relaxed">{input.source}</pre>}
+      </div>
+    );
+  }
+  if (toolName === "bash_run" || toolName === "bash_background" || toolName === "terminal_open") {
     const cwd = typeof input.cwd === "string" ? input.cwd : null;
     return (
       <div className="space-y-1.5">

@@ -19,8 +19,11 @@ export interface PermissionRule {
 
 const MODE_KEY = "gear.ai.permissionMode";
 const RULES_KEY = "gear.ai.permissionRules";
-const EDIT_TOOLS = new Set(["edit", "multi_edit", "write_file", "create_directory", "rename_symbol"]);
-const COMMAND_TOOLS = new Set(["bash_run", "bash_background"]);
+const EDIT_TOOLS = new Set(["edit", "multi_edit", "write_file", "create_directory", "rename_symbol", "move_path", "copy_path", "edit_notebook"]);
+const COMMAND_TOOLS = new Set(["bash_run", "bash_background", "terminal_open", "terminal_send"]);
+/** What does harm when typed into a program that is already running: a REPL, a database, a debugger. */
+const RISKY_INPUT = /\b(remove|unlink|rmtree|rmdir|rmSync|drop|delete|truncate|update|grant|system|exec\w*|spawn\w*|popen|subprocess|shell)\b/i;
+const commandOf = (input: Record<string, unknown>) => String(input.command ?? input.text ?? "");
 /** The browser tools share one rule per site. */
 const BROWSER = "browser";
 const isBrowserTool = (tool: string) => tool.startsWith("browser_");
@@ -160,13 +163,13 @@ export function needsApproval(tool: string, input: Record<string, unknown>, ctx:
   const planning = usePlanStore.getState().active;
   if (planning) return !isEdit;
   if (isEdit) {
-    const abs = ctx.resolve(String(input.path ?? ""));
     // Outside the project is asked in every mode.
-    if (!abs || !isInside(abs, ctx.root)) return true;
+    const paths = input.path === undefined && input.to !== undefined ? [input.from, input.to] : [input.path];
+    if (!paths.every((p) => isInside(ctx.resolve(String(p ?? "")) ?? "", ctx.root))) return true;
     return mode === "ask";
   }
   if (rules.some((r) => ruleMatches(r, tool, input, ctx.root))) return false;
-  if (COMMAND_TOOLS.has(tool)) return mode !== "auto" || isRisky(String(input.command ?? ""));
+  if (COMMAND_TOOLS.has(tool)) return mode !== "auto" || isRisky(commandOf(input)) || (tool === "terminal_send" && RISKY_INPUT.test(commandOf(input)));
   return true;
 }
 
@@ -177,6 +180,8 @@ export function ruleFor(tool: string, input: Record<string, unknown>, root: stri
     const host = browserHost(input);
     return host ? { tool: BROWSER, prefix: host, root } : null;
   }
+  // What is typed into a running program can't be judged by its first words.
+  if (tool === "terminal_send") return null;
   if (COMMAND_TOOLS.has(tool)) {
     const prefix = rulePrefix(String(input.command ?? ""));
     return prefix ? { tool, prefix, root } : null;

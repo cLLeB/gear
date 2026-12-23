@@ -89,7 +89,7 @@ export type EditOutcome =
  * Apply an edit everywhere it reaches. Every file is read and worked out
  * before the first is changed, so a problem leaves the project as it was.
  */
-export async function applyEditQuietly(raw: unknown, opts: { save?: boolean } = {}): Promise<EditOutcome> {
+export async function applyEditQuietly(raw: unknown, opts: { save?: boolean; before?: (path: string, text: string) => void } = {}): Promise<EditOutcome> {
   const { files, fileOperations } = editsByFile((raw ?? {}) as LspWorkspaceEdit);
   if (fileOperations) return { kind: "failed", why: "The language server also wants to move or delete files, which Gear can't do for it. Nothing was changed." };
   if (!files.length) return { kind: "none" };
@@ -113,6 +113,7 @@ export async function applyEditQuietly(raw: unknown, opts: { save?: boolean } = 
   } catch (e) {
     return { kind: "failed", why: `${why(e)}. Nothing was changed.` };
   }
+  if (opts.before) for (const p of plan) if (p.view || p.before !== null) opts.before(p.path, p.view ? p.view.state.doc.toString() : p.before!);
   const written: Extract<Planned, { view: null }>[] = [];
   try {
     for (const p of plan) {

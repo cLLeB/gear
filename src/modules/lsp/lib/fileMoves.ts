@@ -69,7 +69,7 @@ export type ImportsUpdate = {
 };
 const NOTHING: ImportsUpdate = { files: [], unsaved: [], problem: null, undo: async () => {} };
 
-async function updateImports(moves: readonly Move[]): Promise<ImportsUpdate> {
+async function updateImports(moves: readonly Move[], before?: Before): Promise<ImportsUpdate> {
   if (!getFeature("explorer.updateImports") || !moves.length) return NOTHING;
   const uris = moves.map((m) => ({ oldUri: pathToFileUri(m.from), newUri: pathToFileUri(m.to) }));
   let waiting: string | number | undefined;
@@ -86,7 +86,7 @@ async function updateImports(moves: readonly Move[]): Promise<ImportsUpdate> {
         problem = String(e.failed);
         continue;
       }
-      const r = await applyEditQuietly(e, { save: true });
+      const r = await applyEditQuietly(e, { save: true, before });
       if (r.kind === "done") done.push(r);
       else if (r.kind === "failed") problem = r.why;
     }
@@ -107,9 +107,12 @@ async function updateImports(moves: readonly Move[]): Promise<ImportsUpdate> {
   };
 }
 
+/** Told of each file whose imports are about to change, and its text. */
+export type Before = (path: string, text: string) => void;
+
 /** Do a move with the imports it breaks fixed first. A move that fails puts them back. */
-export async function withImports<T>(moves: readonly Move[], move: () => Promise<T>): Promise<{ result: T; imports: ImportsUpdate }> {
-  const imports = await updateImports(moves);
+export async function withImports<T>(moves: readonly Move[], move: () => Promise<T>, before?: Before): Promise<{ result: T; imports: ImportsUpdate }> {
+  const imports = await updateImports(moves, before);
   try {
     const result = await move();
     const uris = moves.map((m) => ({ oldUri: pathToFileUri(m.from), newUri: pathToFileUri(m.to) }));
