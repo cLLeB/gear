@@ -3,6 +3,7 @@ import type { ToolUIPart, UIMessagePart } from "ai";
 import { useEffect, useMemo, useRef } from "react";
 import { native } from "../lib/native";
 import { startTurn } from "../lib/checkpoints";
+import { useApprovalStore } from "../store/approvalStore";
 import { useAskStore } from "../store/askStore";
 import { takeQueued, useQueueStore } from "../store/queueStore";
 import { checkReadable } from "../lib/security";
@@ -97,6 +98,7 @@ function Bridge({
 
   // A question waits for the user just like an approval does.
   const asking = useAskStore((s) => s.pending.filter((p) => p.sessionId === sessionId).length);
+  const helpers = useApprovalStore((s) => s.pending.filter((p) => p.sessionId === sessionId).length);
   const approvalsPending = useMemo(() => {
     let n = 0;
     for (const m of messages) {
@@ -105,8 +107,8 @@ function Bridge({
         if ((p as { state?: string }).state === "approval-requested") n++;
       }
     }
-    return n + asking;
-  }, [messages, asking]);
+    return n + asking + helpers;
+  }, [messages, asking, helpers]);
 
   useEffect(() => {
     let runStatus: AgentRunStatus;

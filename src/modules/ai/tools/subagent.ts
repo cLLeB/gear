@@ -17,18 +17,19 @@ export function buildSubagentTools(ctx: ToolContext) {
   const names = Object.keys(defs) as [string, ...string[]];
   return {
     run_subagent: tool({
-      description: `Spawn an isolated subagent with its own restricted toolset and a fresh message history. Use when you need to delegate a self-contained read-only investigation (large search, code review, security audit) without polluting your own context. The subagent returns a single text summary; pick a 'type' that matches its job. Independent investigations can run at the same time: call this several times in one step.
+      description: `Spawn an isolated subagent with its own restricted toolset and a fresh message history. Use it to delegate a self-contained investigation (large search, code review, security audit) or, with 'worker', a self-contained piece of the work, without filling your own context. The subagent returns a single text summary; pick a 'type' that matches its job. Independent tasks can run at the same time: call this several times in one step, and never give two workers the same files.
 
 Types:
 ${names.map((k) => `- ${k}: ${defs[k].description}`).join("\n")}
 
-Auto-executes (no approval) — subagents are read-only by design.`,
+Starting one needs no approval; what it does asks the user like your own calls.`,
       inputSchema: z.object({
         type: z.enum(names),
         prompt: z.string().describe("Self-contained instruction. The subagent has no memory of prior conversation — include all relevant context."),
+        model: z.string().optional().describe("A cheaper or stronger model by name, e.g. 'haiku' for simple searches. Default: the agent's own, else yours."),
         description: z.string().optional().describe("Short label shown in the chat UI for the spawn card."),
       }),
-      execute: async ({ type, prompt, description }, options) => {
+      execute: async ({ type, prompt, model, description }, options) => {
         const { apiKeys, selectedModelId, patchAgentMeta } = useChatStore.getState();
         try {
           const r = await runSubagent({
@@ -36,6 +37,7 @@ Auto-executes (no approval) — subagents are read-only by design.`,
             prompt,
             keys: apiKeys,
             modelId: selectedModelId,
+            model,
             toolContext: ctx,
             onStep: (label) => patchAgentMeta({ step: label }),
             signal: options?.abortSignal,

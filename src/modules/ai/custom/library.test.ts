@@ -62,8 +62,8 @@ describe("library", () => {
     expect(await use_skill.execute!({ name: "hidden" }, {} as never)).toMatchObject({ error: expect.any(String) });
 
     const agent = customSubagent(lib.agents[0]);
-    expect(agent.tools).toEqual(["read_file", "grep", "list_directory"]);
-    expect(agent.systemPrompt).toMatch(/not edit files or run commands/);
+    expect(agent.tools).toEqual(["read_file", "grep", "bash_run", "bash_background", "bash_logs", "bash_list", "bash_kill", "list_directory"]);
+    expect(agent).toMatchObject({ systemPrompt: "You review.", model: "haiku" });
   });
   it("adds arguments a command has no place for", () => {
     expect(expandArguments("Do it", "now")).toBe("Do it\n\nARGUMENTS: now");

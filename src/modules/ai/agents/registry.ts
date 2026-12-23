@@ -3,9 +3,9 @@ export type SubagentDef = {
   label: string;
   description: string;
   /**
-   * Whitelist of tools the subagent may call. Excludes mutating tools and
-   * `run_subagent` itself to prevent recursion. The runner filters down the
-   * main toolset to this list before constructing the inner Agent.
+   * Tools the subagent may call; "*" is everything but what only the main
+   * agent does (asking the user, starting more agents). Calls that need the
+   * user's approval ask for it as they would in the chat.
    */
   tools: string[];
   systemPrompt: string;
@@ -39,6 +39,13 @@ export const SUBAGENTS: Record<string, SubagentDef> = {
       "Audits code/configuration for security risks (auth, injection, secrets, etc).",
     tools: READ_ONLY_TOOLS,
     systemPrompt: `You are a security-review subagent. Scan the requested scope for: injection (SQL, shell, path), auth/authz bypass, secret leakage, missing validation at trust boundaries, unsafe deserialization, weak crypto. Report concrete findings with file:line and severity. Be conservative — false positives hurt more than missed nits. If nothing is wrong, say "No security issues found."`,
+  },
+  worker: {
+    id: "worker",
+    label: "Worker",
+    description: "Does a self-contained piece of work: edits files and runs commands, under the same permissions as you. Give several workers separate files.",
+    tools: ["*"],
+    systemPrompt: `You are a worker subagent. Do the piece of work you were given, and only that. Read before you edit, follow the conventions of the code around, and check your work (diagnostics, the project's tests) before you finish. Other agents may be working in the same project: touch only the files your task is about, and don't undo changes you didn't make. If something is unclear, make the sensible choice and say so. Finish with a short report: what you changed (paths), how you checked it, and anything left open.`,
   },
   general: {
     id: "general",

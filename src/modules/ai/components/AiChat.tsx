@@ -51,6 +51,7 @@ import type {
 import { memo, useCallback, useMemo, useState } from "react";
 import { AiToolApproval } from "./AiToolApproval";
 import { AskUserCard } from "./AskUserCard";
+import { useApprovalStore } from "../store/approvalStore";
 
 function CommandSnippet({ name }: { name: string }) {
   const meta = SLASH_COMMANDS[name];
@@ -205,6 +206,9 @@ export function AiChatView({
   const hitStepCap = useChatStore((s) => s.agentMeta.hitStepCap);
   const compactionNotice = useChatStore((s) => s.agentMeta.compactionNotice);
   const patchAgentMeta = useChatStore((s) => s.patchAgentMeta);
+  const activeId = useChatStore((s) => s.activeSessionId);
+  const pendingApprovals = useApprovalStore((s) => s.pending);
+  const helperApprovals = pendingApprovals.filter((a) => a.sessionId === activeId);
   const showContinue =
     !isBusy && hitStepCap && lastMessage?.role === "assistant";
 
@@ -246,6 +250,9 @@ export function AiChatView({
           />
         )}
         {showSpinner && <WorkingDots label={step ?? "Thinking…"} />}
+        {helperApprovals.map((a) => (
+          <AiToolApproval key={a.id} by={a.by} toolName={a.tool} part={{ type: `tool-${a.tool}`, toolCallId: a.id, state: "approval-requested", input: a.input, approval: { id: a.id } } as never} onRespond={a.resolve} />
+        ))}
         {showContinue && (
           <ContinueRow
             onContinue={() => {
