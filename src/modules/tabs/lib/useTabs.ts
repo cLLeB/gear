@@ -223,17 +223,21 @@ function titleFromUrl(url: string): string {
 export function useTabs() {
 	// Starts empty: the spaces boot pass owns the first tab, so a fresh profile
 	// gets a terminal rather than an untitled editor nobody asked for.
-	const [tabs, setTabs] = useState<Tab[]>([]);
+	const [tabs, renderTabs] = useState<Tab[]>([]);
 	const [activeId, setActiveId] = useState(0);
 	const nextIdRef = useRef(1);
+	/** The tabs as they are now, also between a change and the next render. */
 	const tabsRef = useRef(tabs);
+	// Applied at once. React may put an updater off to the next render, and then
+	// what it finds (the tab to switch to, the sessions to end) comes too late
+	// for the code right after it.
+	const setTabs = useCallback((next: Tab[] | ((curr: Tab[]) => Tab[])) => {
+		tabsRef.current = typeof next === "function" ? next(tabsRef.current) : next;
+		renderTabs(tabsRef.current);
+	}, []);
 	// Space that newly-created tabs are assigned to. Driven by the Spaces feature
 	// via setActiveSpaceForNewTabs; defaults to the single default space.
 	const activeSpaceIdRef = useRef(DEFAULT_SPACE_ID);
-
-	useEffect(() => {
-		tabsRef.current = tabs;
-	}, [tabs]);
 
 	const setActiveSpaceForNewTabs = useCallback((spaceId: string) => {
 		activeSpaceIdRef.current = spaceId;
@@ -655,7 +659,6 @@ export function useTabs() {
 				() => nextIdRef.current++,
 			);
 			if (plan.tabs !== curr) {
-				tabsRef.current = plan.tabs;
 				setTabs(plan.tabs);
 			}
 			setActiveId(plan.targetId);
@@ -677,7 +680,6 @@ export function useTabs() {
 			spec,
 		);
 		if (plan.tabs !== curr) {
-			tabsRef.current = plan.tabs;
 			setTabs(plan.tabs);
 		}
 		const target = plan.tabs.find((t) => t.id === plan.tabId);
@@ -701,7 +703,6 @@ export function useTabs() {
 				() => nextIdRef.current++,
 			);
 			if (plan.tabs !== curr) {
-				tabsRef.current = plan.tabs;
 				setTabs(plan.tabs);
 			}
 			setActiveId(plan.targetId);
@@ -739,7 +740,6 @@ export function useTabs() {
 							}
 						: t,
 				);
-				tabsRef.current = nextTabs;
 				setTabs(nextTabs);
 				setActiveId(existing.id);
 				return existing.id;
@@ -759,7 +759,6 @@ export function useTabs() {
 					originalPath: input.originalPath,
 				} satisfies GitCommitFileDiffTab,
 			];
-			tabsRef.current = nextTabs;
 			setTabs(nextTabs);
 			setActiveId(id);
 			return id;
