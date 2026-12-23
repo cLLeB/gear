@@ -113,6 +113,16 @@ export class AcpClient {
     return r.stopReason;
   }
 
+  get canSteer(): boolean {
+    return this.info?._meta?.steering?.supported === true;
+  }
+
+  /** Put a message into the running turn. False when no turn was running any more: send it as a prompt. */
+  async steer(sessionId: string, prompt: { type: string; [k: string]: unknown }[]): Promise<boolean> {
+    const r = await this.request<{ outcome?: string }>("_session/steering", { sessionId, prompt, _meta: { steering: { idleBehavior: "promptRequired" } } });
+    return r?.outcome !== "promptRequired";
+  }
+
   cancel(sessionId: string): void {
     this.notify("session/cancel", { sessionId });
   }

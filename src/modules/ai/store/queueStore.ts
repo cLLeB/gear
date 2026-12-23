@@ -23,6 +23,11 @@ export function unqueue(id: number): void {
   useQueueStore.setState((s) => ({ queued: s.queued.filter((q) => q.id !== id) }));
 }
 
+/** This one goes next. */
+export function moveFirst(id: number): void {
+  useQueueStore.setState((s) => ({ queued: [...s.queued.filter((q) => q.id === id), ...s.queued.filter((q) => q.id !== id)] }));
+}
+
 export function hasQueued(sessionId: string | null): boolean {
   return useQueueStore.getState().queued.some((q) => q.sessionId === sessionId);
 }

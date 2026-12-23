@@ -130,6 +130,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
   );
   const hasImageAttachment = c.files.some((f) => f.kind === "image");
   const engine = useAcpStore((s) => s.engine);
+  const takesMidTurn = useAcpStore((s) => s.steers);
   const agentCommands = useAcpStore((s) => s.commands);
   const showVisionWarning = hasImageAttachment && !supportsVision && engine === "gear";
   const workspaceFiles = useWorkspaceFiles(workspaceRoot, fileTrigger !== null);
@@ -524,9 +525,9 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                       <HugeiconsIcon icon={StopIcon} size={13} />
                     </Button>
                   )}
-                  {/* While the agent works, a written message can still go: it is queued. */}
+                  {/* While the agent works, a written message can still go. */}
                   {(!c.isBusy || c.canSend) && (
-                    <Button type="button" size="icon" onClick={c.submit} disabled={!c.canSend} className="size-7 shrink-0 rounded-lg" aria-label={c.isBusy ? "Queue" : "Send"} title={c.isBusy ? (engine === "gear" ? "Send: Gear reads it after its current step (Enter)" : `Queue: sent when ${engineLabel(engine)} finishes (Enter)`) : "Send (Enter)"}>
+                    <Button type="button" size="icon" onClick={c.submit} disabled={!c.canSend} className="size-7 shrink-0 rounded-lg" aria-label={c.isBusy && engine !== "gear" && !takesMidTurn ? "Queue" : "Send"} title={c.isBusy ? (engine === "gear" ? "Send: Gear reads it after its current step (Enter)" : takesMidTurn ? `Send: ${engineLabel(engine)} reads it at its next step (Enter)` : `Queue: sent when ${engineLabel(engine)} finishes (Enter)`) : "Send (Enter)"}>
                       <HugeiconsIcon icon={ArrowUp02Icon} size={14} strokeWidth={2} />
                     </Button>
                   )}

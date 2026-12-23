@@ -21,13 +21,13 @@ const fail = (line: string) => ({ kind: "exit", code: 1, stderr: [line] });
 describe("starting an agent", () => {
   it("falls back when npm can't replace the adapter, without reporting an exit", async () => {
     host.started = [];
-    host.onStart = (args, out) => out(args[0] === "latest" ? fail("npm error code EPERM") : { kind: "message", line: JSON.stringify({ id: 2, result: { protocolVersion: 1 } }) });
+    host.onStart = (args, out) => out(args[0] === "latest" ? fail("npm error code EPERM") : { kind: "message", line: JSON.stringify({ id: 2, result: { protocolVersion: 1, _meta: { steering: { supported: true } } } }) });
     const h = handlers();
     const c = new AcpClient(def, h);
     expect(await c.start(null)).toMatchObject({ protocolVersion: 1 });
     expect(host.started).toEqual([["latest"], ["any"]]);
     expect(h.onExit).not.toHaveBeenCalled();
-    expect(c.alive).toBe(true);
+    expect([c.alive, c.canSteer]).toEqual([true, true]);
   });
   it("doesn't for other failures, and says why when both fail", async () => {
     host.started = [];

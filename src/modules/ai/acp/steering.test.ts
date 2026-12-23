@@ -1,0 +1,132 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const agent = vi.hoisted(() => ({ emit: (_: unknown) => {}, canSteer: true, running: true, prompts: [] as string[], steered: [] as string[], end: [] as ((r: string) => void)[], cancels: 0 }));
+
+vi.mock("./client", () => ({
+  RpcError: class extends Error {},
+  sliceLines: (t: string) => t,
+  AcpClient: class {
+    alive = true;
+    constructor(_: unknown, h: { onUpdate: (s: string, u: unknown) => void }) {
+      agent.emit = (u) => h.onUpdate("s", u);
+    }
+    info = { agentCapabilities: {} };
+    get canSteer() {
+      return agent.canSteer;
+    }
+    start = async () => this.info;
+    newSession = async () => ({ sessionId: "s" });
+    stop = async () => {};
+    setMode = async () => {};
+    cancel() {
+      agent.cancels++;
+      agent.end.shift()?.("cancelled");
+    }
+    prompt(_: string, p: { text: string }[]) {
+      agent.prompts.push(p[0].text);
+      return new Promise((r) => agent.end.push(r));
+    }
+    async steer(_: string, p: { text: string }[]) {
+      if (agent.running) agent.steered.push(p[0].text);
+      return agent.running;
+    }
+  },
+}));
+vi.mock("@/app/appBridge", () => ({ app: () => ({ workspaceRoot: () => "C:/w" }) }));
+vi.mock("@tauri-apps/plugin-store", () => ({
+  LazyStore: class {
+    get = async () => undefined;
+    set = async () => {};
+    save = async () => {};
+  },
+}));
+
+const { useAcpStore } = await import("./store");
+const st = () => useAcpStore.getState();
+const said = () => st().items.filter((i) => i.kind === "user").map((i) => (i as { text: string }).text);
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+describe("a message written while the agent works", () => {
+  beforeEach(async () => {
+    await st().newChat();
+    await settle();
+    Object.assign(agent, { canSteer: true, running: true, prompts: [], steered: [], end: [], cancels: 0 });
+    useAcpStore.setState({ engine: "claude", status: "idle", items: [], queued: [] });
+  });
+
+  const say = (text: string, messageId?: string) => agent.emit({ sessionUpdate: "agent_message_chunk", content: { type: "text", text }, messageId });
+  const talk = () => st().items.map((i) => (i as { text?: string }).text || i.kind);
+
+  it("is handed over at once and joins the conversation where it was read", async () => {
+    void st().send("start");
+    await settle();
+    say("one ", "a");
+    await st().send("also this");
+    expect(agent).toMatchObject({ prompts: ["start"], steered: ["also this"], cancels: 0 });
+    say("two", "a");
+    expect(st().queued).toMatchObject([{ text: "also this", steering: "given" }]);
+    say("ok", "b");
+    expect(talk()).toEqual(["start", "one two", "also this", "ok"]);
+    expect(st().queued).toEqual([]);
+  });
+
+  it("counts a tool started after another finished as the next step", async () => {
+    void st().send("start");
+    await settle();
+    agent.emit({ sessionUpdate: "tool_call", toolCallId: "1", title: "Run", status: "pending" });
+    await st().send("also this");
+    agent.emit({ sessionUpdate: "tool_call", toolCallId: "2", title: "Read", status: "pending" });
+    expect(st().queued).toHaveLength(1);
+    agent.emit({ sessionUpdate: "tool_call_update", toolCallId: "1", status: "completed" });
+    agent.emit({ sessionUpdate: "tool_call", toolCallId: "3", title: "Edit", status: "pending" });
+    expect(talk()).toEqual(["start", "tool", "tool", "also this", "tool"]);
+  });
+
+  it("interrupts with Send now, once", async () => {
+    void st().send("start");
+    await settle();
+    say("one", "a");
+    await st().send("stop that");
+    st().sendQueuedNow(st().queued[0].id);
+    await settle();
+    expect(agent).toMatchObject({ prompts: ["start", "stop that"], cancels: 1 });
+    expect(talk()).toEqual(["start", "one", "stop that"]);
+    expect(st().queued).toEqual([]);
+  });
+
+  it("isn't lost when the turn ends without another step", async () => {
+    void st().send("start");
+    await settle();
+    say("one", "a");
+    await st().send("also this");
+    agent.end.shift()?.("end_turn");
+    await settle();
+    expect(agent.prompts).toEqual(["start"]);
+    expect(talk()).toEqual(["start", "one", "also this"]);
+  });
+
+  it("waits when it can't, and Send now stops the turn for it", async () => {
+    agent.canSteer = false;
+    void st().send("start");
+    await settle();
+    await st().send("first");
+    await st().send("second");
+    expect(st().queued.map((q) => q.text)).toEqual(["first", "second"]);
+    st().sendQueuedNow(st().queued[1].id);
+    await settle();
+    expect(agent).toMatchObject({ prompts: ["start", "second"], cancels: 1 });
+    expect(st().queued.map((q) => q.text)).toEqual(["first"]);
+  });
+
+  it("is shown once and sent once when the turn had just ended", async () => {
+    void st().send("start");
+    await settle();
+    agent.running = false;
+    await st().send("late");
+    expect(st().queued.map((q) => q.text)).toEqual(["late"]);
+    agent.end.shift()?.("end_turn");
+    await settle();
+    expect(agent.prompts).toEqual(["start", "late"]);
+    expect(said()).toEqual(["start", "late"]);
+  });
+});
