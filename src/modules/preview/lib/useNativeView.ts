@@ -4,6 +4,7 @@
 // background to give its memory back.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { keepsOpen, takeAgentPage, viewClosed, viewEvent, viewOpened, viewShown } from "./agentBrowser";
 import { browser, browserKey, type BrowserEvent, type Bounds, type Device, deviceRect, onBrowserEvent, OVERLAY_SELECTOR, toWindowBounds, zoomFactor } from "./nativeBrowser";
 
 const SUSPEND_AFTER_MS = 30_000;
@@ -74,6 +75,7 @@ export function useNativeView({ tabId, url, visible, device, zoom, onEvent }: Na
     shown.current = false;
     lastBounds.current = null;
     setOpen(false);
+    if (key) viewClosed(key);
     if (key) void browser.close(key).catch(() => {});
   }, []);
 
@@ -91,9 +93,10 @@ export function useNativeView({ tabId, url, visible, device, zoom, onEvent }: Na
     setSuspended(false);
     setError(null);
     browser
-      .open(key, url, b)
+      .open(key, url, b, takeAgentPage(url))
       .then(() => {
         if (keyRef.current !== key) return void browser.close(key).catch(() => {});
+        viewOpened({ tabId, key, url: currentUrl.current });
         setOpen(true);
         if (live.current.zoom !== 1) void browser.setZoom(key, live.current.zoom).catch(() => {});
         sync();
@@ -139,15 +142,18 @@ export function useNativeView({ tabId, url, visible, device, zoom, onEvent }: Na
 
   // Background tabs: hide now, close after a while.
   useEffect(() => {
-    if (visible) return;
+    if (visible) {
+      if (keyRef.current) viewShown(keyRef.current);
+      return;
+    }
     setShown(false);
-    const t = setTimeout(() => {
-      if (keyRef.current) {
-        close();
-        setSuspended(true);
-      }
+    const t = setInterval(() => {
+      // The agent is working in it.
+      if (!keyRef.current || keepsOpen(keyRef.current)) return;
+      close();
+      setSuspended(true);
     }, SUSPEND_AFTER_MS);
-    return () => clearTimeout(t);
+    return () => clearInterval(t);
   }, [visible, close, setShown]);
 
   // Events for this view; the page's own navigations update currentUrl first so they are not re-sent.
@@ -156,6 +162,7 @@ export function useNativeView({ tabId, url, visible, device, zoom, onEvent }: Na
     if (!key || !open) return;
     return onBrowserEvent(key, (e) => {
       if (e.kind === "navigated") currentUrl.current = e.url;
+      viewEvent(e);
       live.current.onEvent(e);
     });
   }, [open]);

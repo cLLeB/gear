@@ -2,6 +2,7 @@
 // rules the user adds with "Always allow" on an approval card.
 
 import { create } from "zustand";
+import { currentView, hostOf, isLocalHost } from "@/modules/preview/lib/agentBrowser";
 import { usePlanStore } from "../store/planStore";
 
 /** plan is kept by the plan store; it is listed with the others in the UI. */
@@ -10,7 +11,7 @@ export type PermissionMode = "ask" | "edits" | "auto";
 /** A tool the user always allows in one workspace; commands by their first words. */
 export interface PermissionRule {
   tool: string;
-  /** For commands: the words it must start with, e.g. "npm test". */
+  /** For commands: the words it must start with, e.g. "npm test". For the browser: the site. */
   prefix?: string;
   /** Workspace root the rule belongs to. */
   root: string;
@@ -20,6 +21,14 @@ const MODE_KEY = "gear.ai.permissionMode";
 const RULES_KEY = "gear.ai.permissionRules";
 const EDIT_TOOLS = new Set(["edit", "multi_edit", "write_file", "create_directory"]);
 const COMMAND_TOOLS = new Set(["bash_run", "bash_background"]);
+/** The browser tools share one rule per site. */
+const BROWSER = "browser";
+const isBrowserTool = (tool: string) => tool.startsWith("browser_");
+
+/** The site a browser call is about: the address it opens, else the page in front. */
+export function browserHost(input: Record<string, unknown>): string | null {
+  return hostOf(String(input.url || currentView()?.url || ""));
+}
 
 function read<T>(key: string, fallback: T, ok: (v: unknown) => boolean): T {
   try {
@@ -140,6 +149,12 @@ export interface PermissionContext {
 /** Whether this call has to be approved by the user. */
 export function needsApproval(tool: string, input: Record<string, unknown>, ctx: PermissionContext): boolean {
   const { mode, rules } = usePermissions.getState();
+  if (isBrowserTool(tool)) {
+    const host = browserHost(input);
+    // Without a site the call can only fail. This computer's pages are the user's own work.
+    if (!host || isLocalHost(host)) return false;
+    return !rules.some((r) => r.tool === BROWSER && r.prefix === host && !!ctx.root && normalize(r.root) === normalize(ctx.root));
+  }
   const isEdit = EDIT_TOOLS.has(tool);
   // Plan mode only queues edits; they are reviewed together at the end.
   const planning = usePlanStore.getState().active;
@@ -158,6 +173,10 @@ export function needsApproval(tool: string, input: Record<string, unknown>, ctx:
 /** The rule "Always allow" would add for a call, or null when it shouldn't be offered. */
 export function ruleFor(tool: string, input: Record<string, unknown>, root: string | null): PermissionRule | null {
   if (!root || EDIT_TOOLS.has(tool)) return null;
+  if (isBrowserTool(tool)) {
+    const host = browserHost(input);
+    return host ? { tool: BROWSER, prefix: host, root } : null;
+  }
   if (COMMAND_TOOLS.has(tool)) {
     const prefix = rulePrefix(String(input.command ?? ""));
     return prefix ? { tool, prefix, root } : null;

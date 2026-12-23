@@ -307,6 +307,8 @@ pub fn run() {
             modules::browser::browser_set_zoom,
             modules::browser::browser_pick,
             modules::browser::browser_devtools,
+            modules::browser::browser_eval,
+            modules::browser::browser_screenshot,
             modules::browser::browser_close,
             modules::acp::acp_detect,
             modules::acp::acp_env_vars,

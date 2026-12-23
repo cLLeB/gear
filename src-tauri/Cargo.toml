@@ -105,6 +105,8 @@ windows = { version = "0.61", features = [
 	"Globalization",
 	"Media_SpeechRecognition",
 ] }
+# The browser pane's pictures for the agent. Same version tauri already uses.
+webview2-com = "0.38"
 windows-sys = { version = "0.61", features = [
 	"Wdk_System_SystemServices",
 	"Win32_Foundation",

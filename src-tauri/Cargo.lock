@@ -1813,6 +1813,7 @@ dependencies = [
  "tokio",
  "tokio-postgres-rustls",
  "webpki-roots 0.26.11",
+ "webview2-com",
  "which",
  "window-vibrancy",
  "windows",

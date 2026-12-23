@@ -303,6 +303,7 @@ pub async fn browser_open<R: Runtime>(
     key: String,
     url: String,
     bounds: Bounds,
+    watch: Option<bool>,
 ) -> Result<(), String> {
     let label = label_for(&key)?;
     let start = parse_url(&url)?;
@@ -325,6 +326,7 @@ pub async fn browser_open<R: Runtime>(
     );
     let builder = WebviewBuilder::new(&label, WebviewUrl::External(start))
         .initialization_script(shortcut_script())
+        .initialization_script(watch_script(watch.unwrap_or(false)))
         .on_navigation(move |url| {
             if url.scheme() == "gear-key" {
                 if let Some(combo) = forwarded_shortcut(url) {
@@ -530,6 +532,138 @@ pub fn browser_pick<R: Runtime>(app: AppHandle<R>, key: String, on: bool) -> Res
     w.eval(pick_script(&token, !on)).map_err(|e| e.to_string())
 }
 
+/// Records the page's console, errors and failed requests for the agent: from
+/// the start in a tab the agent opened, and in others once it has asked.
+const WATCH_SCRIPT: &str = include_str!("browser_watch.js");
+
+fn watch_script(on: bool) -> String {
+    WATCH_SCRIPT.replace("__ON__", if on { "true" } else { "false" })
+}
+
+const EVAL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+const MAX_SCRIPT: usize = 256 * 1024;
+
+/// Runs a script in the page and returns its value as JSON. Only Gear's own
+/// UI can call this; pages have no access to commands.
+#[tauri::command]
+pub async fn browser_eval<R: Runtime>(
+    app: AppHandle<R>,
+    key: String,
+    script: String,
+) -> Result<String, String> {
+    if script.len() > MAX_SCRIPT {
+        return Err("that script is too long".into());
+    }
+    let w = webview(&app, &key)?;
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    w.eval_with_callback(script, move |json| {
+        let _ = tx.send(json);
+    })
+    .map_err(|e| e.to_string())?;
+    wait_for(rx).await
+}
+
+/// Waits for a page's answer without holding up the async runtime.
+async fn wait_for<T: Send + 'static>(rx: std::sync::mpsc::Receiver<T>) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(EVAL_TIMEOUT))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|_| "the page didn't answer; it may be busy or showing a dialog".to_string())
+}
+
+/// What part of the page a picture shows, in CSS pixels, and how much to shrink it.
+#[derive(Clone, Copy, serde::Deserialize)]
+pub struct Shot {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    scale: f64,
+}
+
+/// The parameters of `Page.captureScreenshot` for a shot.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) fn shot_params(shot: Shot) -> String {
+    let side = |v: f64| {
+        if v.is_finite() {
+            v.clamp(1.0, 16_000.0)
+        } else {
+            1.0
+        }
+    };
+    let from = |v: f64| if v.is_finite() { v.max(0.0) } else { 0.0 };
+    serde_json::json!({
+        "format": "jpeg",
+        "quality": 70,
+        "captureBeyondViewport": true,
+        "clip": {
+            "x": from(shot.x),
+            "y": from(shot.y),
+            "width": side(shot.width),
+            "height": side(shot.height),
+            "scale": if shot.scale.is_finite() { shot.scale.clamp(0.05, 2.0) } else { 1.0 },
+        },
+    })
+    .to_string()
+}
+
+/// A picture of the page as base64 JPEG.
+#[tauri::command]
+pub async fn browser_screenshot<R: Runtime>(
+    app: AppHandle<R>,
+    key: String,
+    shot: Shot,
+) -> Result<String, String> {
+    let w = webview(&app, &key)?;
+    #[cfg(target_os = "windows")]
+    {
+        let (tx, rx) = std::sync::mpsc::channel::<Result<String, String>>();
+        w.with_webview(move |view| capture(&view, &shot_params(shot), tx))
+            .map_err(|e| e.to_string())?;
+        let answer = wait_for(rx).await??;
+        serde_json::from_str::<serde_json::Value>(&answer)
+            .ok()
+            .and_then(|v| v.get("data")?.as_str().map(str::to_string))
+            .ok_or_else(|| "the page gave no picture".to_string())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (w, shot);
+        Err(
+            "pictures of the page work on Windows only for now; read the page as text instead"
+                .into(),
+        )
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn capture(
+    view: &tauri::webview::PlatformWebview,
+    params: &str,
+    tx: std::sync::mpsc::Sender<Result<String, String>>,
+) {
+    use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+    use windows::core::HSTRING;
+    let failed = tx.clone();
+    let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |status, json| {
+        let _ = tx.send(status.map(|_| json).map_err(|e| e.to_string()));
+        Ok(())
+    }));
+    // SAFETY: called on the webview's own thread with a live controller.
+    let started = unsafe {
+        view.controller().CoreWebView2().and_then(|core| {
+            core.CallDevToolsProtocolMethod(
+                &HSTRING::from("Page.captureScreenshot"),
+                &HSTRING::from(params),
+                &done,
+            )
+        })
+    };
+    if let Err(e) = started {
+        let _ = failed.send(Err(e.to_string()));
+    }
+}
+
 #[tauri::command]
 pub fn browser_set_zoom<R: Runtime>(
     app: AppHandle<R>,
@@ -604,6 +738,30 @@ mod tests {
         assert_eq!(picked_data(&u("https://x.test/abc:%7B%7D"), "abc"), None);
         assert!(pick_script("t0k", false).contains("const TOKEN = \"t0k\""));
         assert!(pick_script("", true).contains("\"true\" === \"true\""));
+    }
+
+    #[test]
+    fn shots_are_kept_within_limits() {
+        let v = |x, y, width, height, scale| {
+            serde_json::from_str::<serde_json::Value>(&shot_params(Shot {
+                x,
+                y,
+                width,
+                height,
+                scale,
+            }))
+            .unwrap()["clip"]
+                .clone()
+        };
+        let c = v(-5.0, 10.0, 800.0, 1e9, 0.5);
+        assert_eq!(c["x"], 0.0);
+        assert_eq!(c["y"], 10.0);
+        assert_eq!(c["width"], 800.0);
+        assert_eq!(c["height"], 16_000.0);
+        assert_eq!(c["scale"], 0.5);
+        assert_eq!(v(0.0, 0.0, f64::NAN, 0.0, f64::INFINITY)["width"], 1.0);
+        assert!(watch_script(true).contains("const ON = true"));
+        assert!(watch_script(false).contains("const ON = false"));
     }
 
     #[test]

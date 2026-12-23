@@ -15,7 +15,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ToolUIPart } from "ai";
 import { memo } from "react";
-import { isEditTool, ruleFor, usePermissions } from "../lib/permissions";
+import { browserHost, isEditTool, ruleFor, usePermissions } from "../lib/permissions";
 import { useChatStore } from "../store/chatStore";
 
 type Props = {
@@ -33,6 +33,11 @@ const TOOL_META: Record<string, { label: string; icon: typeof FilePlusIcon }> =
     bash_run: { label: "Run shell command", icon: TerminalIcon },
     bash_background: { label: "Spawn background process", icon: TerminalIcon },
     web_fetch: { label: "Read a web page", icon: Globe02Icon },
+    browser_open: { label: "Open a site in the browser pane", icon: Globe02Icon },
+    browser_read: { label: "Read the open page", icon: Globe02Icon },
+    browser_act: { label: "Act on the open page", icon: Globe02Icon },
+    browser_screenshot: { label: "Take a picture of the open page", icon: Globe02Icon },
+    browser_console: { label: "Read the open page's errors", icon: Globe02Icon },
     remember: { label: "Remember this for future chats", icon: ToolsIcon },
   };
 
@@ -207,6 +212,16 @@ function PreviewBlock({
       <div className="space-y-0.5 text-[11.5px]">
         <div>{String(input.note ?? "")}</div>
         <div className="text-[10.5px] text-muted-foreground/80">{input.scope === "project" ? "Saved in this project's AGENTS.md" : "Saved for every project, in ~/.gear/AGENTS.md"}</div>
+      </div>
+    );
+  }
+  if (toolName.startsWith("browser_")) {
+    const does = [input.action, input.text ?? (input.ref !== undefined ? `element ${input.ref}` : null), input.value].filter(Boolean).join(" · ");
+    return (
+      <div className="space-y-0.5 text-[11px]">
+        <div className="break-all font-mono text-muted-foreground">{String(input.url || browserHost(input) || "")}</div>
+        {does && <div className="break-words">{does}</div>}
+        <div className="text-[10.5px] text-muted-foreground/80">You may be signed in on this site; Gear sees and does what you could.</div>
       </div>
     );
   }

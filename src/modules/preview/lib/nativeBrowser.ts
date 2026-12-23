@@ -103,7 +103,8 @@ export function browserKey(tabId: number): string {
 export const OVERLAY_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper], [cmdk-root], [data-split-drop]';
 
 export const browser = {
-  open: (key: string, url: string, bounds: Bounds) => invoke<void>("browser_open", { key, url, bounds }),
+  /** `watch`: record the console and errors from the start, for the agent. */
+  open: (key: string, url: string, bounds: Bounds, watch = false) => invoke<void>("browser_open", { key, url, bounds, watch }),
   setBounds: (key: string, bounds: Bounds) => invoke<void>("browser_set_bounds", { key, bounds }),
   setVisible: (key: string, visible: boolean) => invoke<void>("browser_set_visible", { key, visible }),
   navigate: (key: string, url: string) => invoke<void>("browser_navigate", { key, url }),

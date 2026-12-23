@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../lib/native", () => ({ native: {} }));
 
+import { resetViews, viewOpened } from "@/modules/preview/lib/agentBrowser";
 import { usePlanStore } from "../store/planStore";
 import { isInside, isRisky, needsApproval, normalize, ruleFor, rulePrefix, usePermissions } from "./permissions";
 
@@ -71,4 +72,25 @@ it("compares paths safely", () => {
   expect(isInside("/w/app/../secret", "/w/app")).toBe(false);
   expect(isInside("/etc/passwd", null)).toBe(false);
   expect(isRisky("git log")).toBe(false);
+});
+
+it("the browser is free on this computer and asks once per other site", () => {
+  resetViews();
+  const root = "/work/app";
+  const ctx = { root, resolve: () => null };
+  for (const mode of ["ask", "edits", "auto"] as const) {
+    usePermissions.setState({ mode, rules: [] });
+    expect(needsApproval("browser_open", { url: "http://localhost:3000" }, ctx)).toBe(false);
+    expect(needsApproval("browser_open", { url: "https://bank.test/x" }, ctx)).toBe(true);
+  }
+  // Reading and acting go by the page that is open.
+  viewOpened({ tabId: 1, key: "k", url: "https://bank.test/x" });
+  expect(needsApproval("browser_act", { action: "click", ref: 1 }, ctx)).toBe(true);
+  const rule = ruleFor("browser_act", { action: "click", ref: 1 }, root);
+  expect(rule).toEqual({ tool: "browser", prefix: "bank.test", root });
+  usePermissions.setState({ rules: [rule!] });
+  expect(needsApproval("browser_read", {}, ctx)).toBe(false);
+  expect(needsApproval("browser_open", { url: "https://other.test" }, ctx)).toBe(true);
+  expect(needsApproval("browser_read", {}, { ...ctx, root: "/work/other" })).toBe(true);
+  resetViews();
 });

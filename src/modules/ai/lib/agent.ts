@@ -27,6 +27,7 @@ import type { ProviderKeys } from "./keyring";
 import { prepareAgentPrompt } from "./prompt";
 import { createProxyFetch, proxyFetch } from "./proxyFetch";
 import { mcpInstructions, mcpTools } from "../mcp/manager";
+import { buildBrowserTools } from "../tools/browser";
 import { buildWebFetchTool, buildWebSearchTool } from "../tools/web";
 import { loadLibrary, skillsPrompt } from "../custom/library";
 import { buildSkillTools } from "../tools/skill";
@@ -61,6 +62,11 @@ const TOOL_LABELS: Record<string, (input: Record<string, unknown>) => string> =
       `Updating plan (${Array.isArray(i.todos) ? i.todos.length : 0} items)`,
     run_subagent: (i) => `Spawning ${String(i.type ?? "subagent")} subagent`,
     use_skill: (i) => `Loading the ${String(i.name ?? "")} skill`,
+    browser_open: (i) => (i.url ? `Opening ${ellipsize(String(i.url).replace(/^https?:\/\//, ""), 60)}` : "Moving in the browser"),
+    browser_read: () => "Reading the page",
+    browser_act: (i) => `${String(i.action ?? "Acting")} in the browser`,
+    browser_screenshot: () => "Looking at the page",
+    browser_console: () => "Checking the page for errors",
     remember: () => "Remembering that",
     ask_user: () => "Waiting for your answer",
     web_fetch: (i) => `Reading ${ellipsize(String(i.url ?? "").replace(/^https?:\/\//, ""), 60)}`,
@@ -404,6 +410,7 @@ export async function runAgentStream(opts: RunAgentOptions) {
     ...(await mcpTools(opts.toolContext.getWorkspaceRoot()).catch(() => ({}))),
     ...(await buildWebSearchTool(provider)),
     ...buildWebFetchTool(opts.toolContext.getSessionId),
+    ...buildBrowserTools(opts.toolContext, provider),
   };
   const serverNotes = mcpInstructions();
 

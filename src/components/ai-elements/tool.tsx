@@ -25,6 +25,7 @@ import {
   ToolsIcon,
 } from "@hugeicons/core-free-icons";
 import { useChatStore } from "@/modules/ai/store/chatStore";
+import { shotUrl } from "@/modules/ai/tools/browser";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { DynamicToolUIPart, ToolUIPart } from "ai";
 import type { ComponentProps, ReactNode } from "react";
@@ -49,6 +50,11 @@ const TOOL_META: Record<string, { label: string; icon: typeof File01Icon }> = {
   glob: { label: "Glob", icon: Folder01Icon },
   suggest_command: { label: "Suggest", icon: SparklesIcon },
   open_preview: { label: "Preview", icon: EyeIcon },
+  browser_open: { label: "Open page", icon: Globe02Icon },
+  browser_read: { label: "Read page", icon: Globe02Icon },
+  browser_act: { label: "Browser", icon: Globe02Icon },
+  browser_screenshot: { label: "Screenshot", icon: EyeIcon },
+  browser_console: { label: "Page errors", icon: Globe02Icon },
   run_subagent: { label: "Subagent", icon: RobotIcon },
   todo_write: { label: "Todos", icon: CheckListIcon },
   remember: { label: "Remember", icon: SparklesIcon },
@@ -113,6 +119,10 @@ function deriveSummary(toolName: string, input: unknown): string | null {
       return str("intent") ?? str("description");
     case "open_preview":
       return str("path") ?? str("url");
+    case "browser_open":
+      return str("url") ?? str("go");
+    case "browser_act":
+      return [str("action"), typeof i.ref === "number" ? `[${i.ref}]` : str("text"), str("value")].filter(Boolean).join(" ");
     case "run_subagent":
       return str("description") ?? str("type");
     case "todo_write": {
@@ -375,6 +385,15 @@ function ToolOutput({
 function renderToolOutput(toolName: string, output: unknown): ReactNode | null {
   if (!output || typeof output !== "object") return null;
   const o = output as Record<string, unknown>;
+
+  if (toolName === "browser_screenshot" && typeof o.shot === "string") {
+    const url = shotUrl(o.shot);
+    return url ? (
+      <img src={url} alt={`The page at ${String(o.url ?? "")}`} className="max-h-72 max-w-full rounded-md border border-border/60 object-contain object-top" data-browser-shot />
+    ) : (
+      <div className="text-[11px] italic text-muted-foreground">This picture is no longer kept.</div>
+    );
+  }
 
   if (toolName === "read_file") {
     const path = typeof o.path === "string" ? o.path : "";
