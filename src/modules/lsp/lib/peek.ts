@@ -46,7 +46,24 @@ export function groupPlaces(places: readonly Place[], here: string): PeekFile[] 
   return [...files].sort(([a, x], [b, y]) => (a === first ? -1 : b === first ? 1 : x.path.localeCompare(y.path))).map(([, f]) => f);
 }
 
-type Spec = { at: number; title: string; files: PeekFile[]; start: Place; root: string; onOpen: (p: Place) => void };
+/** As the server gave it; it wants all of it back. */
+export type CallItem = { name: string; detail?: string; uri: string; range: Place["range"]; selectionRange: Place["range"]; [more: string]: unknown };
+export type CallNode = { item: CallItem; place: Place; times: number; open?: boolean; children?: CallNode[] };
+
+/** Callers point at the call; what is called points at itself. */
+export function callNodes(answer: unknown, direction: "callers" | "calls"): CallNode[] {
+  const list = (Array.isArray(answer) ? answer : []) as { from?: CallItem; to?: CallItem; fromRanges?: Place["range"][] }[];
+  return list.flatMap(({ from, to, fromRanges = [] }) => {
+    const item = direction === "callers" ? from : to;
+    // Built-in functions (console.log, map) are not what is being looked for.
+    if (!item || (direction === "calls" && /[/\\]node_modules[/\\]typescript[/\\]lib[/\\]/.test(decodeURIComponent(item.uri)))) return [];
+    const range = (direction === "callers" && fromRanges[0]) || item.selectionRange;
+    return [{ item, place: { uri: item.uri, range }, times: fromRanges.length }];
+  });
+}
+
+type Calls = { roots: CallNode[]; more: (n: CallNode) => Promise<CallNode[]> };
+type Spec = { calls?: Calls; at: number; title: string; files: PeekFile[]; start: Place; root: string; onOpen: (p: Place) => void };
 
 const setPeek = StateEffect.define<Spec | null>();
 
@@ -96,8 +113,8 @@ class PeekBox extends WidgetType {
     (dom as HTMLElement & { stop?: () => void }).stop?.();
   }
   toDOM(outer: EditorView) {
-    const { files, title, root, onOpen, start } = this.spec;
-    const all = files.flatMap((f) => f.places.map((place) => ({ place, path: f.path })));
+    const { files, title, root, onOpen, start, calls } = this.spec;
+    let all = files.flatMap((f) => f.places.map((place) => ({ place, path: f.path })));
     const dom = el("div", "cm-peek") as HTMLDivElement & { stop?: () => void };
     dom.contentEditable = "false";
     const relative = (p: string) => (p.toLowerCase().startsWith(`${root.toLowerCase()}/`) ? p.slice(root.length + 1) : p);
@@ -106,7 +123,7 @@ class PeekBox extends WidgetType {
     const name = head.appendChild(el("button", "cm-peek-name"));
     name.type = "button";
     name.title = "Open here (Enter)";
-    head.appendChild(el("span", "cm-peek-title", all.length > 1 ? `${title}: ${all.length} in ${files.length === 1 ? "this file" : `${files.length} files`}` : title));
+    head.appendChild(el("span", "cm-peek-title", all.length > 1 && !calls ? `${title}: ${all.length} in ${files.length === 1 ? "this file" : `${files.length} files`}` : title));
     const x = head.appendChild(el("button", "cm-peek-close", "✕"));
     x.type = "button";
     x.title = "Close (Esc)";
@@ -120,7 +137,7 @@ class PeekBox extends WidgetType {
     const inner = new EditorView({ parent: code });
 
     let active = Math.max(0, all.findIndex((a) => a.place === start));
-    const rows: HTMLElement[] = [];
+    let rows: HTMLElement[] = [];
     let shown = "";
     let turn = 0;
     const show = async (i: number) => {
@@ -150,7 +167,81 @@ class PeekBox extends WidgetType {
     };
     name.onclick = () => open(active);
 
-    if (all.length > 1) {
+    let turnNode: (i: number, open: boolean) => void = () => {};
+    if (calls) {
+      const list = body.appendChild(el("div", "cm-peek-list"));
+      list.setAttribute("role", "tree");
+      let nodes: { node: CallNode; depth: number; chain: Set<string> }[] = [];
+      const id = (n: CallNode) => `${uriKey(n.item.uri)}:${n.item.selectionRange.start.line}:${n.item.selectionRange.start.character}`;
+      const draw = () => {
+        nodes = [];
+        const walk = (ns: CallNode[], depth: number, chain: Set<string>) => {
+          for (const node of ns) {
+            nodes.push({ node, depth, chain });
+            if (node.open && node.children) walk(node.children, depth + 1, new Set(chain).add(id(node)));
+          }
+        };
+        walk(calls.roots, 0, new Set());
+        all = nodes.map(({ node }) => ({ place: node.place, path: fileUriToPath(node.place.uri) ?? node.place.uri }));
+        rows = nodes.map(({ node, depth, chain }, i) => {
+          const row = el("div", "cm-peek-row cm-peek-call");
+          row.setAttribute("role", "treeitem");
+          row.setAttribute("aria-level", String(depth + 1));
+          row.style.paddingLeft = `${6 + depth * 14}px`;
+          // Going round in a circle: it is further up already.
+          const loops = chain.has(id(node));
+          const arrow = row.appendChild(el("button", "cm-peek-arrow", loops ? "↺" : node.children?.length === 0 ? "" : node.open ? "▾" : "▸"));
+          arrow.type = "button";
+          arrow.tabIndex = -1;
+          arrow.title = loops ? "Already shown above" : "";
+          arrow.onclick = (e) => {
+            e.stopPropagation();
+            turnNode(i, !node.open);
+          };
+          row.append(el("b", "", node.item.name), el("span", "", `${all[i].path.split("/").pop()}:${node.place.range.start.line + 1}${node.times > 1 ? ` ×${node.times}` : ""}`));
+          row.setAttribute("aria-selected", String(i === active));
+          row.onclick = () => void show(i);
+          row.ondblclick = () => open(i);
+          return row;
+        });
+        list.replaceChildren(...rows);
+      };
+      turnNode = (i, opening) => {
+        const { node, chain } = nodes[i];
+        const redraw = () => {
+          const at = nodes[active]?.node;
+          draw();
+          const now = nodes.findIndex((n) => n.node === at);
+          void show(now < 0 ? i : now);
+        };
+        if (!opening) {
+          if (node.open) {
+            node.open = false;
+            redraw();
+          } else {
+            const { depth } = nodes[i];
+            let up = i;
+            while (up > 0 && nodes[up].depth >= depth) up--;
+            if (nodes[up].depth < depth) void show(up);
+          }
+          return;
+        }
+        if (chain.has(id(node)) || node.open) return;
+        node.open = true;
+        if (node.children) return redraw();
+        calls.more(node).then(
+          (more) => {
+            node.children = more;
+            redraw();
+          },
+          () => {
+            node.open = false;
+          },
+        );
+      };
+      active = 0;
+      draw();
+    } else if (all.length > 1) {
       const list = body.appendChild(el("div", "cm-peek-list"));
       list.setAttribute("role", "listbox");
       let n = 0;
@@ -186,6 +277,7 @@ class PeekBox extends WidgetType {
       const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
       if (e.key === "Escape") close(outer);
       else if (e.key === "Enter") open(active);
+      else if (calls && (e.key === "ArrowRight" || e.key === "ArrowLeft")) turnNode(active, e.key === "ArrowRight");
       else if (by && all.length > 1) void show((active + by + all.length) % all.length);
       else return;
       e.preventDefault();
@@ -231,7 +323,7 @@ export function openPeek(view: EditorView, spec: Omit<Spec, "files" | "start"> &
   const line = view.state.doc.lineAt(spec.at).number - 1;
   const all = files.flatMap((f) => f.places);
   const start = all.find((p) => uriKey(p.uri) !== uriKey(spec.here) || p.range.start.line !== line) ?? all[0];
-  view.dispatch({ effects: setPeek.of({ at: spec.at, title: spec.title, root: spec.root, onOpen: spec.onOpen, files, start }) });
+  view.dispatch({ effects: setPeek.of({ at: spec.at, title: spec.title, root: spec.root, onOpen: spec.onOpen, files, start: spec.calls ? spec.calls.roots[0].place : start, calls: spec.calls }) });
 }
 
 /** Closes the box if it is open. */
@@ -259,6 +351,8 @@ export const peek: Extension = [
     ".cm-peek-list": { flex: "0 0 34%", maxWidth: "440px", overflowY: "auto", borderLeft: "1px solid var(--border)", padding: "4px", fontSize: "11.5px" },
     ".cm-peek-file": { display: "flex", gap: "6px", alignItems: "baseline", padding: "4px 6px 2px", fontFamily: "var(--font-sans, system-ui)", "& span": { color: "var(--muted-foreground)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, "& i": { marginLeft: "auto", fontStyle: "normal", color: "var(--muted-foreground)" } },
     ".cm-peek-row": { padding: "1px 6px 1px 14px", borderRadius: "4px", cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "pre", "& mark": { background: "color-mix(in srgb, var(--primary) 28%, transparent)", color: "inherit", borderRadius: "2px" } },
+    ".cm-peek-call": { display: "flex", gap: "6px", alignItems: "baseline", fontFamily: "var(--font-sans, system-ui)", "& b": { fontWeight: "500" }, "& span": { color: "var(--muted-foreground)", overflow: "hidden", textOverflow: "ellipsis" } },
+    ".cm-peek-arrow": { font: "inherit", background: "none", border: "0", padding: "0", width: "12px", flex: "0 0 12px", color: "var(--muted-foreground)", cursor: "pointer" },
     ".cm-peek-row:hover": { background: "color-mix(in srgb, var(--muted) 60%, transparent)" },
     '.cm-peek-row[aria-selected="true"]': { background: "var(--accent)", color: "var(--accent-foreground)" },
   }),

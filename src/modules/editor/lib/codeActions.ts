@@ -269,6 +269,8 @@ export const CODE_ACTIONS: CodeActionDescriptor[] = [
   { id: "code.goToTypeDefinition", label: "Go to type definition", keywords: ["jump", "type", "interface"], run: (v) => lookUp(v, "typeDefinition", false) },
   { id: "code.goToImplementation", label: "Go to implementations", keywords: ["jump", "implements", "class", "ctrl+f12"], run: (v) => lookUp(v, "implementation", false) },
   { id: "code.findReferences", label: "Find all references", keywords: ["usages", "uses", "callers", "peek", "shift+f12"], run: (v) => lookUp(v, "references", false) },
+  { id: "code.callers", label: "Show callers", keywords: ["call hierarchy", "who calls", "incoming", "used by", "shift+alt+h"], run: (v) => lookUp(v, "callers", true) },
+  { id: "code.calls", label: "Show what this function calls", keywords: ["call hierarchy", "outgoing", "callees"], run: (v) => lookUp(v, "calls", true) },
   { id: "code.expandSelection", label: "Expand selection", keywords: ["select", "grow", "semantic"], run: expandSelectionCmd },
   { id: "code.shrinkSelection", label: "Shrink selection", keywords: ["select", "shrink", "semantic"], run: shrinkSelectionCmd },
   { id: "code.toCamelCase", label: "Convert to camelCase", keywords: ["case", "rename", "identifier"], run: (v) => toCamelCase(v) },

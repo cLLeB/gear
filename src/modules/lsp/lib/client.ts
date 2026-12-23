@@ -18,7 +18,8 @@ import {
   languageServerPlugin,
   renameSymbol,
 } from "codemirror-languageserver";
-import { openPeek, peek, type Place, placesOf } from "./peek";
+import { type CallItem, type CallNode, callNodes, openPeek, peek, type Place, placesOf } from "./peek";
+import type { LspSymbol } from "./usageCounts";
 import type { LspCodeAction, LspCommand } from "./codeActions";
 import { COMPLETION_CAPABILITIES, type LspCompletionItem, type LspCompletions } from "./completion";
 import type { LspSignatureHelp } from "./signatureHelp";
@@ -207,6 +208,8 @@ const NAMES: Record<LookupKind, { one: string; many: string; title: string; titl
   typeDefinition: { one: "type definition", many: "type definitions", title: "Type definition", titles: "Type definitions" },
   implementation: { one: "implementation", many: "implementations", title: "Implementation", titles: "Implementations" },
   references: { one: "reference", many: "references", title: "Reference", titles: "References" },
+  callers: { one: "caller", many: "callers", title: "Callers", titles: "Callers" },
+  calls: { one: "call", many: "calls", title: "Calls made", titles: "Calls made" },
 };
 
 const LOOKUP_KEYS: [key: string, kind: LookupKind, peeking: boolean][] = [
@@ -215,6 +218,7 @@ const LOOKUP_KEYS: [key: string, kind: LookupKind, peeking: boolean][] = [
   ["Shift-F12", "references", false],
   ["Mod-F12", "implementation", false],
   ["Mod-Shift-F12", "implementation", true],
+  ["Shift-Alt-h", "callers", true],
 ];
 
 export function lspInteractions(opts: {
@@ -252,6 +256,15 @@ export function lspInteractions(opts: {
     const at = positionAt(view, pos);
     let places: Place[];
     try {
+      if (kind === "callers" || kind === "calls") {
+        const [item] = (await opts.client.callItems(opts.documentUri, at)) ?? [undefined];
+        const roots = item && (await opts.client.callsOf(item, kind));
+        if (view.state.doc !== doc || !view.dom.isConnected) return;
+        if (!item || !roots) toast.info(opts.client.ready && !(opts.client.capabilities as Record<string, unknown> | undefined)?.callHierarchyProvider ? "This language server doesn't know who calls what" : "Put the cursor on a function's name");
+        else if (!roots.length) toast.info(kind === "callers" ? `Nothing calls ${item.name}` : `${item.name} calls nothing in the project`);
+        else openPeek(view, { at: pos, title: kind === "callers" ? `Callers of ${item.name}` : `What ${item.name} calls`, places: roots.map((r) => r.place), here: opts.documentUri, root: opts.rootPath, onOpen: (p) => navigate(view, p), calls: { roots, more: (n) => opts.client.callsOf(n.item, kind) } });
+        return;
+      }
       const answer = await opts.client.lookUp(kind, { textDocument: { uri: opts.documentUri }, position: at });
       if (answer === undefined) {
         toast.info(`This language server doesn't look up ${name.many}`);
@@ -276,7 +289,7 @@ export function lspInteractions(opts: {
 
   return [
     peek,
-    lookupProvider.of((view, kind, peeking) => void lookUp(view, kind, peeking)),
+    lookupProvider.of((view, kind, peeking, pos) => void lookUp(view, kind, peeking, pos)),
     hoverCodeHighlight,
     linkHover,
     keymap.of([
@@ -316,6 +329,8 @@ export function lspInteractions(opts: {
   ];
 }
 
+export const peekReferences = (view: EditorView, pos: number): void => view.state.facet(lookupProvider)[0]?.(view, "references", true, pos);
+
 type RawRpc = {
   notify(method: string, params: unknown): Promise<void>;
   request(method: string, params: unknown, timeout: number): Promise<unknown>;
@@ -340,6 +355,8 @@ export class GearLspClient extends LanguageServerClient {
       typeDefinition: { linkSupport: true },
       implementation: { linkSupport: true },
       references: {},
+      documentSymbol: { hierarchicalDocumentSymbolSupport: true },
+      callHierarchy: {},
       completion: COMPLETION_CAPABILITIES,
       codeAction: {
         codeActionLiteralSupport: { codeActionKind: { valueSet: ["", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports", "source.fixAll"] } },
@@ -482,8 +499,28 @@ export class GearLspClient extends LanguageServerClient {
     void this.raw.notify("textDocument/didSave", { textDocument: { uri } });
   }
 
+  async documentSymbols(uri: string): Promise<LspSymbol[] | null> {
+    return (await this.raw.request("textDocument/documentSymbol", { textDocument: { uri } }, 10_000)) as LspSymbol[] | null;
+  }
+
+  async referencesTo(uri: string, position: LspPos): Promise<unknown> {
+    return (await this.raw.request("textDocument/references", { textDocument: { uri }, position, context: { includeDeclaration: false } }, 10_000)) ?? null;
+  }
+
+  /** What can be asked about at a place; undefined when the server has no call hierarchy. */
+  async callItems(uri: string, position: LspPos): Promise<CallItem[] | undefined> {
+    if (!this.ready) await this.initializePromise;
+    if (!(this.capabilities as Record<string, unknown> | undefined)?.callHierarchyProvider) return undefined;
+    return ((await this.raw.request("textDocument/prepareCallHierarchy", { textDocument: { uri }, position }, 10_000)) as CallItem[] | null) ?? [];
+  }
+
+  async callsOf(item: CallItem, direction: "callers" | "calls"): Promise<CallNode[]> {
+    const answer = await this.raw.request(`callHierarchy/${direction === "callers" ? "incomingCalls" : "outgoingCalls"}`, { item }, 15_000);
+    return callNodes(answer, direction);
+  }
+
   /** Undefined when the server can't answer this kind of question. */
-  async lookUp(kind: LookupKind, params: { textDocument: { uri: string }; position: LspPos }): Promise<unknown> {
+  async lookUp(kind: Exclude<LookupKind, "callers" | "calls">, params: { textDocument: { uri: string }; position: LspPos }): Promise<unknown> {
     // Asked while the server is still starting: its answer is worth the wait.
     if (!this.ready) await this.initializePromise;
     if (!(this.capabilities as Record<string, unknown> | undefined)?.[`${kind}Provider`]) return undefined;

@@ -72,6 +72,7 @@ export const FEATURE_DEFAULTS = {
   "editor.aiEdits": true,
   "editor.nextEdit": true,
   "editor.linkedTags": true,
+  "editor.usageCounts": true,
   "explorer.updateImports": true,
   "editor.inlayHints": true,
   "git.commitLint": "conventional",
@@ -176,6 +177,11 @@ export const FEATURE_META: Record<FeatureKey, Meta> = {
   "editor.linkedTags": {
     label: "Edit paired tags together",
     description: "Changing <div> changes its </div> too, in HTML, JSX, Vue, Svelte and Astro.",
+    section: "Editor",
+  },
+  "editor.usageCounts": {
+    label: "Usage counts",
+    description: "Show above each function and class how often it is used, with a language server that can tell. Click to see where.",
     section: "Editor",
   },
   "editor.nextEdit": {

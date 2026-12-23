@@ -5,8 +5,8 @@ import { Facet } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { toast } from "sonner";
 
-export type LookupKind = "definition" | "typeDefinition" | "implementation" | "references";
-export type Lookup = (view: EditorView, kind: LookupKind, peek: boolean) => void;
+export type LookupKind = "definition" | "typeDefinition" | "implementation" | "references" | "callers" | "calls";
+export type Lookup = (view: EditorView, kind: LookupKind, peek: boolean, pos?: number) => void;
 
 export const lookupProvider = Facet.define<Lookup>();
 

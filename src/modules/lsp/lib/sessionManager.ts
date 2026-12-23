@@ -155,7 +155,7 @@ export async function acquireDocExtension(
 
   const uri = pathToFileUri(path);
   const languageId = managed.preset.languages[langId] ?? langId;
-  const [mod, { lspInlayHints }, { lspCodeActions }, { lspSignatureHelp }, { completionTracker, lspCompletionSource }] = await Promise.all([import("./client"), import("./inlayHints"), import("./codeActions"), import("./signatureHelp"), import("./completion")]);
+  const [mod, { lspInlayHints }, { lspCodeActions }, { lspSignatureHelp }, { completionTracker, lspCompletionSource }, { lspUsageCounts }] = await Promise.all([import("./client"), import("./inlayHints"), import("./codeActions"), import("./signatureHelp"), import("./completion"), import("./usageCounts")]);
   const server = mod.languageServerWithTransport({
       client: managed.client,
       transport: managed.transport,
@@ -182,6 +182,7 @@ export async function acquireDocExtension(
     server,
     completionTracker,
     lspInlayHints({ client: managed.client, documentUri: uri }),
+    lspUsageCounts({ client: managed.client, documentUri: uri, show: (view, pos) => mod.peekReferences(view, pos) }),
     lspCodeActions(managed.client, uri),
     lspSignatureHelp(managed.client, uri),
   ];

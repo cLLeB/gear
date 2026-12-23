@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupPlaces, placesOf } from "./peek";
+import { callNodes, groupPlaces, placesOf } from "./peek";
 
 const range = (line: number, character = 0) => ({ start: { line, character }, end: { line, character: character + 3 } });
 
@@ -21,5 +21,14 @@ describe("peek", () => {
     const files = groupPlaces(places, "file:///c%3A/w/z.ts");
     expect(files.map((f) => f.path.split("/").pop())).toEqual(["z.ts", "a.ts", "b.ts"]);
     expect(files[0].places.map((p) => p.range.start.line)).toEqual([2, 9]);
+  });
+
+  it("reads callers at the call, and what is called at itself", () => {
+    const item = (name: string, uri: string) => ({ name, uri, range: range(1), selectionRange: range(1, 9) });
+    const [caller] = callNodes([{ from: item("main", "file:///a.ts"), fromRanges: [range(7), range(8)] }], "callers");
+    expect([caller.item.name, caller.place.range.start.line, caller.times]).toEqual(["main", 7, 2]);
+    const calls = callNodes([{ to: item("price", "file:///b.ts"), fromRanges: [range(3)] }, { to: item("log", "file:///C:/p/node_modules/typescript/lib/lib.dom.d.ts"), fromRanges: [range(3)] }], "calls");
+    expect(calls.map((c) => [c.item.name, c.place.uri, c.place.range.start.character])).toEqual([["price", "file:///b.ts", 9]]);
+    expect(callNodes(null, "calls")).toEqual([]);
   });
 });
