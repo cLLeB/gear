@@ -13,7 +13,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getModel, useModels } from "@/modules/ai/config";
 import { useComposer, type FileAttachment } from "../lib/composer";
 import { useWorkspaceFiles } from "../hooks/useWorkspaceFiles";
@@ -34,6 +34,7 @@ import { EffortDropdown, ModelDropdown } from "./AiStatusBarControls";
 import { matchCommands } from "../acp/commandMatch";
 import { FilePickerContent, type PickerEntry } from "./FilePicker";
 import { matchMentions } from "../lib/mentions";
+import { isLongPaste, pasteName } from "../lib/pasted";
 import { isRecalling, recallPrompt } from "../lib/promptHistory";
 import { toast } from "sonner";
 import { SnippetPickerContent, type PickerItem } from "./SnippetPicker";
@@ -117,6 +118,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
   const [trigger, setTrigger] = useState<SnippetTrigger | null>(null);
   const [fileTrigger, setFileTrigger] = useState<FileTrigger | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const shiftHeld = useRef(false);
   const [isDragOver, setIsDragOver] = useState(false);
 
   const catalog = useModels();
@@ -406,10 +408,18 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                     if (hasImages) {
                       e.preventDefault();
                       void c.addFiles(files);
+                      return;
                     }
+                  }
+                  // Shift held (paste as plain text) keeps it in the message.
+                  const text = e.clipboardData.getData("text/plain");
+                  if (text && isLongPaste(text) && !shiftHeld.current) {
+                    e.preventDefault();
+                    c.attachText(pasteName(text, c.files.map((f) => f.name)), text);
                   }
                 }}
                 onKeyDown={(e) => {
+                  shiftHeld.current = e.shiftKey;
                   // Shift+Tab switches the agent's mode, as in Claude Code.
                   if (e.key === "Tab" && e.shiftKey && !pickerOpen && (engine === "gear" || useAcpStore.getState().modes.length > 1)) {
                     e.preventDefault();
