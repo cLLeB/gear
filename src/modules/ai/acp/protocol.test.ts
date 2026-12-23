@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { applyUpdate, autoAnswer, isAuthError, type Item, lastAgentText, type SessionUpdate } from "./protocol";
 
+// A big module: loaded before the tests, whose time is limited.
+const { sliceLines } = await import("./client");
+
 const fold = (updates: SessionUpdate[], start: Item[] = []) => updates.reduce(applyUpdate, start);
 
 describe("ACP conversation reducer", () => {
@@ -80,7 +83,6 @@ describe("ACP conversation reducer", () => {
 
 describe("ACP file reads", () => {
   it("slices by 1-based line and count", async () => {
-    const { sliceLines } = await import("./client");
     const text = "a\nb\nc\nd";
     expect(sliceLines(text)).toBe(text);
     expect(sliceLines(text, 2, 2)).toBe("b\nc");
