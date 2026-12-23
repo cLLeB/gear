@@ -141,7 +141,12 @@ export function keepTrying(): void {
   void sendFailure(s.command, s.output);
 }
 
-const settle = () => setTimeout(() => void maybe(), 500);
+let settling: ReturnType<typeof setTimeout> | undefined;
+/** One end for a turn, however often it paused for an approval just before. */
+const settle = () => {
+  clearTimeout(settling);
+  settling = setTimeout(() => void maybe(), 500);
+};
 /** A queued message, a question or an approval means the turn isn't over. */
 async function maybe(): Promise<void> {
   const acp = useAcpStore.getState();

@@ -54,7 +54,7 @@ export function buildImageTools(ctx: ToolContext) {
       },
       toModelOutput: ({ output }) => {
         const { shot: _shot, ...rest } = output as Record<string, unknown>;
-        return { type: "json", value: { ...rest, note: "The user sees the picture in the chat." } as never };
+        return { type: "json", value: (_shot ? { ...rest, note: "The user sees the picture in the chat." } : rest) as never };
       },
     }),
   } as const;

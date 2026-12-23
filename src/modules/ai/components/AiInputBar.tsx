@@ -508,6 +508,13 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                     if (e.key === "Tab" || e.key === "Enter") {
                       if (items.length > 0) {
                         e.preventDefault();
+                        // Typed in full, a command runs right away, as it does everywhere else.
+                        const it = trigger && filteredItems[activeIndex];
+                        if (e.key === "Enter" && it && it.kind === "command" && c.value.trim().slice(1) === it.command.name) {
+                          setTrigger(null);
+                          c.submit();
+                          return;
+                        }
                         pickActive();
                         return;
                       }
