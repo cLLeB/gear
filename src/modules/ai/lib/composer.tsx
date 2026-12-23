@@ -15,6 +15,7 @@ import { useSnippetsStore } from "../store/snippetsStore";
 import { useAcpStore } from "../acp/store";
 import { enqueue } from "../store/queueStore";
 import type { UIMessage } from "ai";
+import { rememberPrompt } from "./promptHistory";
 import { startTurn } from "./checkpoints";
 import { AI_ATTACH_EVENT, type AiAttachDetail } from "./sendToAi";
 import { ambientNote } from "./ambientContext";
@@ -320,6 +321,8 @@ export function AiComposerProvider({ children }: ProviderProps) {
       pickedCommands.length === 0
     )
       return;
+
+    rememberPrompt(value);
 
     // Slash-command interception. `/plan` toggles plan mode; `/init` rewrites
     // the prompt to the AGENTS.md scan template before sending.

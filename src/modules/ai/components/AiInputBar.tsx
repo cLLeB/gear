@@ -34,6 +34,7 @@ import { EffortDropdown, ModelDropdown } from "./AiStatusBarControls";
 import { matchCommands } from "../acp/commandMatch";
 import { FilePickerContent, type PickerEntry } from "./FilePicker";
 import { matchMentions } from "../lib/mentions";
+import { isRecalling, recallPrompt } from "../lib/promptHistory";
 import { toast } from "sonner";
 import { SnippetPickerContent, type PickerItem } from "./SnippetPicker";
 
@@ -447,6 +448,18 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                       } else {
                         setTrigger(null);
                       }
+                      return;
+                    }
+                  }
+                  // Up in an empty box (or while browsing) brings back earlier messages.
+                  if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && (isRecalling() || (e.key === "ArrowUp" && !c.value))) {
+                    const el = e.currentTarget;
+                    const edge = e.key === "ArrowUp" ? !el.value.slice(0, el.selectionStart).includes("\n") : !el.value.slice(el.selectionEnd).includes("\n");
+                    const text = edge ? recallPrompt(e.key === "ArrowUp" ? -1 : 1, c.value) : null;
+                    if (text !== null) {
+                      e.preventDefault();
+                      c.setValue(text);
+                      requestAnimationFrame(() => el.setSelectionRange(text.length, text.length));
                       return;
                     }
                   }
