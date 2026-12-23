@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { native } from "../lib/native";
+import { rulesFor } from "../lib/nestedRules";
 import {
   checkReadableCanonical,
   checkWritableCanonical,
@@ -15,6 +16,14 @@ function djb2(s: string): number {
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return h >>> 0;
+}
+
+/** Folders whose rules a chat has been given, kept as long as its read cache. */
+const seenByChat = new WeakMap<object, Set<string>>();
+function rulesSeen(ctx: ToolContext): Set<string> {
+  let seen = seenByChat.get(ctx.readCache);
+  if (!seen) seenByChat.set(ctx.readCache, (seen = new Set()));
+  return seen;
 }
 
 export function buildFsTools(ctx: ToolContext) {
@@ -62,6 +71,8 @@ export function buildFsTools(ctx: ToolContext) {
             return { path: abs, unchanged: true, size: r.size };
           }
           ctx.readCache.set(abs, { size: r.size, hash });
+          const folder = await rulesFor(ctx.getWorkspaceRoot(), abs, rulesSeen(ctx));
+          const folder_rules = folder.length ? { folder_rules: folder, note: "Follow folder_rules for files in those folders." } : {};
 
           if (isFullRead) {
             const lines = r.content.split("\n");
@@ -77,6 +88,7 @@ export function buildFsTools(ctx: ToolContext) {
               content,
               size: r.size,
               total_lines: lines.length,
+              ...folder_rules,
               ...(truncated
                 ? { truncated: true, hint: "call read_file with offset to continue" }
                 : {}),
@@ -100,6 +112,7 @@ export function buildFsTools(ctx: ToolContext) {
             total_lines: lines.length,
             start_line: start,
             end_line: end,
+            ...folder_rules,
             ...(truncated ? { truncated: true } : {}),
           };
         } catch (e) {
