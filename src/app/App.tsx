@@ -1,3 +1,4 @@
+import { EditorImportDialog } from "@/modules/vscode/ImportDialog";
 import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -3009,6 +3010,7 @@ export default function App() {
 
 					<ChatLibrary />
 					<UsageDialog />
+					<EditorImportDialog />
 					<ShortcutsDialog
 						open={shortcutsOpen}
 						onOpenChange={setShortcutsOpen}

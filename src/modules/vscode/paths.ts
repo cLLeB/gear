@@ -4,11 +4,11 @@ import { homeDir } from "@tauri-apps/api/path";
 import { native } from "@/modules/ai/lib/native";
 
 export const EDITORS = [
-  { name: "VS Code", dir: "Code" },
-  { name: "Cursor", dir: "Cursor" },
-  { name: "VS Code Insiders", dir: "Code - Insiders" },
-  { name: "Windsurf", dir: "Windsurf" },
-  { name: "VSCodium", dir: "VSCodium" },
+  { name: "VS Code", dir: "Code", home: ".vscode" },
+  { name: "Cursor", dir: "Cursor", home: ".cursor" },
+  { name: "VS Code Insiders", dir: "Code - Insiders", home: ".vscode-insiders" },
+  { name: "Windsurf", dir: "Windsurf", home: ".windsurf" },
+  { name: "VSCodium", dir: "VSCodium", home: ".vscode-oss" },
 ] as const;
 
 /** Every place `dir` may be, by how the home folder looks. */
@@ -24,6 +24,8 @@ export interface EditorInstall {
   /** Its "User" folder, with settings.json and snippets. */
   user: string;
   files: string[];
+  /** Where its extensions are installed. */
+  extensions: string;
 }
 
 /** The editors with settings on this machine. */
@@ -34,7 +36,7 @@ export async function findEditors(): Promise<EditorInstall[]> {
     EDITORS.flatMap((e) =>
       userDirs(home, e.dir).map(async (user) => {
         const files = await native.readDir(user).then((l) => l.map((f) => f.name), () => null);
-        return files ? { name: e.name as string, user, files } : null;
+        return files ? { name: e.name as string, user, files, extensions: `${home.replace(/\\/g, "/").replace(/\/$/, "")}/${e.home}/extensions` } : null;
       }),
     ),
   );

@@ -31,6 +31,7 @@ import { openLoadTest } from "@/modules/loadtest/LoadTestPane";
 import { PROBLEM_ACTIONS } from "@/modules/problems/check";
 import { QR_ACTIONS } from "@/modules/qrcode/QrPane";
 import { SLIDES_ACTIONS } from "@/modules/slides/SlidesPane";
+import { openEditorImport } from "@/modules/vscode/ImportDialog";
 import { ZIP_ACTIONS } from "@/modules/ziparchive/ZipPane";
 import { openDirCompare } from "@/modules/dircompare/DirComparePane";
 import { openDiskUsage, openDiskUsageFor } from "@/modules/diskusage/DiskUsagePane";
@@ -44,6 +45,7 @@ import { WS_ACTIONS } from "@/modules/wsclient/WsPane";
 
 export const TOOL_PANE_ACTIONS = [
   ...PROBLEM_ACTIONS,
+  { id: "vscode.import", label: "Settings: Import from VS Code, Cursor or Windsurf…", keywords: ["import", "migrate", "switch", "vscode", "cursor", "windsurf", "keybindings", "theme", "font", "preferences"], run: openEditorImport },
   { id: "dircompare.open", label: "Compare two folders…", keywords: ["diff", "compare", "folders", "directories", "sync", "what changed", "only in"], run: () => void openDirCompare() },
   { id: "disk.open", label: "Disk usage: What takes up the space in this folder", keywords: ["disk", "size", "space", "treemap", "large", "big", "du", "storage"], run: openDiskUsage },
   { id: "disk.openOther", label: "Disk usage: Of another folder…", keywords: ["disk", "size", "space", "treemap", "folder", "du"], run: () => void openDiskUsageFor() },
