@@ -1,5 +1,65 @@
 # Changelog
 
+## [0.1.20](https://github.com/cLLeB/gear/compare/v0.1.19...v0.1.20) (2026-12-23)
+
+
+### Features
+
+* **ai:** a sandbox for the AI's commands, and a yes before a project's MCP servers start ([a228347](https://github.com/cLLeB/gear/commit/a22834724c0a121dfefc048313316d89a437801c))
+* **ai:** agents side by side, goals and scheduled prompts ([39f3165](https://github.com/cLLeB/gear/commit/39f316556e1f6c2fe85e74b3fa579a8e9f32aa77))
+* **ai:** agents with their own model, permissions and read-only mode ([90da55e](https://github.com/cLLeB/gear/commit/90da55e9097e0ea0dbc023547edecb8c40d5e112))
+* **ai:** attach symbols, documentation, past chats and commits with @ ([71587d4](https://github.com/cLLeB/gear/commit/71587d4166bd7dca5b9edda510c410cfcc239ca9))
+* **ai:** built-in commands, and skills from GitHub ([b77860d](https://github.com/cLLeB/gear/commit/b77860df818795d887a3d4c00e3ae5af8026f08d))
+* **ai:** chat titles, suggested replies, side questions, recap and automatic model choice ([b4b5bf9](https://github.com/cLLeB/gear/commit/b4b5bf9ec75f81f780744fd6a9835860d9e3df5a))
+* **ai:** code intelligence for the agent ([162f99b](https://github.com/cLLeB/gear/commit/162f99b56e3e61ff84189b0a3adda3622b99b107))
+* **ai:** comment on a diff and send the comments to the AI ([b1011fd](https://github.com/cLLeB/gear/commit/b1011fd94bf5eb81d796f5b6d05877c37d7e1628))
+* **ai:** continue Codex sessions started outside Gear ([f366bbe](https://github.com/cLLeB/gear/commit/f366bbe112a86af401182c7d1fac0a98514fec60))
+* **ai:** draw Mermaid diagrams and maths in answers ([c16d1ee](https://github.com/cLLeB/gear/commit/c16d1ee62a845533c0e81fe4bd53e2c2ed03a821))
+* **ai:** file, notebook and interactive terminal tools for the agent ([f115bf6](https://github.com/cLLeB/gear/commit/f115bf6c34905df3ea3c8cc90217651fb6645c00))
+* **ai:** find code by meaning, and search saved documentation ([b07ce60](https://github.com/cLLeB/gear/commit/b07ce60848120809ab7a6cc0abf0abd121a6e232))
+* **ai:** find in a chat with Ctrl+F ([a5a6e6c](https://github.com/cLLeB/gear/commit/a5a6e6c76f9e38186f216dab9a956c426bd960d0))
+* **ai:** give a task to several models, and styles of answering ([fc931b7](https://github.com/cLLeB/gear/commit/fc931b71192cdf1b9cebb7cc8bdf478a53687858))
+* **ai:** go on by itself when a limit ends ([878f6cf](https://github.com/cLLeB/gear/commit/878f6cf6a935bcd31cd2b6799c9545621abf09dc))
+* **ai:** helper agents that edit and run commands ([4aa9d8d](https://github.com/cLLeB/gear/commit/4aa9d8dd1a4ae7b694be7f04af841e3c878aee46))
+* **ai:** hooks and never-allow rules ([2f5985e](https://github.com/cLLeB/gear/commit/2f5985ec532e54e2b959aef0923d5647efb77b4b))
+* **ai:** keep or undo what the AI changed, right in the file ([50083aa](https://github.com/cLLeB/gear/commit/50083aae12ca4dd5a841447d93e3bfa83997bdc8))
+* **ai:** let the agent use the browser pane ([af2bc66](https://github.com/cLLeB/gear/commit/af2bc66b19d029ba658ceff4497fabadd655ec96))
+* **ai:** let the AI work in folders besides the project ([d78c269](https://github.com/cLLeB/gear/commit/d78c2693002a51c40bf40550ec5572b429731cbe))
+* **ai:** MCP prompts, resources, pictures and server import ([fee7595](https://github.com/cLLeB/gear/commit/fee7595abb6c400ddc630b438a0a4bb2d3955739))
+* **ai:** rules for certain files, notes it takes by itself, and a look at what fills the context ([1e7e809](https://github.com/cLLeB/gear/commit/1e7e8091eea46fd671f24fa35f46330f8eb115ca))
+* **ai:** share a chat as a gist, and draw pictures ([f084bd0](https://github.com/cLLeB/gear/commit/f084bd01ec9ab72188eddd28701045c7772064a2))
+* **ai:** sign in to remote MCP servers ([721b43e](https://github.com/cLLeB/gear/commit/721b43e1f44d88944d24219f5f797ff10e3db9fc))
+* **ai:** Tab to the next edit ([9ca7d95](https://github.com/cLLeB/gear/commit/9ca7d956a424f17d7389dbe0b1a26384fc63c670))
+* **ai:** written plans to edit and approve, and following the AI through the files ([f0f64e7](https://github.com/cLLeB/gear/commit/f0f64e7f5e425568666b107844ed33df05d7afc3))
+* **editor:** completions add the import they need ([ce10a63](https://github.com/cLLeB/gear/commit/ce10a638e793ca7a1dcbfd2b87141dc12c700e88))
+* **editor:** edit pieces of many files in one tab ([7943d8a](https://github.com/cLLeB/gear/commit/7943d8a067bb8da728bc1222db1287bfd2a4355f))
+* **editor:** paired tags are edited together ([6fe5908](https://github.com/cLLeB/gear/commit/6fe5908175d181da14df8c53cfd89f6a00297ff2))
+* **editor:** peek at definitions, references and implementations ([9a8e06f](https://github.com/cLLeB/gear/commit/9a8e06f819f5ad349763642e9daea8d2d2d3849d))
+* **editor:** see, undo or stage one git change in the file ([2a27e08](https://github.com/cLLeB/gear/commit/2a27e0886253e2d53062bf890dd287c49a897098))
+* **editor:** usage counts, and who calls what ([4d1048d](https://github.com/cLLeB/gear/commit/4d1048d23f3a2e788ffbec71bcf6a7e460a713b7))
+* **explorer:** moving or renaming a file updates its imports ([ea3a835](https://github.com/cLLeB/gear/commit/ea3a835bd7d9d3b8bbf9f27859ae96a0b03ca34e))
+* **git:** compare changed images ([22f3b77](https://github.com/cLLeB/gear/commit/22f3b77c75a8e9864d13b0eead6fc1cce0ef1808))
+* **git:** merge conflicts with AI ([3664b0b](https://github.com/cLLeB/gear/commit/3664b0b3e6ca3b717d55465238c7cfa90ea39a21))
+* **markdown:** edit with the page beside it ([9325f8d](https://github.com/cLLeB/gear/commit/9325f8d0768eb54891a0803332a3310e1983c9d1))
+* **search:** replace across the project from the search panel ([7cbdc66](https://github.com/cLLeB/gear/commit/7cbdc6651b21a733bb5d05737007255632656afc))
+* **tabs:** show two tabs at once ([8c5dce2](https://github.com/cLLeB/gear/commit/8c5dce2970e73b9756dd6ad1ba2802f65cee2f34))
+* **terminal:** suggest the next command with AI ([0ff4f22](https://github.com/cLLeB/gear/commit/0ff4f22e21373e8159ab2b0178c6b215bc7b5760))
+
+
+### Bug Fixes
+
+* **ai:** Ctrl+F finds in the chat, Escape leaves the panel open, menus put the best match first ([af08de5](https://github.com/cLLeB/gear/commit/af08de5b881c602b5c40048e22ec047d6fbb4b6c))
+* **ai:** run a fully typed command with one Enter ([602bc46](https://github.com/cLLeB/gear/commit/602bc46d3a7d1764dd1cfabc003237ea2e99bccd))
+* **ai:** show whole commands before asking to allow them ([9ad07c8](https://github.com/cLLeB/gear/commit/9ad07c8387a5bfb337ad0b6ea7283060f432e737))
+* **ai:** stop a goal when nothing checks it, and say when a compared run waits for you ([5bf0c02](https://github.com/cLLeB/gear/commit/5bf0c02737bac6ec70bfb113c25ab75cdb1949e2))
+* **editor:** show the documentation of a completion, and the cursor where it is ([d9edd00](https://github.com/cLLeB/gear/commit/d9edd008a6554a8296e1db38b6bad2e25de0807b))
+* **editor:** take in changes from disk without rebuilding the editor ([c5d52cc](https://github.com/cLLeB/gear/commit/c5d52ccd8320324da3b7abd50b4f1f82dca40174))
+* **lsp:** keep messages to language servers and debuggers in order ([c60d439](https://github.com/cLLeB/gear/commit/c60d4392129485c596e2b5c99c22df910a7be2d9))
+* **palette:** typing a space no longer runs a command ([178d685](https://github.com/cLLeB/gear/commit/178d68551953531f99b937537db720e04bb61cad))
+* **quick-pick:** pick the entry that was clicked when groups are mixed ([0c96565](https://github.com/cLLeB/gear/commit/0c96565756e572058220bc50580240678b764c91))
+* **source-control:** keep the repository while a built-in tool is open ([f3b2b00](https://github.com/cLLeB/gear/commit/f3b2b009b9354dc3d51fb38b40cfbf0748e3065d))
+* **tabs:** opening a file always switches to it ([7c4075f](https://github.com/cLLeB/gear/commit/7c4075f6d4c0788dbd8c50e964f6e6f72ee2b1ed))
+
 ## [0.1.19](https://github.com/cLLeB/gear/compare/v0.1.18...v0.1.19) (2026-12-23)
 
 
