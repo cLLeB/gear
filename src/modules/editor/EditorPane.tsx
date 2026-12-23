@@ -65,6 +65,8 @@ import { resolveLanguage } from "./lib/languageResolver";
 import { clearActiveEditor, registerEditorView, setActiveEditor, unregisterEditorView } from "./lib/activeEditor";
 import { codeActionsKeymap } from "./lib/codeActions";
 import { quickFixes } from "./lib/quickFix";
+import { serverDiagnostics } from "@/modules/diagnostics/serverDiagnostics";
+import { problemsInEditor } from "@/modules/problems/editor";
 import { renameSymbolLocal, textToolsKeymap, toggleMarkdownWrap } from "./lib/textTools/commands";
 import { colorSwatches } from "./lib/colorSwatches";
 import { todoHighlight } from "./lib/todoHighlight";
@@ -389,6 +391,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, Props>(
         aiDiffCompartment.of([]),
         aiFixActions,
         quickFixes,
+        serverDiagnostics,
+        problemsInEditor(() => pathRef.current),
         inlineCompletion({
           getPrefs: () => {
             const s = usePreferencesStore.getState();

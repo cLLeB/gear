@@ -10,6 +10,7 @@ import { getLspNavigator } from "./navigator";
 import { type LspPreset, serverForLanguage } from "./presets";
 import { useLspRuntimeStore } from "./runtimeStore";
 import type { TauriLspTransport } from "./transport";
+import { clearServerProblems } from "@/modules/problems/store";
 import { fileUriToPath, pathToFileUri } from "./uri";
 
 const IDLE_SHUTDOWN_MS = 3 * 60 * 1000;
@@ -266,6 +267,7 @@ function handleServerExit(key: string): void {
   const managed = sessions.get(key);
   if (!managed || managed.closing) return;
   managed.closing = true;
+  clearServerProblems(managed.root);
   if (managed.idleTimer) clearTimeout(managed.idleTimer);
   recordCrash(key);
   sessions.delete(key);
@@ -346,6 +348,7 @@ async function closeSession(managed: Managed): Promise<void> {
     managed.idleTimer = null;
   }
   sessions.delete(managed.key);
+  clearServerProblems(managed.root);
   useLspRuntimeStore.getState().removeSession(managed.key, managed.preset.id);
   await managed.client.shutdownGracefully(SHUTDOWN_TIMEOUT_MS);
   managed.transport.close();

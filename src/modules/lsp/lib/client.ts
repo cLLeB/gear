@@ -26,6 +26,8 @@ import {
 } from "./locationsPanel";
 import type { LspCodeAction, LspCommand } from "./codeActions";
 import type { LspSignatureHelp } from "./signatureHelp";
+import { showServerDiagnostics } from "@/modules/diagnostics/serverDiagnostics";
+import { setServerProblems } from "@/modules/problems/store";
 import { editorViewForPath } from "@/modules/editor/lib/activeEditor";
 import { fileUriToPath, uriKey } from "./uri";
 import { applyWorkspaceEdit } from "./workspaceEdit";
@@ -34,6 +36,9 @@ export {
   languageServerWithTransport,
   SynchronizationMethod,
 } from "codemirror-languageserver";
+
+const SEVERITY: Record<number, "error" | "warning" | "info" | "hint"> = { 1: "error", 2: "warning", 3: "info", 4: "hint" };
+const sourceOf = (d: { source?: string; code?: unknown }) => [d.source, typeof d.code === "string" || typeof d.code === "number" ? `(${d.code})` : ""].filter(Boolean).join(" ");
 
 type LspPos = { line: number; character: number };
 type LspRange = { start: LspPos };
@@ -463,19 +468,30 @@ export class GearLspClient extends LanguageServerClient {
     return (await this.raw.request("textDocument/signatureHelp", params, 5000)) as LspSignatureHelp | null;
   }
 
-  // The lib matches files by the exact text of their address, and servers on
-  // Windows may answer file:///c%3A/x for the file:///C:/x they were given.
+  // The lib puts a server's messages in the editor directly, where Gear's own
+  // checker then replaces them, and only knows a file by the exact text of its
+  // address (servers on Windows may answer file:///c%3A/x for file:///C:/x).
   protected override processNotification(notification: Parameters<LanguageServerClient["processNotification"]>[0]): void {
     if (notification.method === "textDocument/publishDiagnostics") {
       const { params } = notification;
       const key = uriKey(params.uri);
       if (params.diagnostics.length) this.known.set(key, params.diagnostics as LspRawDiagnostic[]);
       else this.known.delete(key);
-      const open = (this as unknown as { plugins: { documentUri: string }[] }).plugins.find((p) => uriKey(p.documentUri) === key);
-      if (open && open.documentUri !== params.uri) {
-        super.processNotification({ ...notification, params: { ...params, uri: open.documentUri } });
-        return;
+      const list = params.diagnostics as LspRawDiagnostic[];
+      const path = fileUriToPath(params.uri);
+      if (path) setServerProblems(path, list.map((d) => ({ path, line: d.range.start.line + 1, column: d.range.start.character + 1, severity: SEVERITY[d.severity ?? 1] ?? "error", message: d.message, source: sourceOf(d) })));
+      for (const p of (this as unknown as { plugins: { documentUri: string; view: EditorView }[] }).plugins) {
+        if (uriKey(p.documentUri) !== key) continue;
+        const { doc } = p.view.state;
+        showServerDiagnostics(
+          p.view,
+          list.map((d) => {
+            const from = offsetOf(doc, d.range.start);
+            return { from, to: Math.max(from, offsetOf(doc, d.range.end)), severity: SEVERITY[d.severity ?? 1] ?? "error", message: d.message, source: sourceOf(d) };
+          }),
+        );
       }
+      return;
     }
     super.processNotification(notification);
   }

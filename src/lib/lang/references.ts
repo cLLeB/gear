@@ -206,6 +206,8 @@ export function unusedBindings(source: string, languageId: string): UnusedBindin
         // are frequently part of a public surface and reported elsewhere.
         // Module-level Python defs and assignments are importable from other files.
         if (scope.kind === "global" && (binding.kind === "function" || binding.kind === "class" || binding.kind === "type" || binding.kind === "def" || binding.kind === "assign")) continue;
+        // Used from other files, however it is declared.
+        if (scope.kind === "global" && /\bexport\b[^\n;]*$/.test(source.slice(source.lastIndexOf("\n", binding.offset - 1) + 1, binding.offset))) continue;
         out.push({ binding, reason: binding.kind === "param" ? "unused-parameter" : "unused-declaration" });
       }
     }

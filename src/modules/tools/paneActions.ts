@@ -28,6 +28,7 @@ import { DATAGEN_ACTIONS } from "@/modules/datagen/DataGenPane";
 import { I18N_ACTIONS } from "@/modules/i18nkeys/I18nPane";
 import { openImportGraph } from "@/modules/importgraph/ImportGraphPane";
 import { openLoadTest } from "@/modules/loadtest/LoadTestPane";
+import { PROBLEM_ACTIONS } from "@/modules/problems/check";
 import { QR_ACTIONS } from "@/modules/qrcode/QrPane";
 import { SLIDES_ACTIONS } from "@/modules/slides/SlidesPane";
 import { ZIP_ACTIONS } from "@/modules/ziparchive/ZipPane";
@@ -42,6 +43,7 @@ import { TIME_ACTIONS } from "@/modules/timetrack/TimePane";
 import { WS_ACTIONS } from "@/modules/wsclient/WsPane";
 
 export const TOOL_PANE_ACTIONS = [
+  ...PROBLEM_ACTIONS,
   { id: "dircompare.open", label: "Compare two folders…", keywords: ["diff", "compare", "folders", "directories", "sync", "what changed", "only in"], run: () => void openDirCompare() },
   { id: "disk.open", label: "Disk usage: What takes up the space in this folder", keywords: ["disk", "size", "space", "treemap", "large", "big", "du", "storage"], run: openDiskUsage },
   { id: "disk.openOther", label: "Disk usage: Of another folder…", keywords: ["disk", "size", "space", "treemap", "folder", "du"], run: () => void openDiskUsageFor() },
