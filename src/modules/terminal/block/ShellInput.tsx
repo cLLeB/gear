@@ -17,6 +17,7 @@ import {
   historyRecord,
   historySuggest,
 } from "./lib/history";
+import { useNextCommand } from "../ai/nextCommand";
 import type { BlockMode } from "./lib/modeMachine";
 import { createShellEditor, type ShellEditorHandle } from "./lib/shellEditor";
 import { useTerminalFont } from "../lib/useTerminalFont";
@@ -107,6 +108,9 @@ export default function ShellInput({
       handleRef.current = null;
     };
   }, []);
+
+  const next = useNextCommand((s) => s.byLeaf[leafId]) || null;
+  useEffect(() => handleRef.current?.setNext(next), [next]);
 
   // Retarget the single editor to the active leaf: register its focus callback
   // and swap drafts so each leaf keeps its own unsent command. New or switched

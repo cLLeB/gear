@@ -25,6 +25,7 @@ import { installOscNotifications } from "./oscNotify";
 import { installBellHandling, installProgressReporting } from "./paneStatus";
 import { installPaneMonitors } from "./monitor";
 import { installTriggers } from "./triggers";
+import { suggestNextCommand } from "../ai/nextCommand";
 import { useLastCommandStore } from "./lastCommandStore";
 
 // Per-terminal extensions must be registered before panes bind, so they are
@@ -54,6 +55,7 @@ export function installTerminalFeatures(): () => void {
     .catch(() => {});
 
   disposers.push(onTerminalCommandFinished(handleProblemsForCommand));
+  disposers.push(onTerminalCommandFinished((cmd) => void suggestNextCommand(cmd)));
   disposers.push(installDirTracking());
   disposers.push(installPaneMonitors());
   disposers.push(

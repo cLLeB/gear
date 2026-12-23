@@ -44,6 +44,7 @@ export const FEATURE_DEFAULTS = {
   "terminal.problemMatchers": true,
   "terminal.problemToast": true,
   "terminal.detectServers": true,
+  "terminal.nextCommand": false,
   "terminal.secretWarnings": true,
   "terminal.typoCorrection": true,
   "terminal.commandGuard": true,
@@ -303,6 +304,12 @@ export const FEATURE_META: Record<FeatureKey, Meta> = {
     label: "Suggest corrections for mistyped commands",
     description:
       "After \"command not found\" or an unknown subcommand (git, npm, cargo, docker, kubectl…), offer the likely intended command, ready to run.",
+    section: "Commands",
+  },
+  "terminal.nextCommand": {
+    label: "Suggest the next command with AI",
+    description:
+      "When a command ends, the AI guesses what you will run next and shows it in the empty command line and the status bar; → or a click takes it. Each command sends your recent commands and the end of the last output (without secrets) to the small model of your AI provider.",
     section: "Commands",
   },
   "terminal.secretWarnings": {

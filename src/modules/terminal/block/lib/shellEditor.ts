@@ -68,6 +68,8 @@ export type ShellEditorHandle = {
   setValue(text: string): void;
   clear(): void;
   setEditable(editable: boolean): void;
+  /** Offered while the line is empty; → takes it. Null for nothing. */
+  setNext(text: string | null): void;
   retheme(fontFamily: string, fontSize: number): void;
   destroy(): void;
 };
@@ -354,6 +356,14 @@ export function createShellEditor(opts: ShellEditorOptions): ShellEditorHandle {
   const themeComp = new Compartment();
   const highlightComp = new Compartment();
   const editableComp = new Compartment();
+  const placeholderComp = new Compartment();
+  const hint = opts.placeholderText ?? "Run a command";
+  let next: string | null = null;
+  const takeNext = (view: EditorView): boolean => {
+    if (!next || view.state.doc.length > 0) return false;
+    view.dispatch({ changes: { from: 0, insert: next }, selection: { anchor: next.length }, userEvent: "input" });
+    return true;
+  };
 
   const clear = (view: EditorView) =>
     view.dispatch({
@@ -420,7 +430,13 @@ export function createShellEditor(opts: ShellEditorOptions): ShellEditorHandle {
       completionNav,
       ...(opts.suggest ? inlineSuggestion(opts.suggest) : []),
       ...(opts.historyList ? historyPopover(opts.historyList) : []),
-      placeholder(opts.placeholderText ?? "Run a command"),
+      placeholderComp.of(placeholder(hint)),
+      Prec.highest(
+        keymap.of([
+          { key: "ArrowRight", run: takeNext },
+          { key: "End", run: takeNext },
+        ]),
+      ),
       ...(opts.onChange
         ? [
             EditorView.updateListener.of((u) => {
@@ -460,6 +476,11 @@ export function createShellEditor(opts: ShellEditorOptions): ShellEditorHandle {
       view.dispatch({
         effects: editableComp.reconfigure(EditorView.editable.of(editable)),
       }),
+    setNext: (text) => {
+      if (text === next) return;
+      next = text;
+      view.dispatch({ effects: placeholderComp.reconfigure(placeholder(text ? `${text}  →` : hint)) });
+    },
     retheme: (fontFamily, fontSize) =>
       view.dispatch({
         effects: [

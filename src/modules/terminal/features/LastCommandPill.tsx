@@ -1,10 +1,30 @@
 import { quickPick } from "@/modules/quick-pick";
 import { explainLastCommandWithAi, fixLastCommandWithAi } from "../ai/explainFailure";
 import { TERMINAL_ACTIONS } from "../actions/terminalActions";
+import { takeNextCommand, useNextCommand } from "../ai/nextCommand";
 import { formatDurationShort, useLastCommandStore } from "./lastCommandStore";
 
 function runAction(id: string) {
   void TERMINAL_ACTIONS.find((a) => a.id === id)?.run();
+}
+
+/** The command the AI thinks comes next; a click puts it at the prompt. */
+export function NextCommandPill() {
+  const leaf = useLastCommandStore((s) => s.activeLeaf);
+  const next = useNextCommand((s) => (leaf !== null ? s.byLeaf[leaf] : undefined));
+  if (!next) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => takeNextCommand()}
+      title={`Next, maybe: ${next}\nClick to put it at the prompt`}
+      className="flex max-w-56 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10.5px] text-primary transition-colors hover:bg-primary/20"
+      data-next-command
+    >
+      <span>→</span>
+      <span className="truncate font-mono">{next}</span>
+    </button>
+  );
 }
 
 /** Exit status and duration of the active pane's last command. */
