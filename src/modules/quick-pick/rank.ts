@@ -65,6 +65,16 @@ export function rankPicks<T>(
   return out.map(({ item, labelPositions, score }) => ({ item, labelPositions, score }));
 }
 
+/** Entries of one group together, groups by their best entry: the order they are drawn in. */
+export function inGroups<T>(ranked: readonly RankedPick<T>[]): RankedPick<T>[] {
+  const byName = new Map<string, RankedPick<T>[]>();
+  for (const r of ranked) {
+    const name = r.item.group ?? "";
+    byName.set(name, [...(byName.get(name) ?? []), r]);
+  }
+  return [...byName.values()].flat();
+}
+
 /** Split `text` into runs flagged as matched or not, for rendering highlights. */
 export function highlightRuns(
   text: string,

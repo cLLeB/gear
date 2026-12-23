@@ -9,7 +9,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useEffect, useMemo, useState } from "react";
-import { highlightRuns, rankPicks, type RankedPick } from "./rank";
+import { highlightRuns, rankPicks, inGroups, type RankedPick } from "./rank";
 import { useQuickPickStore, type QuickPickRequest } from "./store";
 
 const MAX_RENDERED = 300;
@@ -49,7 +49,7 @@ function PickDialog({
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
   const ranked = useMemo(
-    () => (request.items ? rankPicks(query, request.items).slice(0, MAX_RENDERED) : []),
+    () => (request.items ? inGroups(rankPicks(query, request.items).slice(0, MAX_RENDERED)) : []),
     [query, request.items],
   );
   const groups = useMemo(() => groupRanked(ranked), [ranked]);

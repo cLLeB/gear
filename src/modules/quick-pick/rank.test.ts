@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { highlightRuns, rankPicks, type QuickPickItem } from "./rank";
+import { inGroups, highlightRuns, rankPicks, type QuickPickItem } from "./rank";
 
 const items: QuickPickItem<string>[] = [
   { label: "Git: Push", value: "push", keywords: ["upload"] },
@@ -38,6 +38,13 @@ describe("rankPicks", () => {
 
   it("drops non-matching items", () => {
     expect(rankPicks("zzz", items)).toEqual([]);
+  });
+});
+
+describe("inGroups", () => {
+  it("keeps each group together, so what is drawn is what gets picked", () => {
+    const list = [{ label: "a", value: 1 }, { label: "b", value: 2, group: "G" }, { label: "c", value: 3 }];
+    expect(inGroups(rankPicks("", list)).map((r) => r.item.value)).toEqual([1, 3, 2]);
   });
 });
 
