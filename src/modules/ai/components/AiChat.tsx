@@ -355,7 +355,8 @@ const RenderedMessage = memo(function RenderedMessage({
     const withoutCmd = cmdMatch ? rawText.slice(cmdMatch[0].length) : rawText;
     const all = stripUserContextBlocks(withoutCmd);
     // A command's own instructions are the command, not something attached.
-    const stripped = { text: all.text, chips: all.chips.filter((c) => c.kind !== "snippet" || c.name !== commandName) };
+    const media = message.parts.flatMap((p): ContextChip[] => (p.type === "file" ? [{ kind: "file", name: (p as { filename?: string }).filename ?? "image", lines: 0 }] : []));
+    const stripped = { text: all.text, chips: [...media, ...all.chips].filter((c) => c.kind !== "snippet" || c.name !== commandName) };
 
     const chips = (
       <>

@@ -1,10 +1,11 @@
-import { Add01Icon, Alert02Icon, CheckmarkCircle02Icon, File01Icon, GitCompareIcon, PlayIcon, TerminalIcon } from "@hugeicons/core-free-icons";
+import { Add01Icon, Alert02Icon, CheckmarkCircle02Icon, ComputerIcon, File01Icon, GitCompareIcon, PlayIcon, TerminalIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type ComponentProps, useRef } from "react";
 import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { type Attachment, editorProblems, lastTerminalOutput, runPanelOutput, uncommittedDiff } from "../lib/attachSources";
 import { ACCEPTED_FILES, useComposer } from "../lib/composer";
+import { canCapture, captureScreen } from "../lib/capture";
 import { chooseCheck } from "./CheckStrip";
 
 type Icon = ComponentProps<typeof HugeiconsIcon>["icon"];
@@ -51,7 +52,14 @@ export function AttachMenu() {
           {item(GitCompareIcon, "Uncommitted changes (diff)", () => void attach(uncommittedDiff, "No uncommitted changes, or not a git repository"))}
           <DropdownMenuSeparator />
           {item(CheckmarkCircle02Icon, "Check after AI edits…", () => void chooseCheck())}
-          {item(File01Icon, "Files or images…", () => fileInput.current?.click())}
+          {canCapture() &&
+            item(ComputerIcon, "Screenshot of a window or screen…", () =>
+              void captureScreen().then(
+                (f) => f && void c.addFiles([f]),
+                (e) => toast.error("Couldn't take a screenshot", { description: String(e) }),
+              ),
+            )}
+          {item(File01Icon, "Files, images or PDFs…", () => fileInput.current?.click())}
         </DropdownMenuContent>
       </DropdownMenu>
     </>
