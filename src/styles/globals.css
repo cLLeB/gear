@@ -404,3 +404,12 @@ html *::-webkit-scrollbar {
 .light img[src^="data:image/svg+xml;utf8,%3Csvg"] {
     filter: brightness(0.55) saturate(1.8);
 }
+
+/* Find in chat */
+::highlight(gear-chat-find) {
+    background-color: rgb(250 204 21 / 0.35);
+}
+::highlight(gear-chat-find-now) {
+    background-color: rgb(249 115 22 / 0.75);
+    color: black;
+}

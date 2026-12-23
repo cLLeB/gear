@@ -6,20 +6,27 @@ import type { UIMessage } from "ai";
 import { ArrowDown01Icon, Download01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ComponentProps } from "react";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
+import { FindInChat } from "./find-in-chat";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
 
 export type ConversationProps = ComponentProps<typeof StickToBottom>;
 
-export const Conversation = ({ className, ...props }: ConversationProps) => (
-  <StickToBottom
-    className={cn("relative flex-1 overflow-y-hidden", className)}
-    initial="smooth"
-    resize="smooth"
-    role="log"
-    {...props}
-  />
-);
+export const Conversation = ({ className, ...props }: ConversationProps) => {
+  const box = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={box} className={cn("relative flex min-h-0 flex-1 flex-col", className)}>
+      <FindInChat within={box} />
+      <StickToBottom
+        className="relative flex-1 overflow-y-hidden"
+        initial="smooth"
+        resize="smooth"
+        role="log"
+        {...props}
+      />
+    </div>
+  );
+};
 
 export type ConversationContentProps = ComponentProps<
   typeof StickToBottom.Content
