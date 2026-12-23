@@ -239,6 +239,15 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
     return [...cmdItems, ...snipItems];
   }, [trigger, snippets, engine, agentCommands, custom, serverPrompts]);
 
+  // The entry whose name was typed comes first, wherever its section is; a word in a description comes last.
+  const bestItem = useMemo(() => {
+    const q = trigger?.query;
+    if (!q) return 0;
+    const nameOf = (it: PickerItem) => (it.kind === "agent" ? it.name : it.kind === "command" ? it.command.name : it.snippet.handle);
+    const rank = (it: PickerItem) => (nameOf(it) === q ? 0 : nameOf(it).startsWith(q) ? 1 : nameOf(it).includes(q) ? 2 : 3);
+    return filteredItems.reduce((best, it, i) => (rank(it) < rank(filteredItems[best]) ? i : best), 0);
+  }, [filteredItems, trigger?.query]);
+
   const FILE_PICKER_CAP = 30;
   const filteredFiles = useMemo<string[]>(() => {
     if (!fileTrigger) return [];
@@ -255,14 +264,15 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
   }, [fileTrigger, fileQuery, workspaceFiles.files]);
 
   // Terminal, problems, changes… first, then files, then folders.
-  const [lookedUp, setLookedUp] = useState<{ query: string; found: Mention[] }>({ query: "", found: [] });
+  const [lookedUp, setLookedUp] = useState<{ query: string; found: Mention[]; done?: boolean }>({ query: "", found: [] });
   const looking = fileTrigger !== null;
   useEffect(() => {
     if (!looking || !fileQuery) return;
     let late = false;
-    void findMentions(fileQuery, workspaceRoot).then((found) => {
-      if (!late) setLookedUp({ query: fileQuery, found });
-    });
+    const show = (done?: boolean) => (found: Mention[]) => {
+      if (!late) setLookedUp({ query: fileQuery, found, done });
+    };
+    void findMentions(fileQuery, workspaceRoot, show()).then(show(true));
     return () => {
       late = true;
     };
@@ -286,6 +296,9 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
   useEffect(() => {
     setActiveIndex(0);
   }, [snippetTriggerOpen, fileTriggerOpen, fileQuery]);
+  useEffect(() => {
+    if (snippetTriggerOpen) setActiveIndex(bestItem);
+  }, [snippetTriggerOpen, bestItem, trigger?.query]);
 
   const pickerOpen = trigger !== null || fileTrigger !== null;
 
@@ -598,6 +611,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
               entries={attachEntries}
               activeIndex={activeIndex}
               indexing={workspaceFiles.indexing}
+              looking={!!fileQuery && !(lookedUp.query === fileQuery && lookedUp.done)}
               truncated={workspaceFiles.truncated}
               hasWorkspace={workspaceRoot !== null}
               onPick={(e) => void onPickEntry(e)}

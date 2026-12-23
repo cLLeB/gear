@@ -1938,6 +1938,8 @@ export default function App() {
 			if (id === "debug.stepOver" || id === "debug.stepInto" || id === "debug.stepOut") return !isPaused();
 			if (id === "debug.stop") return !isDebugging();
 			if (id === "debug.toggleBreakpoint") return activeTab?.kind !== "editor";
+			// In the AI chat, it finds in the conversation.
+			if (id === "search.focus" && (e.target as HTMLElement | null)?.closest?.("[data-ai-panel],[data-ai-mini-window]")) return true;
 			// Virtual editor tabs (database, HTTP, notebooks…) keep their own Mod+S.
 			if (id === "editor.save") return !editorRefs.current.has(activeId);
 			if (

@@ -132,9 +132,12 @@ export function AiMiniWindow({ docked }: { docked?: AiDock } = {}) {
   };
 
   useEffect(() => {
+    // A side panel stays; so does the window when Escape was meant for a dialog, an editor or a terminal.
+    if (docked) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented) {
         const target = e.target as HTMLElement | null;
+        if (target && target !== document.body && !ref.current?.contains(target)) return;
         const tag = target?.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA") return;
         closeMini();
@@ -142,7 +145,7 @@ export function AiMiniWindow({ docked }: { docked?: AiDock } = {}) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closeMini]);
+  }, [closeMini, docked, ref]);
 
   if (docked) {
     return (

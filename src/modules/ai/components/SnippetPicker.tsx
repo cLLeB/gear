@@ -1,6 +1,7 @@
 import { PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { useEffect, useRef } from "react";
 import type { SlashCommandMeta } from "../lib/slashCommands";
 import type { Snippet } from "../lib/snippets";
 
@@ -27,6 +28,11 @@ export function SnippetPickerContent({
   const commands = items.filter((it) => it.kind === "command");
   const snippets = items.filter((it) => it.kind === "snippet");
   let cursor = -1;
+  // With the arrow keys, the highlighted entry stays in sight.
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    list.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, items]);
 
   return (
     <PopoverContent
@@ -43,7 +49,7 @@ export function SnippetPickerContent({
           No matches. Add snippets in Settings → Agents.
         </div>
       ) : (
-        <div className="max-h-64 overflow-y-auto py-1">
+        <div ref={list} className="max-h-64 overflow-y-auto py-1">
           {agentCmds.length > 0 && (
             <>
               <SectionHeader label={`${agentCmds[0].kind === "agent" ? agentCmds[0].agent : "Agent"} commands`} />
@@ -56,6 +62,7 @@ export function SnippetPickerContent({
                     <li key={`agent-${it.name}`}>
                       <button
                         type="button"
+                        data-active={i === activeIndex || undefined}
                         onMouseEnter={() => onHover(i)}
                         onClick={() => onPick(it)}
                         className={cn("flex w-full flex-col px-2 py-1.5 text-left text-[12px]", i === activeIndex ? "bg-accent" : "hover:bg-accent/60")}
@@ -75,7 +82,7 @@ export function SnippetPickerContent({
           )}
           {commands.length > 0 && (
             <>
-              <SectionHeader label="Pre-built snippets" />
+              <SectionHeader label="Gear's commands" />
               <ul>
                 {commands.map((it) => {
                   cursor += 1;
@@ -86,6 +93,7 @@ export function SnippetPickerContent({
                     <li key={`cmd-${c.name}`}>
                       <button
                         type="button"
+                        data-active={i === activeIndex || undefined}
                         onMouseEnter={() => onHover(i)}
                         onClick={() => onPick(it)}
                         className={cn(
@@ -104,7 +112,7 @@ export function SnippetPickerContent({
                         <span className="flex min-w-0 flex-1 flex-col">
                           <span className="flex items-center gap-1.5">
                             <span className="font-mono text-muted-foreground">
-                              #{c.name}
+                              /{c.name}
                             </span>
                             <span className="font-medium">{c.label}</span>
                           </span>
@@ -129,6 +137,7 @@ export function SnippetPickerContent({
                     <li key={`sn-${s.id}`}>
                       <button
                         type="button"
+                        data-active={i === activeIndex || undefined}
                         onMouseEnter={() => onHover(i)}
                         onClick={() => onPick(it)}
                         className={cn(

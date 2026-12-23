@@ -146,9 +146,16 @@ async function commits(q: string): Promise<Mention[]> {
     }));
 }
 
-/** What "@query" finds besides files and folders. */
-export async function findMentions(query: string, root: string | null): Promise<Mention[]> {
+/** What "@query" finds besides files and folders. `onFound` gets what is there already, while git still looks. */
+export async function findMentions(query: string, root: string | null, onFound?: (found: Mention[]) => void): Promise<Mention[]> {
   if (!query || /[/:\\.]/.test(query)) return [];
-  const [s, c] = await Promise.all([root ? symbols(query, root) : [], commits(query).catch(() => [])]);
-  return [...docs(query), ...s, ...chats(query), ...c];
+  let s: Mention[] = [];
+  let c: Mention[] = [];
+  const all = () => [...docs(query), ...s, ...chats(query), ...c];
+  onFound?.(all());
+  await Promise.all([
+    root && symbols(query, root).then((r) => ((s = r), onFound?.(all()))),
+    commits(query).then((r) => ((c = r), onFound?.(all())), () => {}),
+  ]);
+  return all();
 }

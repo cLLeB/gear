@@ -28,6 +28,7 @@ type Props = {
   entries: readonly PickerEntry[];
   activeIndex: number;
   indexing: boolean;
+  looking?: boolean;
   truncated: boolean;
   hasWorkspace: boolean;
   onPick: (entry: PickerEntry) => void;
@@ -38,6 +39,7 @@ export function FilePickerContent({
   entries,
   activeIndex,
   indexing,
+  looking,
   truncated,
   hasWorkspace,
   onPick,
@@ -69,10 +71,10 @@ export function FilePickerContent({
         <div className="px-3 py-3 text-[11px] text-muted-foreground">
           No workspace open
         </div>
-      ) : indexing && entries.length === 0 ? (
+      ) : (indexing || looking) && entries.length === 0 ? (
         <div className="flex items-center gap-2 px-3 py-3 text-[11px] text-muted-foreground">
           <Spinner className="size-3" />
-          <span>Indexing workspace…</span>
+          <span>{indexing ? "Indexing workspace…" : "Looking…"}</span>
         </div>
       ) : entries.length === 0 ? (
         <div className="px-3 py-3 text-[11px] text-muted-foreground">
