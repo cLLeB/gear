@@ -50,7 +50,7 @@ export function cutIndex(messages: readonly ModelMessage[], keep = KEEP_RECENT):
   return -1;
 }
 
-const SYSTEM = `You compress the earlier part of a coding session so the work can continue in a fresh context. Write a dense summary that another engineer could pick up from:
+export const SUMMARY_SYSTEM = `You compress the earlier part of a coding session so the work can continue in a fresh context. Write a dense summary that another engineer could pick up from:
 - The user's goals and every explicit instruction or preference they gave (quote short ones).
 - What has been done: files created/changed (paths) and why, commands run and their results.
 - Key facts discovered: relevant code locations, APIs, errors and their causes.
@@ -94,7 +94,7 @@ export async function summarizeIfNeeded(
   let summary = cache.get(k);
   if (!summary) {
     try {
-      summary = (await summarize(SYSTEM, text, signal)).trim();
+      summary = (await summarize(SUMMARY_SYSTEM, text, signal)).trim();
     } catch {
       return null;
     }

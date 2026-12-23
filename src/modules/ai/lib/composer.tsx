@@ -340,7 +340,8 @@ export function AiComposerProvider({ children }: ProviderProps) {
       const outcome = tryRunSlashCommand(commandSource);
       if (outcome.kind === "handled") {
         setValue("");
-        if (outcome.toast) console.info(outcome.toast);
+        setPickedCommands([]);
+        if (outcome.toast) toast.info(outcome.toast);
         return;
       }
       if (outcome.kind === "send-prompt") {

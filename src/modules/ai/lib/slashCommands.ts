@@ -1,6 +1,23 @@
+import { toast } from "sonner";
+import { setReasoningEffort } from "@/modules/settings/store";
+import { openUsage } from "../components/UsageDialog";
+import { allModels, getModel, type ModelInfo, providerNeedsKey } from "../config";
+import { turnsOfMessages } from "../library/chats";
+import { openChatLibrary } from "../library/ChatLibrary";
+import { getOrCreateChat, useChatStore } from "../store/chatStore";
+import { EFFORT_LEVELS } from "./effort";
 import { customPrompt, useLibrary } from "../custom/library";
 import {
+  Add01Icon,
+  AiMagicIcon,
+  ArchiveIcon,
+  BrainIcon,
   CheckListIcon,
+  Coins01Icon,
+  Copy01Icon,
+  NotebookIcon,
+  Plug01Icon,
+  Search01Icon,
   ClaudeIcon,
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
@@ -68,10 +85,42 @@ export const SLASH_COMMANDS: Record<string, SlashCommandMeta> = {
     label: "Delegate to Claude Code",
     icon: ClaudeIcon,
   },
+  new: { name: "new", invocation: "/new", label: "Start a new chat", icon: Add01Icon },
+  compact: { name: "compact", invocation: "/compact", label: "Go on from a summary of this chat", icon: ArchiveIcon },
+  model: { name: "model", invocation: "/model", label: "Switch model: /model haiku", icon: AiMagicIcon },
+  effort: { name: "effort", invocation: "/effort", label: "How hard it thinks: /effort high", icon: BrainIcon },
+  usage: { name: "usage", invocation: "/usage", label: "Usage and monthly limit", icon: Coins01Icon },
+  chats: { name: "chats", invocation: "/chats", label: "Search all chats", icon: Search01Icon },
+  copy: { name: "copy", invocation: "/copy", label: "Copy the last reply", icon: Copy01Icon },
+  memory: { name: "memory", invocation: "/memory", label: "Edit what Gear remembers", icon: NotebookIcon },
+  mcp: { name: "mcp", invocation: "/mcp", label: "MCP servers", icon: Plug01Icon },
 };
 
 export const Gear_CMD_RE =
   /^<Gear-command\s+name="([a-z0-9-]+)"(?:\s+state="([a-z]+)")?\s*\/>(?:\n+|$)/;
+
+/** The model a few typed words mean: exact id first, then the newest whose name has them all. */
+export function matchModel(query: string, models: readonly ModelInfo[] = allModels(), hasKey: (p: ModelInfo["provider"]) => boolean = keyed): ModelInfo | null {
+  const words = query.toLowerCase().split(/[\s-]+/).filter(Boolean);
+  const usable = models.filter((m) => hasKey(m.provider));
+  return (
+    usable.find((m) => m.id.toLowerCase() === query.toLowerCase()) ??
+    usable.filter((m) => words.every((w) => `${m.id} ${m.label} ${m.provider}`.toLowerCase().includes(w))).sort((a, b) => (b.release ?? "").localeCompare(a.release ?? ""))[0] ??
+    null
+  );
+}
+const keyed = (p: ModelInfo["provider"]) => !providerNeedsKey(p) || !!useChatStore.getState().apiKeys[p];
+
+async function runCompact(focus: string): Promise<void> {
+  const t = toast.loading("Summarising this chat…");
+  try {
+    const problem = await import("./compactChat").then((m) => m.compactChat(focus));
+    if (problem) toast.info(problem, { id: t });
+    else toast.success("Continuing from a summary", { id: t, description: "The full chat is still in your chat list." });
+  } catch (e) {
+    toast.error("Couldn't summarise this chat", { id: t, description: e instanceof Error ? e.message : String(e) });
+  }
+}
 
 export function wrapWithCommandMarker(prompt: string, name: string): string {
   return `<Gear-command name="${name}" />\n\n${prompt}`;
@@ -116,6 +165,46 @@ export function tryRunSlashCommand(input: string): SlashOutcome {
         commandName: "claude-code",
       };
     }
+    case "new":
+    case "clear":
+      useChatStore.getState().newSession();
+      return { kind: "handled" };
+    case "compact":
+      void runCompact(tail);
+      return { kind: "handled" };
+    case "model": {
+      const m = tail ? matchModel(tail) : null;
+      if (!m) return { kind: "handled", toast: tail ? `No model matches "${tail}"` : `Using ${getModel(useChatStore.getState().selectedModelId).label}. Switch with /model <name>` };
+      useChatStore.getState().setSelectedModelId(m.id);
+      return { kind: "handled", toast: `Now using ${m.label}` };
+    }
+    case "effort": {
+      const level = EFFORT_LEVELS.find((l) => l === tail.toLowerCase());
+      if (!level) return { kind: "handled", toast: `Effort can be ${EFFORT_LEVELS.join(", ")}` };
+      void setReasoningEffort(level);
+      return { kind: "handled", toast: `Effort: ${level}` };
+    }
+    case "usage":
+    case "cost":
+      openUsage();
+      return { kind: "handled" };
+    case "chats":
+    case "resume":
+      openChatLibrary();
+      return { kind: "handled" };
+    case "copy": {
+      const id = useChatStore.getState().activeSessionId;
+      const last = id ? turnsOfMessages(getOrCreateChat(id).messages).filter((t) => t.who === "ai").pop() : undefined;
+      if (!last) return { kind: "handled", toast: "No reply to copy yet" };
+      void navigator.clipboard.writeText(last.text);
+      return { kind: "handled", toast: "Copied the last reply" };
+    }
+    case "memory":
+      void import("../mcp/actions").then((m) => m.editMemory());
+      return { kind: "handled" };
+    case "mcp":
+      void import("../mcp/actions").then((m) => m.showMcpServers());
+      return { kind: "handled" };
     default: {
       // The user's own commands and skills (.claude/commands, skills, …).
       const custom = lead === "/" ? useLibrary.getState().commands.find((c) => c.forUser && c.name === head) : undefined;

@@ -171,7 +171,8 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
   const filteredItems = useMemo<PickerItem[]>(() => {
     if (!trigger) return [];
     const q = trigger.query;
-    const cmdItems: PickerItem[] = Object.values(SLASH_COMMANDS)
+    // Gear's own commands act on Gear AI; an agent has its own.
+    const cmdItems: PickerItem[] = (engine === "gear" ? Object.values(SLASH_COMMANDS) : [])
       .filter(
         (c) => !q || c.name.includes(q) || c.label.toLowerCase().includes(q),
       )

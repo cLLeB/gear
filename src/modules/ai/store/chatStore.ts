@@ -169,7 +169,7 @@ type StoreState = {
   switchSession: (id: string) => void;
   deleteSession: (id: string) => void;
   /** A new chat that starts with these messages; the current one stays as it is. */
-  forkSession: (messages: UIMessage[]) => string;
+  forkSession: (messages: UIMessage[], suffix?: string) => string;
   renameSession: (id: string, title: string) => void;
   pinSession: (id: string, pinned: boolean) => void;
   /** Persist messages of a session and bump its updatedAt + auto-title. */
@@ -499,11 +499,11 @@ export const useChatStore = create<StoreState>((set, get) => ({
     return id;
   },
 
-  forkSession: (messages) => {
+  forkSession: (messages, suffix = "branch") => {
     const from = get().sessions.find((s) => s.id === get().activeSessionId);
     const id = newSessionId();
     const now = Date.now();
-    const meta: SessionMeta = { id, title: `${from?.title || "Chat"} (branch)`, createdAt: now, updatedAt: now };
+    const meta: SessionMeta = { id, title: `${(from?.title || "Chat").replace(/ \((branch|continued)\)$/, "")} (${suffix})`, createdAt: now, updatedAt: now };
     const next = [meta, ...get().sessions];
     seedMessages.set(id, structuredClone(messages));
     void saveMessages(id, messages);
