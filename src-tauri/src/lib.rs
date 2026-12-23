@@ -310,6 +310,7 @@ pub fn run() {
             modules::browser::browser_eval,
             modules::oauth::oauth_callback,
             modules::oauth::oauth_cancel,
+            modules::hooks::hook_run,
             modules::browser::browser_screenshot,
             modules::browser::browser_close,
             modules::acp::acp_detect,

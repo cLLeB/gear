@@ -32,7 +32,7 @@ vi.mock("@/modules/editor/lib/activeEditor", () => ({ editorViewForPath: () => n
 
 import { buildCodeTools, diagnosticLines, errorsAfterEdit, hoverText, outline, placeOf } from "./code";
 
-const ctx = { getCwd: () => "/w", getWorkspaceRoot: () => "/w", readCache: new Map([["/w/a.ts", { size: 1, hash: 1 }]]) } as unknown as ToolContext;
+const ctx = { getCwd: () => "/w", getWorkspaceRoot: () => "/w", planning: () => false, readCache: new Map([["/w/a.ts", { size: 1, hash: 1 }]]) } as unknown as ToolContext;
 const tools = buildCodeTools(ctx);
 const call = (t: { execute?: unknown }, input: unknown) => (t.execute as (i: unknown, o: unknown) => Promise<Record<string, unknown>>)(input, {});
 const at = (line: number, a: number, b: number) => ({ start: { line, character: a }, end: { line, character: b } });

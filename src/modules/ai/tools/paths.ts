@@ -10,7 +10,6 @@ import { claim, noteBefore } from "../lib/checkpoints";
 import { native } from "../lib/native";
 import { normalize } from "../lib/permissions";
 import { checkReadableCanonical, checkWritableCanonical } from "../lib/security";
-import { usePlanStore } from "../store/planStore";
 import { asksFirst, resolvePath, type ToolContext } from "./context";
 
 const MAX_KEPT = 400;
@@ -69,7 +68,7 @@ export function buildPathTools(ctx: ToolContext) {
       inputSchema: z.object({ from: z.string(), to: z.string().describe("The full new path, not just the folder.") }),
       needsApproval: asksFirst("move_path", ctx),
       execute: async ({ from, to }) => {
-        if (usePlanStore.getState().active) return PLANNING;
+        if (ctx.planning()) return PLANNING;
         try {
           const a = await place(from);
           const b = await place(to);
@@ -101,7 +100,7 @@ export function buildPathTools(ctx: ToolContext) {
       inputSchema: z.object({ from: z.string(), to: z.string().describe("The full path of the copy.") }),
       needsApproval: asksFirst("copy_path", ctx),
       execute: async ({ from, to }) => {
-        if (usePlanStore.getState().active) return PLANNING;
+        if (ctx.planning()) return PLANNING;
         try {
           const r = await checkReadableCanonical(resolvePath(from, ctx.getCwd()), native.canonicalize);
           if (!r.ok) return { error: r.reason };
@@ -127,7 +126,7 @@ export function buildPathTools(ctx: ToolContext) {
       inputSchema: z.object({ path: z.string() }),
       needsApproval: asksFirst("delete_path", ctx),
       execute: async ({ path }) => {
-        if (usePlanStore.getState().active) return PLANNING;
+        if (ctx.planning()) return PLANNING;
         try {
           const p = await place(path);
           guard(p);

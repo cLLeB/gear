@@ -19,6 +19,7 @@ export interface PermissionRule {
 
 const MODE_KEY = "gear.ai.permissionMode";
 const RULES_KEY = "gear.ai.permissionRules";
+const NEVER_KEY = "gear.ai.neverRules";
 const EDIT_TOOLS = new Set(["edit", "multi_edit", "write_file", "create_directory", "rename_symbol", "move_path", "copy_path", "edit_notebook"]);
 const COMMAND_TOOLS = new Set(["bash_run", "bash_background", "terminal_open", "terminal_send"]);
 /** What does harm when typed into a program that is already running: a REPL, a database, a debugger. */
@@ -49,7 +50,16 @@ const write = (key: string, v: unknown) => {
   }
 };
 
+/** Something the AI may not do in a project, whatever the mode; written as in denyRules.ts. */
+export interface NeverRule {
+  rule: string;
+  root: string;
+}
+
 interface PermissionState {
+  never: NeverRule[];
+  addNever: (r: NeverRule) => void;
+  removeNever: (r: NeverRule) => void;
   mode: PermissionMode;
   rules: PermissionRule[];
   setMode: (m: PermissionMode) => void;
@@ -59,9 +69,23 @@ interface PermissionState {
 
 const same = (a: PermissionRule, b: PermissionRule) => a.tool === b.tool && a.prefix === b.prefix && normalize(a.root) === normalize(b.root);
 
+const sameNever = (a: NeverRule, b: NeverRule) => a.rule === b.rule && normalize(a.root) === normalize(b.root);
+
 export const usePermissions = create<PermissionState>((set, get) => ({
   mode: read<PermissionMode>(MODE_KEY, "ask", (v) => v === "ask" || v === "edits" || v === "auto"),
   rules: read<PermissionRule[]>(RULES_KEY, [], Array.isArray),
+  never: read<NeverRule[]>(NEVER_KEY, [], Array.isArray),
+  addNever: (r) => {
+    if (get().never.some((x) => sameNever(x, r))) return;
+    const never = [...get().never, r];
+    write(NEVER_KEY, never);
+    set({ never });
+  },
+  removeNever: (r) => {
+    const never = get().never.filter((x) => !sameNever(x, r));
+    write(NEVER_KEY, never);
+    set({ never });
+  },
   setMode: (mode) => {
     write(MODE_KEY, mode);
     set({ mode });
@@ -147,6 +171,8 @@ export interface PermissionContext {
   root: string | null;
   /** Absolute path for the tool's `path` input, or null when it can't be resolved. */
   resolve: (path: string) => string | null;
+  /** False for agents working on their own, which plan mode doesn't concern. */
+  planning?: boolean;
 }
 
 /** Whether this call has to be approved by the user. */
@@ -160,7 +186,7 @@ export function needsApproval(tool: string, input: Record<string, unknown>, ctx:
   }
   const isEdit = EDIT_TOOLS.has(tool);
   // Plan mode only queues edits; they are reviewed together at the end.
-  const planning = usePlanStore.getState().active;
+  const planning = ctx.planning ?? usePlanStore.getState().active;
   if (planning) return !isEdit;
   if (isEdit) {
     // Outside the project is asked in every mode.

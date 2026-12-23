@@ -43,6 +43,7 @@ function makeContext(readCache: Map<string, { size: number; hash: number }>) {
     readAgentOutput: () => null,
     readCache,
     getSessionId: () => "session",
+    planning: () => false,
   } as unknown as ToolContext;
 }
 

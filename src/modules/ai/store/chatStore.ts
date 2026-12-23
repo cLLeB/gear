@@ -277,6 +277,7 @@ function makeChat(sessionId: string): Chat<UIMessage> {
       useChatStore.getState().live.readLeafBuffer(leafId),
     readCache,
     getSessionId: () => sessionId,
+    planning: () => usePlanStore.getState().active,
   };
 
   const transport = createContextAwareTransport({

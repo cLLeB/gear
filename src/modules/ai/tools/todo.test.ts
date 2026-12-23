@@ -27,6 +27,7 @@ function makeContext(sessionId: string | null = "session"): ToolContext {
     readAgentOutput: () => null,
     readCache: new Map(),
     getSessionId: () => sessionId,
+    planning: () => false,
   } as unknown as ToolContext;
 }
 

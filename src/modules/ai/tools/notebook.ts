@@ -95,7 +95,7 @@ export function buildNotebookTools(ctx: ToolContext) {
           const problem = editCells(nb, { action, index, type, source });
           if (problem) return { error: problem, path: abs };
           const text = serializeNotebook(nb);
-          if (usePlanStore.getState().active) usePlanStore.getState().enqueue({ id: newQueuedEditId(), kind: "edit", path: abs, originalContent: r.content, proposedContent: text, isNewFile: false });
+          if (ctx.planning()) usePlanStore.getState().enqueue({ id: newQueuedEditId(), kind: "edit", path: abs, originalContent: r.content, proposedContent: text, isNewFile: false });
           else await native.writeFile(abs, text);
           return { ok: true, path: abs, cells: nb.cells.length };
         } catch (e) {

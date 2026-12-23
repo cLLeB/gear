@@ -3,6 +3,7 @@ import { useWindowFocus } from "@/modules/agents/lib/useWindowFocus";
 import { useAgentStore } from "@/modules/agents/store/agentStore";
 import type { AgentStatus } from "@/modules/agents/lib/types";
 import { useEffect, useRef } from "react";
+import { runHooks } from "../lib/hooks";
 import { useAskStore } from "../store/askStore";
 import { useChatStore } from "../store/chatStore";
 
@@ -50,7 +51,9 @@ export function LocalAgentNotificationsBridge() {
       kind: "attention" | "finished" | "error",
       title: string,
       body?: string,
-    ) =>
+    ) => {
+      const { activeSessionId, live } = useChatStore.getState();
+      void runHooks("Notification", [kind], { message: body ?? title, title, notification_type: kind === "attention" ? "permission_prompt" : "idle_prompt" }, { root: live.getWorkspaceRoot(), sessionId: activeSessionId });
       routeAgentNotification({
         source: "local",
         agent: AGENT,
@@ -62,6 +65,7 @@ export function LocalAgentNotificationsBridge() {
         allowToast: true,
         onActivate: () => useChatStore.getState().openPanel(),
       });
+    };
 
     if (status === "awaiting-approval") {
       if (useAskStore.getState().pending.length) fire("attention", "Gear has a question", "Answer it to continue");

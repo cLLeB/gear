@@ -11,12 +11,14 @@ import { getOrCreateChat, useChatStore } from "../store/chatStore";
 import { hasQueued } from "../store/queueStore";
 import { currentTurn, filesInTurn, startTurn } from "./checkpoints";
 import { checkOutput } from "./checkCommands";
+import { runHooks } from "./hooks";
 import { native } from "./native";
 import { isInside, normalize } from "./permissions";
 
 const KEY = "gear.ai.checks";
 export const MAX_ATTEMPTS = 3;
 const TIMEOUT_SECS = 300;
+const MAX_HOOK_ROUNDS = 5;
 
 /** workspace root → command */
 type Commands = Record<string, string>;
@@ -73,8 +75,10 @@ export function dismissCheck(): void {
 
 export const failureMessage = (command: string, output: string) => `<file name="output of ${command}" mediaType="text/plain">\n${output || "(no output)"}\n</file>\n\nYour changes were checked with \`${command}\` and it failed. Fix the cause (don't weaken the check). If it was already failing before your changes and isn't related to them, say so and stop.`;
 
-async function sendFailure(command: string, output: string): Promise<void> {
-  const text = failureMessage(command, output);
+const sendFailure = (command: string, output: string) => sendOn(failureMessage(command, output));
+
+/** Hands the AI more to do, as part of the turn that just ended. */
+export async function sendOn(text: string): Promise<void> {
   if (useAcpStore.getState().engine !== "gear") {
     const sent = useAcpStore.getState().send(text);
     ours.add(currentTurn());
@@ -136,6 +140,23 @@ export function keepTrying(): void {
   void sendFailure(s.command, s.output);
 }
 
+let hookRounds = 0;
+/** Lets a Stop hook send the AI back to work; true when it did. */
+async function stopHooks(): Promise<boolean> {
+  const id = useChatStore.getState().activeSessionId;
+  if (!id) return false;
+  const root = app().workspaceRoot();
+  if (!ours.has(currentTurn())) hookRounds = 0;
+  const last = [...getOrCreateChat(id).messages].reverse().find((m) => m.role === "assistant");
+  const text = last?.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).pop() ?? "";
+  const h = await runHooks("Stop", [], { stop_hook_active: hookRounds > 0, last_assistant_message: text }, { root, sessionId: id });
+  // A hook that is never satisfied must not run up the bill.
+  if (!h.block || h.halt || hookRounds >= MAX_HOOK_ROUNDS) return false;
+  hookRounds++;
+  await sendOn(`<note>A hook of the user's checked the work and asks for more:</note>\n\n${h.block}`);
+  return true;
+}
+
 const settle = () => setTimeout(() => void maybe(), 500);
 /** A queued message, a question or an approval means the turn isn't over. */
 async function maybe(): Promise<void> {
@@ -145,7 +166,9 @@ async function maybe(): Promise<void> {
     return;
   }
   const chat = useChatStore.getState();
-  if (chat.agentMeta.status === "idle" && !hasQueued(chat.activeSessionId) && !useAskStore.getState().pending.length) await onTurnEnd();
+  if (chat.agentMeta.status !== "idle" || hasQueued(chat.activeSessionId) || useAskStore.getState().pending.length) return;
+  if (!stopped && (await stopHooks())) return;
+  await onTurnEnd();
 }
 
 /** Watches both kinds of AI for the end of a turn. */

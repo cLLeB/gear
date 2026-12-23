@@ -3,6 +3,9 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { MODES, normalize, type PermissionMode, setActiveMode, usePermissions } from "../lib/permissions";
+import { toast } from "sonner";
+import { inputBox } from "@/modules/quick-pick";
+import { useAgentSettings } from "../lib/hooks";
 import { useChatStore } from "../store/chatStore";
 import { usePlanStore } from "../store/planStore";
 
@@ -23,15 +26,37 @@ export function cycleGearMode(): void {
   setActiveMode(MODES[(i + 1) % MODES.length].id);
 }
 
+/** Asks for something the AI may never do in this project. */
+export async function addNeverRule(): Promise<void> {
+  const root = useChatStore.getState().live.getWorkspaceRoot();
+  if (!root) return void toast.info("Open a folder first");
+  const typed = await inputBox({
+    title: "Never allow in this project",
+    placeholder: "git push   ·   ./.env   ·   Bash(npm publish:*)   ·   Edit(src/generated/**)",
+    prompt: "A command, a file or folder (kept from being read and changed), or a rule as in Claude Code",
+  });
+  const text = typed?.trim();
+  if (!text) return;
+  const { addNever } = usePermissions.getState();
+  if (/^[A-Za-z_][\w*-]*\(.+\)$/.test(text) || text.startsWith("mcp__")) addNever({ rule: text, root });
+  else if (/[\\/*]|\.[a-z0-9]+$/i.test(text) && !text.includes(" ")) for (const kind of ["Read", "Edit"]) addNever({ rule: `${kind}(${text})`, root });
+  else addNever({ rule: `Bash(${text}:*)`, root });
+  toast.success("The AI will never do that here", { description: text });
+}
+
 /** What Gear's own agent may do without asking, and the rules added with "Always allow". */
 export function GearModePicker() {
   const planning = usePlanStore((s) => s.active);
   const mode = usePermissions((s) => s.mode);
   const rules = usePermissions((s) => s.rules);
   const removeRule = usePermissions((s) => s.removeRule);
+  const never = usePermissions((s) => s.never);
+  const removeNever = usePermissions((s) => s.removeNever);
+  const fromFiles = useAgentSettings((s) => s.deny);
   const root = useChatStore((s) => s.live.getWorkspaceRoot());
   const id = planning ? "plan" : mode;
   const here = root ? rules.filter((r) => normalize(r.root) === normalize(root)) : [];
+  const refused = root ? never.filter((r) => normalize(r.root) === normalize(root)) : [];
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -69,6 +94,37 @@ export function GearModePicker() {
             </div>
           </>
         )}
+        {(refused.length > 0 || fromFiles.length > 0) && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-[10.5px] font-normal text-muted-foreground">Never allowed, in every mode</DropdownMenuLabel>
+            <div className="max-h-40 overflow-y-auto">
+              {refused.map((r) => (
+                <DropdownMenuItem
+                  key={r.rule}
+                  onSelect={(e) => {
+                    e.preventDefault();
+                    removeNever(r);
+                  }}
+                  className="gap-2 text-[11px]"
+                  title="Click to remove"
+                >
+                  <span className="min-w-0 flex-1 truncate font-mono">{r.rule}</span>
+                  <HugeiconsIcon icon={Cancel01Icon} size={11} className="shrink-0 text-muted-foreground" />
+                </DropdownMenuItem>
+              ))}
+              {fromFiles.map((r) => (
+                <div key={`${r.base}:${r.text}`} className="truncate px-2 py-1 font-mono text-[11px] text-muted-foreground" title="From a settings file">
+                  {r.text}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => void addNeverRule()} className="text-[11.5px]">
+          Never allow…
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

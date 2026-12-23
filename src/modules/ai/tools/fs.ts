@@ -161,7 +161,7 @@ export function buildFsTools(ctx: ToolContext) {
         if (!safety.ok) return { error: safety.reason, path: reqPath };
         const abs = safety.canonical;
 
-        if (usePlanStore.getState().active) {
+        if (ctx.planning()) {
           let original = "";
           let isNewFile = false;
           try {
@@ -208,7 +208,7 @@ export function buildFsTools(ctx: ToolContext) {
         const safety = await checkWritableCanonical(reqPath, native.canonicalize);
         if (!safety.ok) return { error: safety.reason, path: reqPath };
         const abs = safety.canonical;
-        if (usePlanStore.getState().active) {
+        if (ctx.planning()) {
           usePlanStore.getState().enqueue({
             id: newQueuedEditId(),
             kind: "create_directory",

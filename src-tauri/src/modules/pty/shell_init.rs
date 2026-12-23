@@ -977,17 +977,28 @@ fn detect_windows_shells() -> Vec<ShellProfile> {
         });
     }
 
-    if let Some(pf) = std::env::var_os("ProgramFiles").map(PathBuf::from) {
-        let candidate = pf.join("Git").join("bin").join("bash.exe");
-        if candidate.is_file() {
-            shells.push(ShellProfile {
-                name: "Git Bash".into(),
-                path: candidate.to_string_lossy().into_owned(),
-            });
-        }
+    if let Some(path) = git_bash_path() {
+        shells.push(ShellProfile {
+            name: "Git Bash".into(),
+            path: path.to_string_lossy().into_owned(),
+        });
     }
 
     shells
+}
+
+/// Git for Windows' bash, never the WSL launcher of the same name.
+#[cfg(windows)]
+pub fn git_bash_path() -> Option<PathBuf> {
+    let roots = [
+        std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("Git")),
+        std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("Programs").join("Git")),
+    ];
+    roots
+        .into_iter()
+        .flatten()
+        .map(|r| r.join("bin").join("bash.exe"))
+        .find(|p| p.is_file())
 }
 
 #[cfg(test)]

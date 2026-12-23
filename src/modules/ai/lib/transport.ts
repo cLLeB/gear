@@ -4,6 +4,7 @@ import { runAgentStream, type AgentUsageDelta } from "./agent";
 import type { ProviderKeys } from "./keyring";
 import { formatAiError } from "./errors";
 import { markSteering } from "../store/queueStore";
+import { runHooks } from "./hooks";
 import { native } from "./native";
 import type { ToolContext } from "../tools/tools";
 
@@ -106,8 +107,9 @@ export function createContextAwareTransport(deps: Deps) {
   const run = async (options: SendOptions) => {
     const live = deps.getLive();
     const projectMemory = await readProjectRules(live.workspaceRoot);
+    await hearHooks(options.messages, { root: live.workspaceRoot, sessionId: deps.toolContext.getSessionId(), cwd: live.cwd });
     const envBlock = formatEnvBlock(live);
-    const marked = markSteering(options.messages);
+    const marked = withHookNotes(markSteering(options.messages));
     const messagesForRun = envBlock
       ? injectEnvIntoLastUser(marked, envBlock)
       : marked;
@@ -148,6 +150,31 @@ export function createContextAwareTransport(deps: Deps) {
       return null;
     },
   };
+}
+
+/** What hooks added to a message: the model sees it, the chat doesn't. */
+const hookNotes = new Map<string, string>();
+const begun = new Set<string>();
+
+/** Runs the hooks for a new message once; throws when one of them blocks it. */
+export async function hearHooks(messages: readonly UIMessage[], where: { root: string | null; sessionId: string | null; cwd: string | null }): Promise<void> {
+  const last = messages[messages.length - 1];
+  if (last?.role !== "user" || hookNotes.has(last.id)) return;
+  const notes: string[] = [];
+  const key = where.sessionId ?? "";
+  if (!begun.has(key)) {
+    begun.add(key);
+    const source = messages.some((m) => m.role === "assistant") ? "resume" : "startup";
+    notes.push(...(await runHooks("SessionStart", [source], { source }, where)).context);
+  }
+  const prompt = last.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n");
+  const h = await runHooks("UserPromptSubmit", [], { prompt }, where);
+  if (h.block || h.halt) throw new Error(`A hook stopped this message: ${h.block ?? h.halt}`);
+  hookNotes.set(last.id, [...notes, ...h.context].join("\n\n"));
+}
+
+function withHookNotes(messages: UIMessage[]): UIMessage[] {
+  return messages.map((m) => (hookNotes.get(m.id) ? { ...m, parts: [...m.parts, { type: "text" as const, text: `<note from="the user's hooks">\n${hookNotes.get(m.id)}\n</note>` }] } : m));
 }
 
 function injectEnvIntoLastUser(

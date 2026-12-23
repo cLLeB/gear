@@ -4,6 +4,7 @@ import {
   stepCountIs,
   streamText,
   type LanguageModel,
+  type ToolSet,
   type UIMessage,
 } from "ai";
 import {
@@ -21,7 +22,9 @@ import {
 } from "../config";
 import { invoke } from "@tauri-apps/api/core";
 import { getLaunchDir } from "@/lib/launchDir";
-import { buildTools, type ToolContext } from "../tools/tools";
+import { buildTools, resolvePath, type ToolContext } from "../tools/tools";
+import { guardTools, isHalted, takeHalt } from "./guard";
+import { loadAgentSettings, mentionWaiting } from "./hooks";
 import { compactModelMessagesDetailed } from "./compact";
 import type { ProviderKeys } from "./keyring";
 import { prepareAgentPrompt } from "./prompt";
@@ -424,6 +427,20 @@ export async function runAgentStream(opts: RunAgentOptions) {
     ...buildWebFetchTool(opts.toolContext.getSessionId),
     ...buildBrowserTools(opts.toolContext, provider),
   };
+  const settings = await loadAgentSettings(opts.toolContext.getWorkspaceRoot());
+  mentionWaiting(settings, () => void import("./hookActions").then((m) => m.reviewHooks()));
+  const tools = guardTools({ ...extraTools, ...buildTools(opts.toolContext) } as ToolSet, settings, {
+    root: opts.toolContext.getWorkspaceRoot(),
+    cwd: opts.toolContext.getCwd,
+    sessionId: opts.toolContext.getSessionId(),
+    resolve: (p) => {
+      try {
+        return resolvePath(p, opts.toolContext.getCwd());
+      } catch {
+        return null;
+      }
+    },
+  });
   const serverNotes = mcpInstructions();
 
   const stableSystem =
@@ -475,9 +492,9 @@ export async function runAgentStream(opts: RunAgentOptions) {
     maxRetries: backup ? 0 : 2,
     system: prompt.system,
     messages: prompt.messages,
-    tools: { ...extraTools, ...buildTools(opts.toolContext) },
+    tools,
     // A message written meanwhile is taken up right after the current step.
-    stopWhen: [stepCountIs(maxSteps), () => hasQueued(opts.toolContext.getSessionId())],
+    stopWhen: [stepCountIs(maxSteps), () => hasQueued(opts.toolContext.getSessionId()), () => isHalted(opts.toolContext.getSessionId())],
     // Long runs grow inside one turn too: summarize between steps when needed.
     prepareStep: async ({ messages }) => {
       const s = await summarizeIfNeeded(messages, contextLimit, summarizer, opts.abortSignal);
@@ -530,6 +547,8 @@ export async function runAgentStream(opts: RunAgentOptions) {
     },
     onFinish: (result) => {
       opts.onStep?.(null);
+      const halt = takeHalt(opts.toolContext.getSessionId());
+      if (halt) toast.info("A hook stopped the work", { description: halt });
       const finishReason =
         (result as { finishReason?: string } | undefined)?.finishReason ?? "";
       opts.onFinishMeta?.({

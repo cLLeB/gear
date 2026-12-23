@@ -5,6 +5,8 @@ import { app } from "@/app/appBridge";
 import { memoryFile } from "@/modules/ai/lib/memory";
 import { native } from "@/modules/ai/lib/native";
 import { openChatLibrary } from "@/modules/ai/library/ChatLibrary";
+import { addNeverRule } from "@/modules/ai/components/GearModePicker";
+import { showHooks } from "@/modules/ai/lib/hookActions";
 import { chooseCheck } from "@/modules/ai/components/CheckStrip";
 import { openUsage } from "@/modules/ai/components/UsageDialog";
 import { quickPick } from "@/modules/quick-pick";
@@ -99,4 +101,6 @@ export const MCP_ACTIONS = [
   { id: "ai.memory", label: "AI: Edit what Gear remembers about me…", keywords: ["memory", "remember", "preferences", "rules", "personal", "instructions"], run: editMemory },
   { id: "ai.mcpServers", label: "AI: MCP servers…", keywords: ["mcp", "model context protocol", "tools", "servers", "integrations", "ai"], run: showMcpServers },
   { id: "ai.mcpImport", label: "AI: Import MCP servers from other apps…", keywords: ["mcp", "import", "claude", "cursor", "codex", "gemini", "windsurf", "vs code", "zed"], run: importMcpServers },
+  { id: "ai.hooks", label: "AI: Hooks…", keywords: ["hook", "automation", "before", "after", "tool", "command", "claude", "settings", "lint", "format"], run: showHooks },
+  { id: "ai.never", label: "AI: Never allow…", keywords: ["deny", "block", "forbid", "permission", "rule", "protect", "secret"], run: addNeverRule },
 ];

@@ -149,7 +149,18 @@ fn run_blocking(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     crate::modules::proc::hide_console(&mut cmd);
+    run_child(cmd, dur, None)
+}
 
+/// Writes to a program's stdin, on its own thread.
+pub(crate) type Feed = Box<dyn FnOnce(std::process::ChildStdin) + Send>;
+
+/// Runs a command whose pipes are set up, and collects what it prints.
+pub(crate) fn run_child(
+    mut cmd: Command,
+    dur: Duration,
+    feed: Option<Feed>,
+) -> Result<CommandOutput, String> {
     let child = Arc::new(SharedChild::spawn(&mut cmd).map_err(|e| {
         log::warn!("shell_run_command spawn failed: {e}");
         e.to_string()
@@ -163,6 +174,9 @@ fn run_blocking(
         "no stderr pipe".to_string()
     })?;
 
+    if let (Some(feed), Some(stdin)) = (feed, child.take_stdin()) {
+        thread::spawn(move || feed(stdin));
+    }
     let stdout_handle = thread::spawn(move || drain(&mut stdout_pipe));
     let stderr_handle = thread::spawn(move || drain(&mut stderr_pipe));
 

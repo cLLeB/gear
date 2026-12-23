@@ -16,12 +16,15 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import type { ToolUIPart } from "ai";
 import { memo } from "react";
 import { browserHost, isEditTool, ruleFor, usePermissions } from "../lib/permissions";
+import { neverRule } from "../lib/denyRules";
 import { useChatStore } from "../store/chatStore";
 
 type Props = {
   part: Extract<ToolUIPart, { state: "approval-requested" }>;
   toolName: string;
   onRespond: (approved: boolean) => void;
+  /** The helper agent that asks, when it isn't the chat's own. */
+  by?: string;
 };
 
 const TOOL_META: Record<string, { label: string; icon: typeof FilePlusIcon }> =
@@ -63,13 +66,15 @@ function alwaysAllow(tool: string, input: Record<string, unknown>): { label: str
   };
 }
 
-function AiToolApprovalImpl({ part, toolName, onRespond }: Props) {
+function AiToolApprovalImpl({ part, toolName, onRespond, by }: Props) {
   const mcp = /^mcp__(.+?)__(.+)$/.exec(toolName);
   const meta = TOOL_META[toolName] ?? (mcp ? { label: `${mcp[1]} · ${mcp[2]}`, icon: Plug01Icon } : undefined);
   const label = meta?.label ?? toolName;
   const Icon = meta?.icon ?? ToolsIcon;
   const input = part.input as Record<string, unknown>;
   const always = alwaysAllow(toolName, input);
+  const root = useChatStore.getState().live.getWorkspaceRoot();
+  const never = neverRule(toolName, input, root);
 
   return (
     <div className="overflow-hidden rounded-xl border border-amber-500/40 bg-amber-500/[0.07] shadow-sm" data-ai-approval>
@@ -82,6 +87,7 @@ function AiToolApprovalImpl({ part, toolName, onRespond }: Props) {
         />
         <span className="text-[12px] font-semibold text-foreground">
           Allow this? <span className="font-normal text-foreground/80">{label}</span>
+          {by && <span className="font-normal text-muted-foreground"> · {by}</span>}
         </span>
       </div>
 
@@ -90,6 +96,21 @@ function AiToolApprovalImpl({ part, toolName, onRespond }: Props) {
       </div>
 
       <div className="flex items-center justify-end gap-1.5 border-t border-amber-500/20 bg-background/40 px-2.5 py-2">
+        {never && root && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              usePermissions.getState().addNever({ rule: never, root });
+              onRespond(false);
+            }}
+            className="mr-auto h-7 min-w-0 shrink rounded-lg text-[11px] text-muted-foreground"
+            title={`Refuse, now and always in this project: ${never}. Remove it any time from the mode menu.`}
+            data-ai-never
+          >
+            <span className="truncate">Never</span>
+          </Button>
+        )}
         <Button
           size="sm"
           variant="ghost"

@@ -20,6 +20,10 @@ export type ToolContext = {
   /** Read the terminal scrollback tail of a managed agent's leaf. */
   readAgentOutput: (leafId: number) => string | null;
   readCache: Map<string, { size: number; hash: number }>;
+  /** Edits are queued for one review instead of written. */
+  planning: () => boolean;
+  /** Names the shell its commands run in, when it isn't the chat's own. */
+  shellId?: () => string;
   /** Active chat session id — used by tools that persist per-session state (todos). */
   getSessionId: () => string | null;
 };
@@ -29,6 +33,7 @@ export function asksFirst(tool: string, ctx: ToolContext): (input: unknown) => b
   return (input) =>
     needsApproval(tool, (input ?? {}) as Record<string, unknown>, {
       root: ctx.getWorkspaceRoot(),
+      planning: ctx.planning(),
       resolve: (p) => {
         try {
           return resolvePath(p, ctx.getCwd());

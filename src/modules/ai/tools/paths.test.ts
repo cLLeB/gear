@@ -44,7 +44,7 @@ import { resetCheckpoints, restoreTo, startTurn } from "../lib/checkpoints";
 import { needsApproval, usePermissions } from "../lib/permissions";
 import { buildPathTools } from "./paths";
 
-const ctx = { getCwd: () => "/w", getWorkspaceRoot: () => "/w", readCache: new Map() } as unknown as ToolContext;
+const ctx = { getCwd: () => "/w", getWorkspaceRoot: () => "/w", planning: () => false, readCache: new Map() } as unknown as ToolContext;
 const tools = buildPathTools(ctx);
 const call = (t: { execute?: unknown }, input: unknown) => (t.execute as (i: unknown, o: unknown) => Promise<Record<string, unknown>>)(input, {});
 

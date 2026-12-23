@@ -17,7 +17,6 @@ import { displayPath } from "../lib/ambientContext";
 import { native } from "../lib/native";
 import { isInside } from "../lib/permissions";
 import { checkReadableCanonical, checkWritableCanonical } from "../lib/security";
-import { usePlanStore } from "../store/planStore";
 import { asksFirst, resolvePath, type ToolContext } from "./context";
 
 /** Language servers are chosen by file extension. */
@@ -229,7 +228,7 @@ export function buildCodeTools(ctx: ToolContext) {
       needsApproval: asksFirst("rename_symbol", ctx),
       execute: async ({ path, symbol, line, new_name }) => {
         try {
-          if (usePlanStore.getState().active) return { error: "Plan mode is on: queue the edits one by one with edit instead" };
+          if (ctx.planning()) return { error: "Plan mode is on: queue the edits one by one with edit instead" };
           const abs = await readable(path);
           const s = await sampleOf(abs);
           const at = placeOf(s.text, symbol, line);
