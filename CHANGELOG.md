@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.1.19](https://github.com/cLLeB/gear/compare/v0.1.18...v0.1.19) (2026-12-23)
+
+
+### Features
+
+* AI and editor features, and mid-turn messages for Claude Code ([ad52090](https://github.com/cLLeB/gear/commit/ad52090125f9ef914bc2aef950fb6f4789b72c64))
+* **ai:** attach folders, changes, problems and web pages with @ ([e879219](https://github.com/cLLeB/gear/commit/e879219a45aa448b3465651725f030ea4254970f))
+* **ai:** carry on when a model is overloaded ([6f70bfa](https://github.com/cLLeB/gear/commit/6f70bfacfdae6a297a2c1f5e84d8dcbf1767388f))
+* **ai:** continue Claude Code sessions started in a terminal ([c2cd8a4](https://github.com/cLLeB/gear/commit/c2cd8a485ddce2b0d859526f3c20e721a659d716))
+* **ai:** copy, listen, retry, edit and branch on messages ([11a3109](https://github.com/cLLeB/gear/commit/11a310990b7dc98168719ed3bacd0b88507d0b62))
+* **ai:** earlier messages with the up arrow ([41ecca3](https://github.com/cLLeB/gear/commit/41ecca3e9b4addd7d71c3c6a1c1f7c497e67de45))
+* **ai:** everyday slash commands ([2cefeea](https://github.com/cLLeB/gear/commit/2cefeea15d39483488adcc57ed17aa0d94e1de21))
+* **ai:** hand GitHub issues, reviews and failing CI to any AI ([f30fe24](https://github.com/cLLeB/gear/commit/f30fe24434f718c609d2638877de10daabcf0140))
+* **ai:** keep going until the project's checks pass ([bd5e625](https://github.com/cLLeB/gear/commit/bd5e6257f02bca445fa7af4cbdd60f1570dc7fc2))
+* **ai:** long pastes become attachments ([5a2d3ca](https://github.com/cLLeB/gear/commit/5a2d3cad65f9374a9c0c11953dbdee6722402ad8))
+* **ai:** memory across chats ([06995d6](https://github.com/cLLeB/gear/commit/06995d6528083e213a1b199396deed2770ea5880))
+* **ai:** messages reach Claude Code while it works, or interrupt it ([dbce914](https://github.com/cLLeB/gear/commit/dbce914cc6a8ee0571c9fec62755ad474001b789))
+* **ai:** PDFs, screenshots and clear attachment errors ([24aa608](https://github.com/cLLeB/gear/commit/24aa608072166ae17d88010ef478fca789e5f736))
+* **ai:** permission modes and always-allow for Gear AI ([77bbf3f](https://github.com/cLLeB/gear/commit/77bbf3f0dd9a492c4c016976b706b586f1c57cee))
+* **ai:** review findings listed in Problems and underlined in the files ([119d580](https://github.com/cLLeB/gear/commit/119d5808ee136e1d3d6c3fea622af5eda37490b6))
+* **ai:** rules in subfolders ([e41db52](https://github.com/cLLeB/gear/commit/e41db5262d007ddf7693f59683c4ded9863cf3f0))
+* **ai:** search, organise and hand over every chat ([497e352](https://github.com/cLLeB/gear/commit/497e3523a438b776ab13b384c9d4c2073977344c))
+* **ai:** steer Gear AI while it works ([b3fd2f6](https://github.com/cLLeB/gear/commit/b3fd2f6868fae32ad639b7f5c270bf3e2b3e63f0))
+* **ai:** the agent can ask you a question mid-task ([e9b3397](https://github.com/cLLeB/gear/commit/e9b3397ac3006a15b034aa75279d534f970774e4))
+* **ai:** usage by month, with a spending limit ([8aa43d5](https://github.com/cLLeB/gear/commit/8aa43d5b863119c876b63432f3193244d4478cdd))
+* **ai:** what Claude Code has used, by day and model ([2e3bd6b](https://github.com/cLLeB/gear/commit/2e3bd6b15d9e366910b1669e8ef1a899f5a29a86))
+* **ai:** your skills, slash commands and subagents in Gear AI ([e3ed66a](https://github.com/cLLeB/gear/commit/e3ed66a970707888eedbccd9f8ea1764cd1a4844))
+* **browser:** point at an element for the AI ([fb84d10](https://github.com/cLLeB/gear/commit/fb84d109028064c1ac139abff21acb63e0f385e4))
+* **editor:** choose the editor's font ([e8a70a6](https://github.com/cLLeB/gear/commit/e8a70a63588d718c58cc11da7b2f35eb71afb357))
+* **editor:** parameter hints while typing a call ([6d2e60e](https://github.com/cLLeB/gear/commit/6d2e60e7bbd0d95ae9b73acbe50769f91bea3b22))
+* **editor:** quick fixes and refactorings with Ctrl+. ([b5f79f1](https://github.com/cLLeB/gear/commit/b5f79f14b0e6c114dc15c27a9bba02fd4659ce98))
+* **editor:** snippets complete as you type, VS Code's included ([2f64fd1](https://github.com/cLLeB/gear/commit/2f64fd1f374c34fce045a57443e41e7f98cc8b99))
+* **problems:** every error and warning in one list ([3910529](https://github.com/cLLeB/gear/commit/3910529bb5420030e3e3cd4c607eae7e0f70feb0))
+* **settings:** import from VS Code, Cursor, Windsurf and VSCodium ([d74a111](https://github.com/cLLeB/gear/commit/d74a111c52ef93b03f8044b724c54bdbdc6e832a))
+* **voice:** microphone in the AI panel, with the engine you choose ([103ccd5](https://github.com/cLLeB/gear/commit/103ccd5b21781fff66d0fc5ac8549c08d9097fbf))
+* **voice:** microphone in the AI panel, with the engine you choose ([b24beb3](https://github.com/cLLeB/gear/commit/b24beb315d57814d60a5486f948991e17fce9be5))
+
+
+### Bug Fixes
+
+* **ai:** Claude Code and Codex start when npm can't update their adapter ([4f9a897](https://github.com/cLLeB/gear/commit/4f9a89721b4939233951a982253a9268a5df6df6))
+* **ai:** keep binary uploads intact through the proxy ([68203d9](https://github.com/cLLeB/gear/commit/68203d9c50d7888e96b40adf28ad8c89f58a8cce))
+* **ai:** the message box grows with what you write ([246804c](https://github.com/cLLeB/gear/commit/246804c1bdcf62c6b4279712df1f17f12a50d074))
+* **lsp:** rename a symbol in every file that uses it ([e0261dc](https://github.com/cLLeB/gear/commit/e0261dc7a7c2af1419098b2e8e26f80bada7a4f2))
+* **voice:** offline Whisper, steady progress and a row that fits ([bc1579e](https://github.com/cLLeB/gear/commit/bc1579e20e8b21b9a77a4f1dbbdb97924dcb69bc))
+* **windows:** npm, npx and tsc run in Gear's background commands ([b03cba5](https://github.com/cLLeB/gear/commit/b03cba555f1ee9fa7df9f0aebd7fbc50919f0098))
+
 ## [0.1.18](https://github.com/cLLeB/gear/compare/v0.1.17...v0.1.18) (2026-12-21)
 
 
