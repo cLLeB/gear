@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
 import CodeMirror, { type ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { useEffect, useMemo, useRef } from "react";
+import { ReviewBar } from "./ReviewBar";
+import { reviewComments } from "./lib/reviewComments";
 import { buildSharedExtensions, languageCompartment } from "./lib/extensions";
 import { lineStats } from "./lib/lineStats";
 import { resolveLanguage, resolveLanguageSync } from "./lib/languageResolver";
@@ -103,8 +105,9 @@ export function AiDiffPane({
         collapseUnchanged: { margin: 3, minSize: 6 },
       }),
       DIFF_THEME,
+      reviewComments(path),
     ],
-    [originalContent, initialLang],
+    [originalContent, initialLang, path],
   );
 
   useEffect(() => {
@@ -210,6 +213,7 @@ export function AiDiffPane({
           }}
         />
       </div>
+      <ReviewBar beforeSend={status === "pending" ? onReject : undefined} />
     </div>
   );
 }

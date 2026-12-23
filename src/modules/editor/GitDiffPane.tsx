@@ -10,6 +10,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { applyLineRange, GIT_CHANGED_EVENT, type PartialAction } from "@/modules/git-actions/partialApply";
 import { confirmPick } from "@/modules/quick-pick";
+import { ReviewBar } from "./ReviewBar";
+import { reviewComments } from "./lib/reviewComments";
 import { hunkControls, type HunkAction } from "./lib/hunkControls";
 import { buildSharedExtensions, languageCompartment } from "./lib/extensions";
 import {
@@ -273,9 +275,10 @@ export function GitDiffPane({ source, chipLabel, active }: Props) {
         collapseUnchanged: { margin: 3, minSize: 6 },
       }),
       DIFF_THEME,
+      reviewComments(path),
       ...(hunkActions.length ? [hunkControls(hunkActions, (a, from, to) => onHunkRef.current(a, from, to))] : []),
     ],
-    [originalContent, initialLang, hunkActions],
+    [originalContent, initialLang, hunkActions, path],
   );
 
   // Resolve and apply syntax highlighting asynchronously when the language pack
@@ -405,6 +408,7 @@ export function GitDiffPane({ source, chipLabel, active }: Props) {
           />
         )}
       </div>
+      <ReviewBar />
     </div>
   );
 }
