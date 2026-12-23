@@ -114,7 +114,11 @@
         "description": "Descripción",
         "descriptionPlaceholder": "Una línea — se muestra en el selector de agentes",
         "instructions": "Instrucciones",
-        "instructionsPlaceholder": "Persona y reglas. Se añade al prompt del sistema de Gear."
+        "instructionsPlaceholder": "Persona y reglas. Se añade al prompt del sistema de Gear.",
+        "model": "Modelo",
+        "mode": "Permisos",
+        "unchanged": "Dejar como está",
+        "readOnly": "Solo lectura: puede verlo todo, pero no cambiar archivos ni ejecutar comandos"
       },
       "snippetEditor": {
         "newTitle": "Nuevo fragmento",

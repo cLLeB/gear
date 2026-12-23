@@ -116,7 +116,11 @@
         "description": "Description",
         "descriptionPlaceholder": "One line — shown in the agent picker",
         "instructions": "Instructions",
-        "instructionsPlaceholder": "Persona and rules. Appended to Gear's core system prompt."
+        "instructionsPlaceholder": "Persona and rules. Appended to Gear's core system prompt.",
+        "model": "Model",
+        "mode": "Permissions",
+        "unchanged": "Leave as it is",
+        "readOnly": "Read-only: it can look at everything, but not change files or run commands"
       },
       "snippetEditor": {
         "newTitle": "New snippet",

@@ -29,6 +29,11 @@ function broadcast(): void {
   void emit(CHANGED_EVENT);
 }
 
+function profile(s: AgentsState): void {
+  const agent = s.all().find((a) => a.id === s.activeId);
+  if (agent && (agent.modelId || agent.mode)) void import("../lib/agentProfile").then((m) => m.applyProfile(agent));
+}
+
 export const useAgentsStore = create<AgentsState>((set, get) => ({
   hydrated: false,
   customAgents: [],
@@ -42,11 +47,15 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
 
     void listen(CHANGED_EVENT, async () => {
       const fresh = await loadAgents();
+      // Picked in another window, the settings for one.
+      const changed = fresh.activeId !== get().activeId;
       set({ customAgents: fresh.custom, activeId: fresh.activeId });
+      if (changed) profile(get());
     });
   },
   setActiveId: (id) => {
     set({ activeId: id });
+    profile(get());
     void saveActiveAgentId(id).then(broadcast);
   },
   upsert: (agent) => {

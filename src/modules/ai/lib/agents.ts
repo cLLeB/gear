@@ -1,3 +1,4 @@
+import type { PermissionMode } from "./permissions";
 import { LazyStore } from "@tauri-apps/plugin-store";
 
 export type AgentIconId =
@@ -15,6 +16,11 @@ export type Agent = {
   instructions: string;
   icon: AgentIconId;
   builtIn: boolean;
+  /** Picked with the agent; what is in use stays when there is none. */
+  modelId?: string;
+  mode?: PermissionMode | "plan";
+  /** Gets no tools that change files or run commands. */
+  readOnly?: boolean;
 };
 
 export const BUILTIN_AGENTS: readonly Agent[] = [

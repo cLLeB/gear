@@ -114,7 +114,11 @@
         "description": "説明",
         "descriptionPlaceholder": "1行 — エージェントピッカーに表示されます",
         "instructions": "指示",
-        "instructionsPlaceholder": "ペルソナとルール。Gearのコアシステムプロンプトに追加されます。"
+        "instructionsPlaceholder": "ペルソナとルール。Gearのコアシステムプロンプトに追加されます。",
+        "model": "モデル",
+        "mode": "権限",
+        "unchanged": "変更しない",
+        "readOnly": "読み取り専用: すべて閲覧できますが、ファイルの変更やコマンドの実行はできません"
       },
       "snippetEditor": {
         "newTitle": "新しいスニペット",

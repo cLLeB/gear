@@ -326,7 +326,7 @@ function makeChat(sessionId: string): Chat<UIMessage> {
       const { activeId, customAgents } = useAgentsStore.getState();
       const all = [...BUILTIN_AGENTS, ...customAgents];
       const a = all.find((x) => x.id === activeId) ?? BUILTIN_AGENTS[0];
-      return { name: a.name, instructions: a.instructions };
+      return { name: a.name, instructions: a.instructions, readOnly: a.readOnly };
     },
     getLive: () => {
       const live = useChatStore.getState().live;

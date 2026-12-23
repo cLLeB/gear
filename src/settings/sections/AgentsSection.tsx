@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -15,6 +16,8 @@ import {
   type Agent,
   type AgentIconId,
 } from "@/modules/ai/lib/agents";
+import { MODES } from "@/modules/ai/lib/permissions";
+import { useModels } from "@/modules/ai/config";
 import {
   isValidHandle,
   normalizeHandle,
@@ -331,6 +334,7 @@ function AgentEditorDialog({
 }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<Agent | null>(agent);
+  const models = useModels();
   useEffect(() => setDraft(agent), [agent]);
   if (!draft) return null;
 
@@ -404,6 +408,44 @@ function AgentEditorDialog({
               className="min-h-40 resize-y text-[12px] leading-relaxed"
             />
           </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="flex min-w-0 flex-col gap-1">
+              <Label>{t("settings.agents.agentEditor.model")}</Label>
+              <select
+                className="h-8 w-full rounded-md border border-border bg-background px-2 text-[12px]"
+                value={draft.modelId ?? ""}
+                onChange={(e) => setDraft({ ...draft, modelId: e.target.value || undefined })}
+              >
+                <option value="">{t("settings.agents.agentEditor.unchanged")}</option>
+                {draft.modelId && !models.some((m) => m.id === draft.modelId) && <option value={draft.modelId}>{draft.modelId}</option>}
+                {models.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              <Label>{t("settings.agents.agentEditor.mode")}</Label>
+              <select
+                className="h-8 w-full rounded-md border border-border bg-background px-2 text-[12px]"
+                value={draft.mode ?? ""}
+                disabled={draft.readOnly}
+                onChange={(e) => setDraft({ ...draft, mode: (e.target.value || undefined) as Agent["mode"] })}
+              >
+                <option value="">{t("settings.agents.agentEditor.unchanged")}</option>
+                {MODES.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <label className="flex items-center gap-2 text-[12px]">
+            <Checkbox checked={draft.readOnly === true} onCheckedChange={(v) => setDraft({ ...draft, readOnly: v === true || undefined, ...(v === true ? { mode: undefined } : {}) })} />
+            {t("settings.agents.agentEditor.readOnly")}
+          </label>
         </div>
         <DialogFooter>
           <Button variant="ghost" size="sm" onClick={onClose}>

@@ -114,7 +114,11 @@
         "description": "Description",
         "descriptionPlaceholder": "Une ligne — affichée dans le sélecteur d'agents",
         "instructions": "Instructions",
-        "instructionsPlaceholder": "Persona et règles. Ajouté au prompt système de Gear."
+        "instructionsPlaceholder": "Persona et règles. Ajouté au prompt système de Gear.",
+        "model": "Modèle",
+        "mode": "Autorisations",
+        "unchanged": "Laisser tel quel",
+        "readOnly": "Lecture seule : il peut tout consulter, mais pas modifier de fichiers ni lancer de commandes"
       },
       "snippetEditor": {
         "newTitle": "Nouvel extrait",

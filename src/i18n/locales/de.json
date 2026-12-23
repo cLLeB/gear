@@ -114,7 +114,11 @@
         "description": "Beschreibung",
         "descriptionPlaceholder": "Eine Zeile — im Agenten-Picker angezeigt",
         "instructions": "Anweisungen",
-        "instructionsPlaceholder": "Persona und Regeln. Wird an Gears Kern-System-Prompt angehängt."
+        "instructionsPlaceholder": "Persona und Regeln. Wird an Gears Kern-System-Prompt angehängt.",
+        "model": "Modell",
+        "mode": "Berechtigungen",
+        "unchanged": "Unverändert lassen",
+        "readOnly": "Nur lesen: sieht alles, ändert aber keine Dateien und führt keine Befehle aus"
       },
       "snippetEditor": {
         "newTitle": "Neues Snippet",

@@ -23,6 +23,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { getLaunchDir } from "@/lib/launchDir";
 import { buildTools, resolvePath, type ToolContext } from "../tools/tools";
+import { READ_ONLY_NOTE, readOnlyTools } from "./agentProfile";
 import { guardTools, isHalted, takeHalt } from "./guard";
 import { originOf } from "./isolated";
 import { loadAgentSettings, mentionWaiting } from "./hooks";
@@ -370,7 +371,7 @@ export type RunAgentOptions = {
   keys: ProviderKeys;
   modelId?: ModelId;
   customInstructions?: string;
-  agentPersona?: { name: string; instructions: string } | null;
+  agentPersona?: { name: string; instructions: string; readOnly?: boolean } | null;
   toolContext: ToolContext;
   onStep?: (step: string | null) => void;
   onUsage?: (delta: AgentUsageDelta) => void;
@@ -439,7 +440,9 @@ export async function runAgentStream(opts: RunAgentOptions) {
   };
   const settings = await loadAgentSettings(opts.toolContext.getWorkspaceRoot());
   mentionWaiting(settings, () => void import("./hookActions").then((m) => m.reviewHooks()));
-  const tools = guardTools({ ...extraTools, ...buildTools(opts.toolContext) } as ToolSet, settings, {
+  const readOnly = opts.agentPersona?.readOnly === true;
+  const offered = { ...extraTools, ...buildTools(opts.toolContext) } as ToolSet;
+  const tools = guardTools(readOnly ? readOnlyTools(offered) : offered, settings, {
     root: opts.toolContext.getWorkspaceRoot(),
     cwd: opts.toolContext.getCwd,
     sessionId: opts.toolContext.getSessionId(),
@@ -463,6 +466,7 @@ export async function runAgentStream(opts: RunAgentOptions) {
     ) +
     skillsPrompt(library?.commands ?? []) +
     stylePrompt(library?.styles ?? []) +
+    (readOnly ? READ_ONLY_NOTE : "") +
     (serverNotes ? `\n\n## MCP SERVERS\nTools named mcp__<server>__<tool> come from these servers.\n${serverNotes}` : "");
 
   // A run stopped mid-tool leaves a call without a result, which providers reject.
