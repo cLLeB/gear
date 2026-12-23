@@ -8,13 +8,15 @@ import { jsonSchema, tool, type Tool } from "ai";
 import { create } from "zustand";
 import { native } from "../lib/native";
 import { needsApproval } from "../lib/permissions";
-import { McpConnection, resultToModel, type McpTool } from "./client";
+import { toast } from "sonner";
+import { accessToken, type Challenge, signIn } from "./auth";
+import { McpConnection, McpSignIn, resultToModel, type McpTool } from "./client";
 import { mergeServers, parseMcpConfig, toolName, type McpServerConfig } from "./config";
 
 export interface McpServerStatus {
   name: string;
   source: string;
-  state: "connecting" | "ready" | "failed" | "disabled";
+  state: "connecting" | "ready" | "failed" | "disabled" | "signin";
   tools: number;
   error?: string;
 }
@@ -98,12 +100,43 @@ async function connectAll(root: string | null): Promise<Live> {
         conns.set(cfg.name, { conn, tools });
         setStatus(cfg.name, { state: "ready", tools: tools.length, error: undefined });
       } catch (e) {
-        setStatus(cfg.name, { state: "failed", error: e instanceof Error ? e.message : String(e) });
+        if (e instanceof McpSignIn) needsSignIn(cfg, e.challenge, root);
+        else setStatus(cfg.name, { state: "failed", error: e instanceof Error ? e.message : String(e) });
       }
     }),
   );
   live = { key, conns };
   return live;
+}
+
+/** Servers waiting for a sign-in, with what they asked for. */
+const wanting = new Map<string, { cfg: McpServerConfig; challenge: Challenge; root: string | null }>();
+const told = new Set<string>();
+
+function needsSignIn(cfg: McpServerConfig, challenge: Challenge, root: string | null): void {
+  wanting.set(cfg.name, { cfg, challenge, root });
+  setStatus(cfg.name, { state: "signin", error: undefined });
+  // Once per server and run of Gear, not with every message.
+  if (told.has(cfg.name)) return;
+  told.add(cfg.name);
+  toast.info(`${cfg.name} needs you to sign in`, { description: "Its tools can be used after that.", duration: 15_000, action: { label: "Sign in", onClick: () => void signInTo(cfg.name) } });
+}
+
+/** Sends the user to the server's sign-in page and connects it once they are back. */
+export async function signInTo(name: string): Promise<void> {
+  const w = wanting.get(name);
+  if (w?.cfg.type !== "http") return;
+  const t = toast.loading(`Sign in to ${name} in your browser…`);
+  try {
+    await signIn(w.cfg, w.challenge);
+    wanting.delete(name);
+    await restartMcp(w.root);
+    const s = useMcpStore.getState().servers.find((x) => x.name === name);
+    if (s?.state === "ready") toast.success(`Signed in to ${name}`, { id: t, description: `${s.tools} tool${s.tools === 1 ? "" : "s"} ready` });
+    else toast.error(`${name} still doesn't connect`, { id: t, description: s?.error ?? "It asked for a sign-in again." });
+  } catch (e) {
+    toast.error(`Couldn't sign in to ${name}`, { id: t, description: e instanceof Error ? e.message : String(e) });
+  }
 }
 
 /** Connected servers for this workspace (connecting on first use or after a config change). */
@@ -112,6 +145,12 @@ export function ensureMcp(root: string | null): Promise<Live> {
     connecting = null;
   });
   return connecting;
+}
+
+/** A connected remote server's address. */
+export function serverUrl(name: string): string | null {
+  const c = live?.conns.get(name)?.conn.config;
+  return c?.type === "http" ? c.url : null;
 }
 
 /** Drops every connection; the next turn reconnects from the config files. */
@@ -138,6 +177,10 @@ export async function mcpTools(root: string | null): Promise<Record<string, Tool
           try {
             return resultToModel(await conn.callTool(t.name, args));
           } catch (e) {
+            if (e instanceof McpSignIn) {
+              told.delete(server);
+              needsSignIn(conn.config, e.challenge, root);
+            }
             return { error: e instanceof Error ? e.message : String(e) };
           }
         },
@@ -168,11 +211,14 @@ export function normalizeSchema(s: Record<string, unknown> | undefined): Record<
 /** The servers in ACP's shape, so Claude Code / Codex / Gemini sessions get them too. */
 export async function acpMcpServers(root: string | null): Promise<unknown[]> {
   const { servers } = await loadConfigs(root);
-  return servers
-    .filter((s) => !s.disabled)
-    .map((s) =>
-      s.type === "stdio"
-        ? { name: s.name, command: s.command, args: s.args, env: Object.entries(s.env).map(([name, value]) => ({ name, value })) }
-        : { type: "http", name: s.name, url: s.url, headers: Object.entries(s.headers).map(([name, value]) => ({ name, value })) },
-    );
+  return Promise.all(
+    servers
+      .filter((s) => !s.disabled)
+      .map(async (s) => {
+        if (s.type === "stdio") return { name: s.name, command: s.command, args: s.args, env: Object.entries(s.env).map(([name, value]) => ({ name, value })) };
+        const own = Object.keys(s.headers).some((h) => h.toLowerCase() === "authorization");
+        const token = own ? null : await accessToken(s.url).catch(() => null);
+        return { type: "http", name: s.name, url: s.url, headers: Object.entries({ ...(token ? { Authorization: `Bearer ${token}` } : {}), ...s.headers }).map(([name, value]) => ({ name, value })) };
+      }),
+  );
 }

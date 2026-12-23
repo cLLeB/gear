@@ -10,7 +10,15 @@
 
 export type McpServerConfig =
   | { name: string; type: "stdio"; command: string; args: string[]; env: Record<string, string>; cwd?: string; disabled?: boolean }
-  | { name: string; type: "http"; url: string; headers: Record<string, string>; disabled?: boolean };
+  | { name: string; type: "http"; url: string; headers: Record<string, string>; oauth?: McpOauth; disabled?: boolean };
+
+/** For servers whose sign-in needs an app the user registered themselves. */
+export interface McpOauth {
+  clientId?: string;
+  clientSecret?: string;
+  callbackPort?: number;
+  scopes?: string;
+}
 
 const strMap = (v: unknown): Record<string, string> => {
   const out: Record<string, string> = {};
@@ -43,7 +51,10 @@ export function parseMcpConfig(text: string, env: Record<string, string | undefi
     const url = typeof e.url === "string" ? e.url : typeof e.serverUrl === "string" ? e.serverUrl : null;
     if (url && e.type !== "stdio") {
       const headers = Object.fromEntries(Object.entries(strMap(e.headers)).map(([k, h]) => [k, x(h)]));
-      servers.push({ name, type: "http", url: x(url), headers, disabled });
+      const o = (e.oauth && typeof e.oauth === "object" ? e.oauth : null) as Record<string, unknown> | null;
+      const text = (v: unknown) => (typeof v === "string" && v ? x(v) : undefined);
+      const oauth = o ? { clientId: text(o.clientId ?? o.client_id), clientSecret: text(o.clientSecret ?? o.client_secret), callbackPort: typeof o.callbackPort === "number" ? o.callbackPort : undefined, scopes: Array.isArray(o.scopes) ? o.scopes.join(" ") : text(o.scopes) } : undefined;
+      servers.push({ name, type: "http", url: x(url), headers, ...(oauth ? { oauth } : {}), disabled });
     } else if (typeof e.command === "string" && e.command.trim()) {
       const args = Array.isArray(e.args) ? e.args.filter((a): a is string => typeof a === "string").map(x) : [];
       const envMap = Object.fromEntries(Object.entries(strMap(e.env)).map(([k, h]) => [k, x(h)]));

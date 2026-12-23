@@ -18,6 +18,7 @@ pub mod logview;
 pub mod lsp;
 pub mod mock;
 pub mod net;
+pub mod oauth;
 pub mod proc;
 pub mod pty;
 pub mod secrets;

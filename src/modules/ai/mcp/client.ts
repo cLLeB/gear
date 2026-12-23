@@ -5,6 +5,7 @@
 
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { createProxyFetch } from "../lib/proxyFetch";
+import { accessToken, type Challenge, parseChallenge } from "./auth";
 import type { McpServerConfig } from "./config";
 
 export const MCP_PROTOCOL_VERSION = "2025-11-25";
@@ -40,6 +41,16 @@ interface Transport {
 }
 
 export class McpError extends Error {}
+
+/** The server wants the user to sign in (again), or to allow more. */
+export class McpSignIn extends McpError {
+  constructor(
+    server: string,
+    readonly challenge: Challenge,
+  ) {
+    super(challenge.error === "insufficient_scope" ? `${server} needs more permission: the user has to sign in again` : `${server} needs the user to sign in (command palette → "AI: MCP servers…")`);
+  }
+}
 
 const withTimeout = <T,>(p: Promise<T>, what: string): Promise<T> =>
   Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new McpError(`${what} timed out`)), REQUEST_TIMEOUT))]);
@@ -152,9 +163,18 @@ class HttpTransport implements Transport {
       ...this.cfg.headers,
     };
     if (this.session) headers["mcp-session-id"] = this.session;
-    const res = await httpFetch(this.cfg.url, { method: "POST", headers, body: JSON.stringify(msg) });
+    // A token in the config is the user's own choice.
+    const own = Object.keys(this.cfg.headers).some((h) => h.toLowerCase() === "authorization");
+    const send = (token: string | null) => httpFetch(this.cfg.url, { method: "POST", headers: token ? { ...headers, authorization: `Bearer ${token}` } : headers, body: JSON.stringify(msg) });
+    let res = await send(own ? null : await accessToken(this.cfg.url));
+    if (res.status === 401 && !own) {
+      const token = await accessToken(this.cfg.url, true);
+      if (token) res = await send(token);
+    }
     const sid = res.headers.get("mcp-session-id");
     if (sid) this.session = sid;
+    const challenge = parseChallenge(res.headers.get("www-authenticate"));
+    if (!own && (res.status === 401 || (res.status === 403 && challenge.error === "insufficient_scope"))) throw new McpSignIn(this.cfg.name, challenge);
     if (res.status === 401 || res.status === 403)
       throw new McpError(`${this.cfg.name}: not authorized (HTTP ${res.status}) — add the server's token under "headers" in .mcp.json`);
     if (!res.ok && res.status !== 202) throw new McpError(`${this.cfg.name}: HTTP ${res.status}`);
@@ -163,7 +183,8 @@ class HttpTransport implements Transport {
 
   async close(): Promise<void> {
     if (!this.session) return;
-    await httpFetch(this.cfg.url, { method: "DELETE", headers: { "mcp-session-id": this.session, ...this.cfg.headers } }).catch(() => {});
+    const token = await accessToken(this.cfg.url).catch(() => null);
+    await httpFetch(this.cfg.url, { method: "DELETE", headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), "mcp-session-id": this.session, ...this.cfg.headers } }).catch(() => {});
   }
 }
 

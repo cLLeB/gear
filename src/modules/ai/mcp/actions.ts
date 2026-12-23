@@ -8,7 +8,8 @@ import { openChatLibrary } from "@/modules/ai/library/ChatLibrary";
 import { chooseCheck } from "@/modules/ai/components/CheckStrip";
 import { openUsage } from "@/modules/ai/components/UsageDialog";
 import { quickPick } from "@/modules/quick-pick";
-import { ensureMcp, restartMcp, useMcpStore } from "./manager";
+import { forgetTokens, loadTokens } from "./auth";
+import { ensureMcp, restartMcp, serverUrl, signInTo, useMcpStore } from "./manager";
 
 const STARTER = `{
   "mcpServers": {
@@ -40,12 +41,12 @@ export async function showMcpServers(): Promise<void> {
   await ensureMcp(root).catch(() => {});
   toast.dismiss(t);
   const { servers, configFiles } = useMcpStore.getState();
-  const icon = { ready: "●", connecting: "○", failed: "✕", disabled: "–" } as const;
+  const icon = { ready: "●", connecting: "○", failed: "✕", disabled: "–", signin: "→" } as const;
   const pick = await quickPick<string>(
     [
       ...servers.map((s) => ({
         label: `${icon[s.state]} ${s.name}`,
-        description: s.state === "ready" ? `${s.tools} tool${s.tools === 1 ? "" : "s"}` : s.state,
+        description: s.state === "ready" ? `${s.tools} tool${s.tools === 1 ? "" : "s"}` : s.state === "signin" ? "sign in to use it" : s.state,
         detail: s.error ?? s.source,
         value: `server:${s.name}`,
       })),
@@ -61,6 +62,17 @@ export async function showMcpServers(): Promise<void> {
   } else if (pick === "edit" && root) await openConfig(root);
   else if (pick?.startsWith("server:")) {
     const s = useMcpStore.getState().servers.find((x) => `server:${x.name}` === pick);
+    if (s?.state === "signin") return signInTo(s.name);
+    const url = s && serverUrl(s.name);
+    if (s && url && (await loadTokens(url))) {
+      const next = await quickPick([{ label: "Open its config", value: "open" }, { label: "Sign out", description: "forgets the token on this computer", value: "out" }], { title: s.name });
+      if (next === "out") {
+        await forgetTokens(url);
+        await restartMcp(root);
+        toast.success(`Signed out of ${s.name}`);
+      }
+      if (next !== "open") return;
+    }
     if (s?.error) toast.error(`${s.name} failed`, { description: s.error });
     else if (s) app().openFile(s.source);
   }
