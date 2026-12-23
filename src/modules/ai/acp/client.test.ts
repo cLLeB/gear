@@ -1,0 +1,40 @@
+import { describe, expect, it, vi } from "vitest";
+import type { AgentDef } from "./agents";
+
+const host = vi.hoisted(() => ({ started: [] as string[][], onStart: (_: string[], __: (m: unknown) => void) => {} }));
+vi.mock("@tauri-apps/api/core", () => ({
+  Channel: class {
+    onmessage: (m: unknown) => void = () => {};
+  },
+  invoke: async (cmd: string, a: { args: string[]; onOutput: { onmessage: (m: unknown) => void } }) => {
+    if (cmd !== "acp_start") return;
+    host.started.push(a.args);
+    setTimeout(() => host.onStart(a.args, (m) => a.onOutput.onmessage(m)), 5);
+  },
+}));
+const { AcpClient } = await import("./client");
+
+const def = { id: "claude", name: "Claude Code", launch: { program: "npx", args: ["latest"] }, fallback: ["any"] } as unknown as AgentDef;
+const handlers = () => ({ onUpdate: vi.fn(), onPermission: vi.fn(), readTextFile: vi.fn(), writeTextFile: vi.fn(), onExit: vi.fn() });
+const fail = (line: string) => ({ kind: "exit", code: 1, stderr: [line] });
+
+describe("starting an agent", () => {
+  it("falls back when npm can't replace the adapter, without reporting an exit", async () => {
+    host.started = [];
+    host.onStart = (args, out) => out(args[0] === "latest" ? fail("npm error code EPERM") : { kind: "message", line: JSON.stringify({ id: 2, result: { protocolVersion: 1 } }) });
+    const h = handlers();
+    const c = new AcpClient(def, h);
+    expect(await c.start(null)).toMatchObject({ protocolVersion: 1 });
+    expect(host.started).toEqual([["latest"], ["any"]]);
+    expect(h.onExit).not.toHaveBeenCalled();
+    expect(c.alive).toBe(true);
+  });
+  it("doesn't for other failures, and says why when both fail", async () => {
+    host.started = [];
+    host.onStart = (_, out) => out(fail("boom"));
+    await expect(new AcpClient(def, handlers()).start(null)).rejects.toThrow("boom");
+    expect(host.started).toHaveLength(1);
+    host.onStart = (args, out) => out(fail(`npm error ${args[0]}`));
+    await expect(new AcpClient(def, handlers()).start(null)).rejects.toThrow("npm error any");
+  });
+});

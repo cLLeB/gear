@@ -16,6 +16,8 @@ export interface AgentDef {
   cli: string;
   /** How to start it speaking ACP. */
   launch: { program: string; args: string[] };
+  /** Used when npm can't get the latest adapter: offline, or the one it would replace is in use by another chat. */
+  fallback?: string[];
   install: string;
   signIn: string;
 }
@@ -27,6 +29,7 @@ export const AGENTS: AgentDef[] = [
     plan: "Claude Pro / Max",
     cli: "claude",
     launch: { program: "npx", args: ["-y", "@agentclientprotocol/claude-agent-acp@latest"] },
+    fallback: ["-y", "@agentclientprotocol/claude-agent-acp@*"],
     install: "npm install -g @anthropic-ai/claude-code",
     signIn: "claude",
   },
@@ -36,6 +39,7 @@ export const AGENTS: AgentDef[] = [
     plan: "ChatGPT Plus / Pro",
     cli: "codex",
     launch: { program: "npx", args: ["-y", "@agentclientprotocol/codex-acp@latest"] },
+    fallback: ["-y", "@agentclientprotocol/codex-acp@*"],
     install: "npm install -g @openai/codex",
     signIn: "codex login",
   },
