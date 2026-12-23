@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,6 +14,7 @@ import {
   ArrowReloadHorizontalIcon,
   ArrowRight01Icon,
   Cancel01Icon,
+  CursorMagicSelection02Icon,
   Globe02Icon,
   LinkSquare02Icon,
   Settings02Icon,
@@ -69,6 +71,9 @@ type Props = {
     onForward: () => void;
     onStop: () => void;
     onDevtools: () => void;
+    /** Point at an element and hand it to the AI. */
+    picking: boolean;
+    onPick: () => void;
     zoom: number;
     onZoom: (z: number) => void;
     device: Device;
@@ -231,6 +236,20 @@ export const PreviewAddressBar = forwardRef<PreviewAddressBarHandle, Props>(
             strokeWidth={1.75}
           />
         </Button>
+        {nav && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={nav.onPick}
+            title={nav.picking ? "Stop picking (Esc)" : "Point at an element for the AI"}
+            aria-pressed={nav.picking}
+            data-browser-pick
+            className={cn("size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground", nav.picking && "bg-primary/15 text-primary")}
+          >
+            <HugeiconsIcon icon={CursorMagicSelection02Icon} size={14} strokeWidth={1.75} />
+          </Button>
+        )}
         {nav && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

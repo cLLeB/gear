@@ -305,6 +305,7 @@ pub fn run() {
             modules::browser::browser_navigate,
             modules::browser::browser_command,
             modules::browser::browser_set_zoom,
+            modules::browser::browser_pick,
             modules::browser::browser_devtools,
             modules::browser::browser_close,
             modules::acp::acp_detect,
