@@ -25,6 +25,7 @@ import {
   openLocationsPanel,
 } from "./locationsPanel";
 import type { LspCodeAction, LspCommand } from "./codeActions";
+import type { LspSignatureHelp } from "./signatureHelp";
 import { editorViewForPath } from "@/modules/editor/lib/activeEditor";
 import { fileUriToPath, uriKey } from "./uri";
 import { applyWorkspaceEdit } from "./workspaceEdit";
@@ -423,6 +424,10 @@ export class GearLspClient extends LanguageServerClient {
         dataSupport: true,
         resolveSupport: { properties: ["edit"] },
       },
+      signatureHelp: {
+        contextSupport: false,
+        signatureInformation: { documentationFormat: ["plaintext"], parameterInformation: { labelOffsetSupport: true }, activeParameterSupport: true },
+      },
     } as typeof params.capabilities.textDocument;
     params.capabilities.workspace = {
       ...params.capabilities.workspace,
@@ -452,6 +457,10 @@ export class GearLspClient extends LanguageServerClient {
   async executeCommand(c: LspCommand): Promise<void> {
     this.doing = c.title || "Change";
     await this.raw.request("workspace/executeCommand", { command: c.command, arguments: c.arguments }, 20_000);
+  }
+
+  async signatureHelp(params: { textDocument: { uri: string }; position: LspPos }): Promise<LspSignatureHelp | null> {
+    return (await this.raw.request("textDocument/signatureHelp", params, 5000)) as LspSignatureHelp | null;
   }
 
   // The lib matches files by the exact text of their address, and servers on

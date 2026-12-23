@@ -118,7 +118,7 @@ export async function acquireDocExtension(
 
   const uri = pathToFileUri(path);
   const languageId = preset.languages[langId] ?? langId;
-  const [mod, { lspInlayHints }, { lspCodeActions }] = await Promise.all([import("./client"), import("./inlayHints"), import("./codeActions")]);
+  const [mod, { lspInlayHints }, { lspCodeActions }, { lspSignatureHelp }] = await Promise.all([import("./client"), import("./inlayHints"), import("./codeActions"), import("./signatureHelp")]);
   const extension: Extension = [
     mod.lspInteractions({
       client: managed.client,
@@ -143,6 +143,7 @@ export async function acquireDocExtension(
     }) as Extension,
     lspInlayHints({ client: managed.client, documentUri: uri }),
     lspCodeActions(managed.client, uri),
+    lspSignatureHelp(managed.client, uri),
   ];
 
   addRef(managed, uri);
