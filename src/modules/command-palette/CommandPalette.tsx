@@ -209,12 +209,6 @@ export function CommandPalette({
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && selectedValue) {
         e.preventDefault();
         runSelectedValue(selectedValue, true);
-        return;
-      }
-
-      if (e.key === " " && selectedValue) {
-        e.preventDefault();
-        runSelectedValue(selectedValue);
       }
     },
     [runSelectedValue, selectableValues, selectedValue],
