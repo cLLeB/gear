@@ -82,13 +82,14 @@ export function WorkingDots({ label }: { label: string }) {
   );
 }
 
-export function ErrorCard({ title, message, actionLabel, onAction }: { title?: string; message: string; actionLabel: string; onAction: () => void }) {
+export function ErrorCard({ title, message, actionLabel, onAction, children }: { title?: string; message: string; actionLabel: string; onAction: () => void; children?: ReactNode }) {
   return (
     <div className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive" data-ai-error>
       <HugeiconsIcon icon={Alert02Icon} size={13} className="mt-0.5 shrink-0" />
       <div className="min-w-0 flex-1">
         {title && <div className="font-medium">{title}</div>}
         <pre className="whitespace-pre-wrap font-sans leading-relaxed opacity-90">{message}</pre>
+        {children}
         <button type="button" onClick={onAction} className="mt-1 font-medium underline opacity-80 hover:opacity-100">
           {actionLabel}
         </button>

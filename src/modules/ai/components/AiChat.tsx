@@ -39,6 +39,7 @@ import {
   TerminalIcon,
 } from "@hugeicons/core-free-icons";
 import { SLASH_COMMANDS, Gear_CMD_RE } from "../lib/slashCommands";
+import { ContinueLater } from "./ContinueLater";
 import { getOrCreateChat, resendEdited, retryReply, sendMessage, useChatStore } from "../store/chatStore";
 import { EditMessage, MessageActions } from "./MessageActions";
 import type {
@@ -265,7 +266,7 @@ export function AiChatView({
             }}
           />
         )}
-        {error && <ErrorCard title="Request failed" message={error.message} actionLabel="Dismiss" onAction={clearError} />}
+        {error && <ErrorCard title="Request failed" message={error.message} actionLabel="Dismiss" onAction={clearError}>{activeId && <ContinueLater message={error.message} chat={activeId} />}</ErrorCard>}
       </ConversationContent>
       <ConversationScrollButton />
     </Conversation>

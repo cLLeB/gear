@@ -29,6 +29,7 @@ import { MessageResponse } from "@/components/ai-elements/message";
 import { app } from "@/app/appBridge";
 import { cn } from "@/lib/utils";
 import { useChatStore } from "../store/chatStore";
+import { ContinueLater } from "../components/ContinueLater";
 import { ErrorCard, PanelEmptyState, UserBubble, WorkingDots } from "../components/panelParts";
 import { agentDef, type AgentId, type Availability, detectAgents } from "./agents";
 import type { DiffContent, Item, ToolItem } from "./protocol";
@@ -413,7 +414,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
               );
             })}
             {(status === "starting" || status === "working") && <WorkingDots label={status === "starting" ? `Starting ${def.name}…` : `${def.name} is working…`} />}
-            {error && <ErrorCard message={error} actionLabel="Start over" onAction={() => void reset()} />}
+            {error && <ErrorCard message={error} actionLabel="Start over" onAction={() => void reset()}><ContinueLater message={error} chat={null} /></ErrorCard>}
           </ConversationContent>
           <ConversationScrollButton />
         </Conversation>

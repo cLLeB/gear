@@ -41,7 +41,7 @@ export async function newSchedule(typed?: string): Promise<void> {
 }
 
 export async function showSchedules(): Promise<void> {
-  const row = (s: Schedule) => ({ label: s.prompt.split("\n")[0], description: `${describeWhen(s.when)}${s.on ? "" : " · paused"}`, detail: `${s.chat ? "in one chat" : (s.root ?? "")} · next ${new Date(s.next).toLocaleString()} · ran ${s.runs}×`, value: s.id });
+  const row = (s: Schedule) => ({ label: s.prompt.split("\n")[0], description: `${s.max === 1 ? "once" : describeWhen(s.when)}${s.on ? "" : " · paused"}`, detail: `${s.chat ? "in one chat" : (s.root ?? "")} · next ${new Date(s.next).toLocaleString()} · ran ${s.runs}×`, value: s.id });
   const pick = await quickPick([{ label: "New scheduled prompt…", description: "every so often, or at a set time", value: "new" }, ...useSchedules.getState().list.map(row)], { title: "Scheduled prompts", placeholder: "They run while Gear is open" });
   if (pick === "new") return newSchedule();
   const s = useSchedules.getState().list.find((x) => x.id === pick);
