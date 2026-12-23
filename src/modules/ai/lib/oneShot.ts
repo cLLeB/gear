@@ -4,6 +4,7 @@
 
 import { getModel, modelSupportsTemperature, providerNeedsKey } from "@/modules/ai/config";
 import { useAcpStore } from "@/modules/ai/acp/store";
+import { localModelConfig } from "@/modules/ai/lib/localConfig";
 import { useChatStore } from "@/modules/ai/store/chatStore";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 
@@ -37,19 +38,8 @@ export async function generateOneShot(options: {
   }
   const [{ buildConfiguredLanguageModel }, { generateText }] = await Promise.all([import("./agent"), import("ai")]);
   const chat = useChatStore.getState();
-  const prefs = usePreferencesStore.getState();
   const modelId = chat.selectedModelId;
-  const model = await buildConfiguredLanguageModel(modelId, chat.apiKeys, {
-    lmstudioBaseURL: prefs.lmstudioBaseURL,
-    lmstudioModelId: prefs.lmstudioModelId,
-    mlxBaseURL: prefs.mlxBaseURL,
-    mlxModelId: prefs.mlxModelId,
-    ollamaBaseURL: prefs.ollamaBaseURL,
-    ollamaModelId: prefs.ollamaModelId,
-    openaiCompatibleBaseURL: prefs.openaiCompatibleBaseURL,
-    openaiCompatibleModelId: prefs.openaiCompatibleModelId,
-    openrouterModelId: prefs.openrouterModelId,
-  });
+  const model = await buildConfiguredLanguageModel(modelId, chat.apiKeys, localModelConfig());
   const supportsTemperature = modelSupportsTemperature(getModel(modelId).provider, modelId);
   const result = await generateText({
     model,

@@ -1,3 +1,4 @@
+import { customPrompt, useLibrary } from "../custom/library";
 import {
   CheckListIcon,
   ClaudeIcon,
@@ -115,7 +116,12 @@ export function tryRunSlashCommand(input: string): SlashOutcome {
         commandName: "claude-code",
       };
     }
-    default:
-      return { kind: "none" };
+    default: {
+      // The user's own commands and skills (.claude/commands, skills, …).
+      const custom = lead === "/" ? useLibrary.getState().commands.find((c) => c.forUser && c.name === head) : undefined;
+      if (!custom) return { kind: "none" };
+      // Quotes and line breaks in the arguments are kept as typed.
+      return { kind: "send-prompt", prompt: customPrompt(custom, trimmed.slice(1 + head.length).trim()), commandName: custom.name };
+    }
   }
 }

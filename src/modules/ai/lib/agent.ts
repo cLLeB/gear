@@ -28,6 +28,8 @@ import { prepareAgentPrompt } from "./prompt";
 import { createProxyFetch, proxyFetch } from "./proxyFetch";
 import { mcpInstructions, mcpTools } from "../mcp/manager";
 import { buildWebFetchTool, buildWebSearchTool } from "../tools/web";
+import { loadLibrary, skillsPrompt } from "../custom/library";
+import { buildSkillTools } from "../tools/skill";
 import { effortProviderOptions } from "./effort";
 import { modelSummarizer, summarizeIfNeeded } from "./summarize";
 import { usePreferencesStore } from "@/modules/settings/preferences";
@@ -55,6 +57,7 @@ const TOOL_LABELS: Record<string, (input: Record<string, unknown>) => string> =
     todo_write: (i) =>
       `Updating plan (${Array.isArray(i.todos) ? i.todos.length : 0} items)`,
     run_subagent: (i) => `Spawning ${String(i.type ?? "subagent")} subagent`,
+    use_skill: (i) => `Loading the ${String(i.name ?? "")} skill`,
     ask_user: () => "Waiting for your answer",
     web_fetch: (i) => `Reading ${ellipsize(String(i.url ?? "").replace(/^https?:\/\//, ""), 60)}`,
     web_search: (i) => `Searching the web for ${ellipsize(String(i.query ?? ""), 50)}`,
@@ -372,7 +375,10 @@ export async function runAgentStream(opts: RunAgentOptions) {
   const provider = getModel(modelId).provider;
 
   // MCP servers from .mcp.json / ~/.gear/mcp.json. A broken server never blocks the chat.
+  // Skills, commands and subagents from .claude/, .agents/ and .gear/.
+  const library = await loadLibrary(opts.toolContext.getWorkspaceRoot()).catch(() => null);
   const extraTools = {
+    ...buildSkillTools(),
     ...(await mcpTools(opts.toolContext.getWorkspaceRoot()).catch(() => ({}))),
     ...(await buildWebSearchTool(provider)),
     ...buildWebFetchTool(opts.toolContext.getSessionId),
@@ -385,7 +391,9 @@ export async function runAgentStream(opts: RunAgentOptions) {
       opts.agentPersona ?? null,
       opts.customInstructions,
       opts.projectMemory ?? null,
-    ) + (serverNotes ? `\n\n## MCP SERVERS\nTools named mcp__<server>__<tool> come from these servers.\n${serverNotes}` : "");
+    ) +
+    skillsPrompt(library?.commands ?? []) +
+    (serverNotes ? `\n\n## MCP SERVERS\nTools named mcp__<server>__<tool> come from these servers.\n${serverNotes}` : "");
 
   // A run stopped mid-tool leaves a call without a result, which providers reject.
   const history = await convertToModelMessages(opts.uiMessages, { ignoreIncompleteToolCalls: true });

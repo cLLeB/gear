@@ -51,6 +51,7 @@ const TOOL_META: Record<string, { label: string; icon: typeof File01Icon }> = {
   open_preview: { label: "Preview", icon: EyeIcon },
   run_subagent: { label: "Subagent", icon: RobotIcon },
   todo_write: { label: "Todos", icon: CheckListIcon },
+  use_skill: { label: "Skill", icon: SparklesIcon },
   web_fetch: { label: "Read page", icon: Globe02Icon },
   web_search: { label: "Web search", icon: GlobalSearchIcon },
 };
@@ -101,6 +102,8 @@ function deriveSummary(toolName: string, input: unknown): string | null {
       return str("pattern");
     case "web_fetch":
       return str("url");
+    case "use_skill":
+      return str("name");
     case "web_search":
       return str("query");
     case "suggest_command":

@@ -1,7 +1,5 @@
-export type SubagentType = "explore" | "code-review" | "security" | "general";
-
 export type SubagentDef = {
-  id: SubagentType;
+  id: string;
   label: string;
   description: string;
   /**
@@ -11,11 +9,13 @@ export type SubagentDef = {
    */
   tools: string[];
   systemPrompt: string;
+  /** Model the agent file asks for ("haiku", "inherit"…); the chat's model otherwise. */
+  model?: string;
 };
 
 const READ_ONLY_TOOLS = ["read_file", "list_directory", "grep", "glob"];
 
-export const SUBAGENTS: Record<SubagentType, SubagentDef> = {
+export const SUBAGENTS: Record<string, SubagentDef> = {
   explore: {
     id: "explore",
     label: "Explore",

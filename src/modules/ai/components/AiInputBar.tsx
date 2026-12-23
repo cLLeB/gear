@@ -25,6 +25,7 @@ import { AGENTS, type AgentDef, detectAgents } from "../acp/agents";
 import { useAcpStore } from "../acp/store";
 import { EngineSwitcher, engineLabel } from "../acp/EngineSwitcher";
 import { AgentSwitcher } from "./AgentSwitcher";
+import { loadLibrary, useLibrary } from "../custom/library";
 import { AttachMenu } from "./AttachMenu";
 import { cycleGearMode, GearModePicker } from "./GearModePicker";
 import { VoiceButton, VoiceStatus } from "@/modules/voice/VoiceButton";
@@ -156,6 +157,12 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
 
   useEffect(updateTrigger, [c.value, c.textareaRef]);
 
+  const custom = useLibrary((s) => s.commands);
+  const slashOpen = trigger?.char === "/" && engine === "gear";
+  useEffect(() => {
+    if (slashOpen) void loadLibrary(workspaceRoot);
+  }, [slashOpen, workspaceRoot]);
+
   const filteredItems = useMemo<PickerItem[]>(() => {
     if (!trigger) return [];
     const q = trigger.query;
@@ -169,7 +176,15 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
       engine !== "gear" && trigger.char === "/"
         ? matchCommands(agentCommands, q).map((a) => ({ kind: "agent", name: a.name, description: a.description, hint: a.hint, agent: engineLabel(engine) }))
         : [];
-    if (trigger.char === "/") return [...agentItems, ...cmdItems];
+    // The user's own commands and skills; agents list theirs themselves.
+    const own: PickerItem[] =
+      engine === "gear"
+        ? custom
+            .filter((x) => x.forUser && (!q || x.name.includes(q) || x.description.toLowerCase().includes(q)))
+            .sort((a, b) => Number(b.name.startsWith(q)) - Number(a.name.startsWith(q)))
+            .map((x) => ({ kind: "agent", name: x.name, description: x.description, hint: x.hint, agent: "Your" }))
+        : [];
+    if (trigger.char === "/") return [...agentItems, ...own, ...cmdItems];
     const snipItems: PickerItem[] = snippets
       .filter(
         (s) =>
@@ -180,7 +195,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
       )
       .map((snippet) => ({ kind: "snippet", snippet }));
     return [...cmdItems, ...snipItems];
-  }, [trigger, snippets, engine, agentCommands]);
+  }, [trigger, snippets, engine, agentCommands, custom]);
 
   const FILE_PICKER_CAP = 30;
   const filteredFiles = useMemo<string[]>(() => {
