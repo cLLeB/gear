@@ -187,19 +187,29 @@ function markRunning(files: TestFile[], test?: TestNode): void {
   useTestingStore.setState((st) => ({ results: { ...st.results, ...updates } }));
 }
 
-/** Run one test, one file, or every discovered test of a framework. */
-export async function runTests(target: { file?: TestFile; test?: TestNode; framework?: Framework; coverage?: boolean }): Promise<void> {
+/** The project folder a file's tests run in. */
+export const projectOf = (path: string, framework: Framework): Promise<string> => rootFor(path, MARKERS[framework], app().workspaceRoot()?.replace(/[\\/]+$/, "") ?? "");
+
+/** Results that say why no test could run, kept apart from "nothing to run". */
+export interface RunOutcome {
+  results: TestResult[];
+  error: string | null;
+}
+
+/** Run one test, one file, every discovered test of a framework, or what changed files touch. */
+export async function runTests(target: { file?: TestFile; test?: TestNode; framework?: Framework; coverage?: boolean; changed?: { root: string; files: string[]; label: string } }): Promise<RunOutcome | void> {
   const st = useTestingStore.getState();
   if (st.running) return void toast.info("Tests are already running");
   const file = target.file ?? null;
   const framework = file?.framework ?? target.framework;
   if (!framework) return;
   const ws = app().workspaceRoot()?.replace(/[\\/]+$/, "") ?? "";
-  const root = await rootFor(file?.path ?? `${ws}/x`, MARKERS[framework], ws);
+  const root = target.changed?.root ?? (await rootFor(file?.path ?? `${ws}/x`, MARKERS[framework], ws));
   const scope = file ? [file] : st.files.filter((f) => f.framework === framework);
-  const label = target.test ? target.test.name : file ? file.rel : `all ${framework} tests`;
+  const label = target.changed ? target.changed.label : target.test ? target.test.name : file ? file.rel : `all ${framework} tests`;
   useTestingStore.setState({ running: label });
-  markRunning(scope, target.test);
+  // What changed files touch is only known once it ran.
+  if (!target.changed) markRunning(scope, target.test);
   const cache = norm(await appCacheDir().catch(() => `${root}/.gear`));
   const stamp = Date.now();
   const reportPath = `${cache}/test-reports/${stamp}.${framework === "pytest" ? "xml" : "json"}`;
@@ -207,7 +217,7 @@ export async function runTests(target: { file?: TestFile; test?: TestNode; frame
   await native.createDir(`${cache}/test-reports`).catch(() => {});
   const relFile = file ? (file.path.startsWith(`${root}/`) ? file.path.slice(root.length + 1) : file.path) : undefined;
   const goPackage = file && framework === "go" ? `./${(relFile ?? "").replace(/\/?[^/]*$/, "") || "."}`.replace(/^\.\/\.$/, ".") : undefined;
-  const cmd = runCommand({ framework, relFile: framework === "go" ? undefined : relFile, test: target.test, goPackage, reportPath, coverage: target.coverage, coveragePath });
+  const cmd = runCommand({ framework, relFile: framework === "go" ? undefined : relFile, test: target.test, changed: target.changed?.files.map((f) => (f.startsWith(`${root}/`) ? f.slice(root.length + 1) : f)), goPackage, reportPath, coverage: target.coverage, coveragePath });
   if (framework === "pytest") {
     const py = await pythonFor(root);
     if (py) cmd.argv[0] = py;
@@ -233,12 +243,14 @@ export async function runTests(target: { file?: TestFile; test?: TestNode; frame
     useTestingStore.setState((s) => ({ results: Object.fromEntries(Object.entries(s.results).map(([k, v]) => [k, v.status === "running" ? { status: "unknown" as TestStatus } : v])) }));
     const failed = results.filter((r) => r.status === "failed").length;
     const passed = results.filter((r) => r.status === "passed").length;
+    if (target.changed) return { results, error: results.length || out.exit_code === 0 ? null : (out.stderr || out.stdout).trim() };
     if (!results.length) toast.error(`No test results from ${framework}`, { description: (out.stderr || out.stdout).trim().split("\n").slice(-6).join("\n").slice(0, 500) });
     else if (failed) toast.error(`${failed} failed, ${passed} passed`, { description: label });
     else toast.success(`${passed} passed`, { description: label });
     if (matched < results.length && results.length) console.info(`[gear] ${results.length - matched} test result(s) didn't match discovered tests`);
     if (target.coverage) await loadCoverage(framework, root, coveragePath);
   } catch (e) {
+    if (target.changed) return { results: [], error: String(e) };
     toast.error("Couldn't run tests", { description: String(e) });
     useTestingStore.setState((s) => ({ results: Object.fromEntries(Object.entries(s.results).map(([k, v]) => [k, v.status === "running" ? { status: "unknown" as TestStatus } : v])) }));
   } finally {

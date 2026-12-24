@@ -3,6 +3,7 @@
 import { toast } from "sonner";
 import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
 import { discover, frameworkFor } from "./model";
+import { toggleTestWatch } from "./watch";
 import { debugTest, discoverTests, rediscoverFile, resultKey, runTests, useTestingStore, type TestFile } from "./store";
 
 function show(): void {
@@ -70,6 +71,10 @@ export const TESTING_ACTIONS = [
   { id: "testing.rerunFailed", label: "Testing: Re-run failed tests", keywords: ["test", "failed", "rerun", "again"], run: () => void rerunFailed() },
   { id: "testing.coverage", label: "Testing: Run all tests with coverage", keywords: ["coverage", "lcov", "test", "istanbul", "pytest-cov"], run: () => void runAll(true) },
   { id: "testing.toggleCoverage", label: "Testing: Show / hide coverage in the editor", keywords: ["coverage", "gutter", "toggle", "highlight"], run: () => useTestingStore.setState((s) => ({ showCoverage: !s.showCoverage })) },
+  { id: "testing.watch", label: "Testing: Rerun tests when code changes (on or off)", keywords: ["test", "watch", "continuous", "auto run", "on save", "affected", "related"], run: () => {
+    show();
+    void toggleTestWatch();
+  } },
   { id: "testing.show", label: "Testing: Show test explorer", keywords: ["tests", "explorer", "panel", "testing"], run: show },
   { id: "testing.refresh", label: "Testing: Rediscover tests", keywords: ["tests", "refresh", "rescan", "discover"], run: () => void discoverTests() },
 ];

@@ -10,6 +10,7 @@ import { app } from "@/app/appBridge";
 import { cn } from "@/lib/utils";
 import { openTextViewer } from "@/modules/compare/CompareDialog";
 import type { Framework, TestNode } from "./model";
+import { toggleTestWatch, useTestWatch } from "./watch";
 import { clearCoverage, debugTest, discoverTests, resultKey, runTests, useTestingStore, type TestFile, type TestState } from "./store";
 
 const ICON: Record<string, string> = { passed: "✓", failed: "✗", running: "◌", skipped: "○", unknown: "?" };
@@ -99,6 +100,7 @@ export function TestPanel() {
   const results = useTestingStore((s) => s.results);
   const coverage = useTestingStore((s) => s.coverage);
   const showCoverage = useTestingStore((s) => s.showCoverage);
+  const watching = useTestWatch((s) => s.on);
   const [failedOnly, setFailedOnly] = useState(false);
   const [query, setQuery] = useState("");
 
@@ -125,6 +127,9 @@ export function TestPanel() {
         ))}
         <button type="button" className={btn} disabled={!!running || !frameworks.length} onClick={() => frameworks.forEach((fw) => void runTests({ framework: fw, coverage: true }))} title="Run with coverage">
           ☂ Coverage
+        </button>
+        <button type="button" className={cn(btn, watching && "bg-primary/15 text-primary")} aria-pressed={watching} disabled={!watching && !frameworks.length} onClick={() => void toggleTestWatch()} title="Run the tests a change touches as soon as code changes, by you or an AI" data-test-watch>
+          ↻ On change
         </button>
         <button type="button" className={cn(btn, "ml-auto")} disabled={discovering} onClick={() => void discoverTests()} title="Rescan the workspace for tests" aria-label="Rescan the workspace for tests">
           ⟳

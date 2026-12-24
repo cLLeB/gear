@@ -190,6 +190,8 @@ export interface RunSpec {
   /** Path relative to the project root (forward slashes). */
   relFile?: string;
   test?: TestNode;
+  /** Only what these files (relative to the root) touch. pytest: the test files to run. */
+  changed?: string[];
   /** Go: package dir relative to the root ("./pkg/x"). */
   goPackage?: string;
   /** Where results are written (absolute). */
@@ -209,20 +211,22 @@ export function runCommand(spec: RunSpec): RunCommand {
   const t = spec.test;
   switch (spec.framework) {
     case "vitest": {
-      const argv = ["npx", "vitest", "run", ...(spec.relFile ? [spec.relFile] : []), "--reporter=json", `--outputFile=${spec.reportPath}`];
+      const what = spec.changed ? ["related", ...spec.changed, "--run", "--passWithNoTests"] : ["run", ...(spec.relFile ? [spec.relFile] : [])];
+      const argv = ["npx", "vitest", ...what, "--reporter=json", `--outputFile=${spec.reportPath}`];
       if (t) argv.push("-t", `^${escRe(join([...t.suites, t.name]).replace(/ › /g, " "))}${t.kind === "suite" ? " " : "$"}`);
       if (spec.coverage) argv.push("--coverage.enabled", "--coverage.reporter=lcov", `--coverage.reportsDirectory=${spec.coveragePath ?? "coverage"}`);
       return { argv, resultsOnStdout: false };
     }
     case "jest": {
-      const argv = ["npx", "jest", ...(spec.relFile ? [spec.relFile] : []), "--json", `--outputFile=${spec.reportPath}`, "--testLocationInResults"];
+      const what = spec.changed ? ["--findRelatedTests", ...spec.changed, "--passWithNoTests"] : spec.relFile ? [spec.relFile] : [];
+      const argv = ["npx", "jest", ...what, "--json", `--outputFile=${spec.reportPath}`, "--testLocationInResults"];
       if (t) argv.push("-t", `^${escRe(join([...t.suites, t.name]).replace(/ › /g, " "))}${t.kind === "suite" ? " " : "$"}`);
       if (spec.coverage) argv.push("--coverage", "--coverageReporters=lcov", `--coverageDirectory=${spec.coveragePath ?? "coverage"}`);
       return { argv, resultsOnStdout: false };
     }
     case "pytest": {
       const target = spec.relFile ? (t ? `${spec.relFile}::${[...t.suites, t.name].join("::")}` : spec.relFile) : "";
-      const argv = ["python", "-m", "pytest", ...(target ? [target] : []), "-q", `--junitxml=${spec.reportPath}`, "-o", "junit_family=xunit2"];
+      const argv = ["python", "-m", "pytest", ...(target ? [target] : (spec.changed ?? [])), "-q", `--junitxml=${spec.reportPath}`, "-o", "junit_family=xunit2"];
       if (spec.coverage) argv.push("--cov", "--cov-report", `lcov:${spec.coveragePath ?? "coverage/lcov.info"}`);
       return { argv, resultsOnStdout: false };
     }
