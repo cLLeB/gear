@@ -9,7 +9,7 @@ import {
   type Agent,
 } from "../lib/agents";
 
-const CHANGED_EVENT = "Gear://ai-agents-changed";
+export const AGENTS_CHANGED = "Gear://ai-agents-changed";
 
 type AgentsState = {
   hydrated: boolean;
@@ -26,7 +26,7 @@ type AgentsState = {
 let initialized = false;
 
 function broadcast(): void {
-  void emit(CHANGED_EVENT);
+  void emit(AGENTS_CHANGED);
 }
 
 function profile(s: AgentsState): void {
@@ -45,7 +45,7 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
     const { custom, activeId } = await loadAgents();
     set({ customAgents: custom, activeId, hydrated: true });
 
-    void listen(CHANGED_EVENT, async () => {
+    void listen(AGENTS_CHANGED, async () => {
       const fresh = await loadAgents();
       // Picked in another window, the settings for one.
       const changed = fresh.activeId !== get().activeId;

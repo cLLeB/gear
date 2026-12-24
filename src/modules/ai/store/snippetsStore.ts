@@ -7,7 +7,7 @@ import {
   type Snippet,
 } from "../lib/snippets";
 
-const CHANGED_EVENT = "Gear://ai-snippets-changed";
+export const SNIPPETS_CHANGED = "Gear://ai-snippets-changed";
 
 type State = {
   hydrated: boolean;
@@ -26,7 +26,7 @@ export const useSnippetsStore = create<State>((set, get) => ({
     if (initialized) return;
     initialized = true;
     set({ snippets: await loadSnippets(), hydrated: true });
-    void listen(CHANGED_EVENT, async () => {
+    void listen(SNIPPETS_CHANGED, async () => {
       set({ snippets: await loadSnippets() });
     });
   },
@@ -36,12 +36,12 @@ export const useSnippetsStore = create<State>((set, get) => ({
     const next =
       idx === -1 ? [...list, snippet] : list.map((s) => (s.id === snippet.id ? snippet : s));
     set({ snippets: next });
-    void saveSnippets(next).then(() => emit(CHANGED_EVENT));
+    void saveSnippets(next).then(() => emit(SNIPPETS_CHANGED));
   },
   remove: (id) => {
     const next = get().snippets.filter((s) => s.id !== id);
     set({ snippets: next });
-    void saveSnippets(next).then(() => emit(CHANGED_EVENT));
+    void saveSnippets(next).then(() => emit(SNIPPETS_CHANGED));
   },
 }));
 

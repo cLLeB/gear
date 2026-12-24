@@ -229,6 +229,7 @@ import { UsageDialog } from "@/modules/ai/components/UsageDialog";
 import { startAutoCheck } from "@/modules/ai/lib/autoCheck";
 import { startSchedules } from "@/modules/ai/lib/schedules";
 import { startKeepAwake } from "@/modules/power/keepAwake";
+import { startSettingsSync } from "@/modules/settings/sync/sync";
 import { isBusyRun } from "@/modules/ai/store/runsStore";
 import { ChatLibrary } from "@/modules/ai/library/ChatLibrary";
 import { refreshVersions } from "@/lib/versions";
@@ -931,6 +932,7 @@ export default function App() {
 	}, [keysLoaded, apiKeys, hasLocalModel]);
 	useEffect(() => startAutoCheck(), []);
 	useEffect(() => startKeepAwake(), []);
+	useEffect(() => startSettingsSync(), []);
 	// Prompts the user set to repeat or to run at a time.
 	useEffect(
 		() =>

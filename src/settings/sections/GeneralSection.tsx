@@ -1,3 +1,5 @@
+import { REPO as SYNC_REPO } from "@/modules/settings/sync/github";
+import { syncNow, turnOffSync, turnOnSync, useSettingsSync } from "@/modules/settings/sync/sync";
 import { EditorImportDialog, openEditorImport } from "@/modules/vscode/ImportDialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -681,6 +683,8 @@ export function GeneralSection() {
         </div>
       </div>
 
+      <SettingsSync />
+
       <div className="flex flex-col gap-2">
         <Label>Backup</Label>
         <div className="flex items-center gap-2">
@@ -720,6 +724,33 @@ export function GeneralSection() {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+function SettingsSync() {
+  const { on, login, at, busy, error } = useSettingsSync();
+  return (
+    <div className="flex flex-col gap-2" data-settings-sync={on ? "on" : "off"}>
+      <Label>Sync</Label>
+      <SettingRow
+        title="Sync settings between your computers"
+        description={
+          on
+            ? `With ${login}/${SYNC_REPO}, a private repository on GitHub. Last synced ${at ? new Date(at).toLocaleString() : "never"}.`
+            : "Keeps themes, shortcuts, editor, terminal and AI preferences, prompts and agents the same everywhere, through a private repository in your GitHub account (uses the GitHub CLI). API keys are never synced."
+        }
+      >
+        <div className="flex items-center gap-2">
+          {on && (
+            <Button variant="outline" className="h-8 rounded-none px-3 text-[12px]" disabled={busy} onClick={() => void syncNow()}>
+              {busy ? "Syncing…" : "Sync now"}
+            </Button>
+          )}
+          <Switch checked={on} disabled={busy} onCheckedChange={(v) => void (v ? turnOnSync() : turnOffSync())} aria-label="Sync settings between your computers" />
+        </div>
+      </SettingRow>
+      {error && <span className="text-[11.5px] text-destructive">{error}</span>}
     </div>
   );
 }

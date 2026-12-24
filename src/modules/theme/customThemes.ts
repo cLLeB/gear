@@ -25,6 +25,12 @@ export async function saveCustomTheme(theme: Theme): Promise<void> {
   await emit(CHANGED_EVENT, updated);
 }
 
+export async function saveCustomThemes(themes: Theme[]): Promise<void> {
+  await store.set(THEMES_KEY, themes);
+  await store.save();
+  await emit(CHANGED_EVENT, themes);
+}
+
 export async function deleteCustomTheme(id: string): Promise<void> {
   const existing = await loadCustomThemes();
   const updated = existing.filter((t) => t.id !== id);
