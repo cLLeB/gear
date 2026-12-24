@@ -228,6 +228,7 @@ import { ContextDialog } from "@/modules/ai/components/ContextDialog";
 import { UsageDialog } from "@/modules/ai/components/UsageDialog";
 import { startAutoCheck } from "@/modules/ai/lib/autoCheck";
 import { startSchedules } from "@/modules/ai/lib/schedules";
+import { startKeepAwake } from "@/modules/power/keepAwake";
 import { isBusyRun } from "@/modules/ai/store/runsStore";
 import { ChatLibrary } from "@/modules/ai/library/ChatLibrary";
 import { refreshVersions } from "@/lib/versions";
@@ -929,6 +930,7 @@ export default function App() {
 		if (keysLoaded) void ensureUsableEngine(hasAnyKey(apiKeys) || hasLocalModel);
 	}, [keysLoaded, apiKeys, hasLocalModel]);
 	useEffect(() => startAutoCheck(), []);
+	useEffect(() => startKeepAwake(), []);
 	// Prompts the user set to repeat or to run at a time.
 	useEffect(
 		() =>

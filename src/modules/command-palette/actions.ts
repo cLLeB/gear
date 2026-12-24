@@ -83,6 +83,7 @@ import { AI_TOOL_ACTIONS_2 } from "@/modules/ai/tools/aiActions2";
 import { GITHUB_AI_ACTIONS } from "@/modules/ai/github/actions";
 import { MCP_ACTIONS } from "@/modules/ai/mcp/actions";
 import { installThemeSchedule, UI_ACTIONS } from "@/modules/focus/uiActions";
+import { POWER_ACTIONS } from "@/modules/power/keepAwake";
 
 installThemeSchedule();
 import { app } from "@/app/appBridge";
@@ -573,7 +574,7 @@ export function createCommandPaletteActions(
       run: () => void action.run(),
       deferRun: true,
     })),
-    ...[...THEME_ACTIONS, ...NOTIFICATION_ACTIONS, ...UI_ACTIONS, ...MARKDOWN_ACTIONS, ...MULTI_ACTIONS].map((action): CommandPaletteAction => ({
+    ...[...THEME_ACTIONS, ...NOTIFICATION_ACTIONS, ...UI_ACTIONS, ...POWER_ACTIONS, ...MARKDOWN_ACTIONS, ...MULTI_ACTIONS].map((action): CommandPaletteAction => ({
       id: action.id,
       label: action.label,
       group: "View",

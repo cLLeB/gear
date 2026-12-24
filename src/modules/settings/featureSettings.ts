@@ -75,6 +75,7 @@ export const FEATURE_DEFAULTS = {
   "editor.linkedTags": true,
   "editor.usageCounts": true,
   "explorer.updateImports": true,
+  "ai.keepAwake": true,
   "editor.inlayHints": true,
   "git.commitLint": "conventional",
   "debug.pythonPath": "",
@@ -115,6 +116,11 @@ export const FEATURE_META: Record<FeatureKey, Meta> = {
     label: "Inline images",
     description: "Draw images that programs print with the Sixel or iTerm2 image protocols (img2sixel, chafa, imgcat, plotting libraries). Works on macOS and Linux; the Windows console layer currently removes image data before it reaches Gear. Applies to terminals opened afterwards.",
     section: "Terminal",
+  },
+  "ai.keepAwake": {
+    label: "Keep the computer awake while an AI works",
+    description: "Stops the computer from going to sleep by itself in the middle of an agent's work. The screen may still turn off, and an agent that waits for you doesn't count.",
+    section: "Workspace",
   },
   "window.globalHotkey": {
     label: "Global show / hide hotkey",

@@ -362,6 +362,7 @@ pub fn run() {
             git::commands::git_unstage,
             git::commands::git_discard,
             git::commands::git_commit,
+            modules::keepawake::keep_awake,
             git::askpass::askpass_answer,
             git::commands::git_fetch,
             git::commands::git_pull_ff_only,
