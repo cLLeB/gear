@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use shared_child::SharedChild;
 
+use crate::modules::git::askpass::Asker;
 use crate::modules::git::errors::{GitError, Result};
 use crate::modules::git::types::{
     GitBlob, GitOutput, TextSource, DEFAULT_TIMEOUT_SECS, MAX_BLOB_BYTES, MAX_FILE_BYTES,
@@ -286,12 +287,60 @@ where
     run_git_uncached(workspace, cwd, args, timeout_secs, MAX_OUTPUT_BYTES)
 }
 
+/// For something the user just asked for: git may ask them for a password,
+/// and its own sign-in window may open.
+pub fn run_git_asking(
+    workspace: &WorkspaceEnv,
+    cwd: Option<&str>,
+    args: &[&str],
+    timeout_secs: u64,
+) -> Result<GitOutput> {
+    let what = format!("git {}", args.first().unwrap_or(&""));
+    let asker = matches!(workspace, WorkspaceEnv::Local)
+        .then(|| Asker::start(&what))
+        .flatten();
+    let out = run_git_with(
+        workspace,
+        cwd,
+        args,
+        timeout_secs,
+        MAX_OUTPUT_BYTES,
+        asker.as_ref(),
+    )?;
+    if let Some(a) = &asker {
+        if out.exit_code != Some(0) && a.cancelled() {
+            return Err(GitError::Cancelled);
+        }
+        if out.exit_code != Some(0)
+            && classify_auth_error(&String::from_utf8_lossy(&out.stderr)).is_some()
+        {
+            a.forget();
+        }
+    }
+    Ok(out)
+}
+
 fn run_git_uncached<I, S>(
     workspace: &WorkspaceEnv,
     cwd: Option<&str>,
     args: I,
     timeout_secs: u64,
     max_output: usize,
+) -> Result<GitOutput>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    run_git_with(workspace, cwd, args, timeout_secs, max_output, None)
+}
+
+fn run_git_with<I, S>(
+    workspace: &WorkspaceEnv,
+    cwd: Option<&str>,
+    args: I,
+    timeout_secs: u64,
+    max_output: usize,
+    asker: Option<&Asker>,
 ) -> Result<GitOutput>
 where
     I: IntoIterator<Item = S>,
@@ -315,6 +364,10 @@ where
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if let Some(a) = asker {
+        cmd.env_remove("GCM_INTERACTIVE").env_remove("GCM_PROVIDER");
+        a.apply(&mut cmd);
+    }
     crate::modules::proc::hide_console(&mut cmd);
 
     let child = Arc::new(SharedChild::spawn(&mut cmd).map_err(|e| GitError::Spawn(e.to_string()))?);
@@ -334,7 +387,7 @@ where
         let _ = tx.send(waiter.wait());
     });
 
-    let (exit_code, timed_out) = match rx.recv_timeout(dur) {
+    let (exit_code, timed_out) = match super::askpass::wait_for(&rx, dur, asker) {
         Ok(Ok(status)) => (status.code(), false),
         Ok(Err(e)) => return Err(GitError::Io(e)),
         Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -430,14 +483,14 @@ fn classify_auth_error(stderr: &str) -> Option<GitError> {
 }
 
 fn decode_text(bytes: Vec<u8>) -> TextSource {
+    if let Some((text, _)) = crate::modules::fs::encoding::decode_auto(&bytes) {
+        return TextSource::Text(text);
+    }
     let sniff_len = bytes.len().min(8192);
     if bytes[..sniff_len].contains(&0) {
         return TextSource::Binary;
     }
-    match String::from_utf8(bytes) {
-        Ok(text) => TextSource::Text(text),
-        Err(e) => TextSource::Text(String::from_utf8_lossy(&e.into_bytes()).into_owned()),
-    }
+    TextSource::Text(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 fn drain<R: Read>(reader: &mut R, prealloc: usize, max: usize) -> (Vec<u8>, bool) {
@@ -480,9 +533,6 @@ mod tests {
     use std::time::{Duration, Instant};
 
     #[test]
-    if let Some((text, _)) = crate::modules::fs::encoding::decode_auto(&bytes) {
-        return TextSource::Text(text);
-    }
     fn extracts_simple_version() {
         assert_eq!(
             parse_git_version("git version 2.42.0"),

@@ -37,10 +37,15 @@ export interface GitResult {
   stderr: string;
 }
 
+/** These may need a password, a key's passphrase or a trusted host. */
+const MAY_ASK = new Set(["push", "pull", "fetch", "clone", "submodule", "commit", "tag", "merge", "rebase", "cherry-pick", "revert", "am"]);
+
 export async function git(root: string, args: string[], timeoutSecs = 30): Promise<GitResult> {
   const cmd = ["git", ...hardenGitArgs(args).map((a) => shellWord(a))].join(" ");
-  const out = await native.runCommand(cmd, root, timeoutSecs);
-  return { ok: out.exit_code === 0, stdout: out.stdout, stderr: out.stderr };
+  const out = await native.runCommand(cmd, root, timeoutSecs, MAY_ASK.has(args[0]) ? `git ${args[0]}` : undefined);
+  // Git's words for a question the user closed.
+  const stderr = /unable to read askpass response/.test(out.stderr) ? "Cancelled: git needed an answer to sign in." : out.stderr;
+  return { ok: out.exit_code === 0, stdout: out.stdout, stderr };
 }
 
 /** Run git and toast its stderr on failure; returns stdout or null. */

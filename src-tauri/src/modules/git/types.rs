@@ -2,7 +2,9 @@ use serde::Serialize;
 
 pub(crate) const DEFAULT_TIMEOUT_SECS: u64 = 30;
 pub(crate) const NETWORK_TIMEOUT_SECS: u64 = 120;
-pub(crate) const MAX_TIMEOUT_SECS: u64 = 180;
+/// With the user signing in on the way, maybe in a browser.
+pub(crate) const ASKING_TIMEOUT_SECS: u64 = 300;
+pub(crate) const MAX_TIMEOUT_SECS: u64 = 300;
 pub(crate) const MAX_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
 pub(crate) const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 /// Images are shown as they are, so they may be larger than text to compare.

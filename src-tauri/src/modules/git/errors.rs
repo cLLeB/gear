@@ -20,6 +20,7 @@ pub enum GitError {
     NoUpstream,
     AuthRequired(String),
     HostKeyUnverified,
+    Cancelled,
     TimedOut(&'static str),
     EmptyCommitMessage,
     CommandFailed {
@@ -65,6 +66,7 @@ impl Display for GitError {
             GitError::SymlinkRejected(p) => {
                 write!(f, "refusing to follow symlink: {}", p.display())
             }
+            GitError::Cancelled => write!(f, "cancelled: git needed an answer to sign in"),
             GitError::NoUpstream => write!(
                 f,
                 "no upstream configured. Run `git push -u <remote> <branch>` in the terminal first."

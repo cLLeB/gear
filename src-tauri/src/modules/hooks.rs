@@ -64,6 +64,7 @@ fn run(mut cmd: Command, stdin: String, limit: Duration) -> Result<CommandOutput
             // A hook that doesn't read its input is fine.
             let _ = pipe.write_all(stdin.as_bytes());
         })),
+        None,
     )
 }
 

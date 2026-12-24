@@ -6,6 +6,10 @@ fn main() {
     if let Some(code) = gear_lib::run_as_sandbox_helper() {
         std::process::exit(code);
     }
+    // Started by git or ssh to ask the user something.
+    if let Some(code) = gear_lib::run_as_askpass_helper() {
+        std::process::exit(code);
+    }
     #[cfg(target_os = "macos")]
     {
         // Disable macOS press-and-hold character popup, so key repeat works in

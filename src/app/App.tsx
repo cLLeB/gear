@@ -37,6 +37,7 @@ import {
 	findAgentLauncher,
 	validateAgentLaunchCommand,
 } from "@/modules/agents/lib/launcher";
+import { AskpassDialog } from "@/modules/git-actions/AskpassDialog";
 import { firePendingReviewForSession } from "@/modules/agents/lib/review";
 import { useManagedAgentsStore } from "@/modules/agents/store/managedAgentsStore";
 import { ensureUsableEngine, useAcpStore } from "@/modules/ai/acp/store";
@@ -2939,6 +2940,7 @@ export default function App() {
 
 					<RunTrustDialog />
 					<PasteConfirmDialog />
+					<AskpassDialog />
 
 					<AlertDialog
 						open={pendingAppClose !== null}

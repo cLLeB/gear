@@ -97,6 +97,11 @@ pub fn run_as_sandbox_helper() -> Option<i32> {
     modules::sandbox::run_as_helper()
 }
 
+/// See `modules::git::askpass`.
+pub fn run_as_askpass_helper() -> Option<i32> {
+    modules::git::askpass::run_as_helper()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Windows notify shim: Codex/Gemini hooks can't write the terminal marker
@@ -190,6 +195,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
             control::start(app.handle().clone(), control_for_setup.clone())?;
+            git::askpass::init(app.handle().clone());
             // Serves agent hook markers; see modules::pty::notify_pipe for why
             // the console is not a usable transport for hook-spawned processes.
             #[cfg(windows)]
@@ -356,6 +362,7 @@ pub fn run() {
             git::commands::git_unstage,
             git::commands::git_discard,
             git::commands::git_commit,
+            git::askpass::askpass_answer,
             git::commands::git_fetch,
             git::commands::git_pull_ff_only,
             git::commands::git_push,

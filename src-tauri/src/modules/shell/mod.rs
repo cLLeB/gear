@@ -18,6 +18,7 @@ use shared_child::SharedChild;
 
 use crate::modules::sandbox::Sandbox;
 
+use crate::modules::git::askpass::Asker;
 #[cfg(windows)]
 use crate::modules::workspace::validate_wsl_distro_name;
 use crate::modules::workspace::{authorize_spawn_cwd, WorkspaceEnv, WorkspaceRegistry};
@@ -48,6 +49,8 @@ pub async fn shell_run_command(
     cwd: Option<String>,
     timeout_secs: Option<u64>,
     workspace: Option<WorkspaceEnv>,
+    // Set to what the user started, e.g. "git push": it may ask them for a password.
+    ask_for: Option<String>,
     registry: tauri::State<'_, WorkspaceRegistry>,
 ) -> Result<CommandOutput, String> {
     let trimmed = command.trim().to_string();
@@ -73,7 +76,18 @@ pub async fn shell_run_command(
     // runtime stays unblocked.
     let (tx, rx) = mpsc::channel::<Result<CommandOutput, String>>();
     thread::spawn(move || {
-        let _ = tx.send(run_blocking(trimmed, cwd_path, workspace, dur, None));
+        let asker = ask_for
+            .filter(|_| matches!(workspace, WorkspaceEnv::Local))
+            .and_then(|what| Asker::start(&what));
+        let _ = tx.send(run_blocking_in(
+            trimmed,
+            cwd_path,
+            workspace,
+            dur,
+            None,
+            None,
+            asker.as_ref(),
+        ));
     });
 
     rx.recv().map_err(|e| e.to_string())?
@@ -125,7 +139,7 @@ pub(crate) fn run_blocking_inner(
     dur: Duration,
     sandbox: Option<Sandbox>,
 ) -> Result<CommandOutput, String> {
-    run_blocking_in(command, cwd, workspace, dur, None, sandbox)
+    run_blocking_in(command, cwd, workspace, dur, None, sandbox, None)
 }
 
 fn run_blocking(
@@ -135,7 +149,7 @@ fn run_blocking(
     dur: Duration,
     stdin_file: Option<PathBuf>,
 ) -> Result<CommandOutput, String> {
-    run_blocking_in(command, cwd, workspace, dur, stdin_file, None)
+    run_blocking_in(command, cwd, workspace, dur, stdin_file, None, None)
 }
 
 /// The command, confined when it has to be.
@@ -162,6 +176,7 @@ fn run_blocking_in(
     dur: Duration,
     stdin_file: Option<PathBuf>,
     sandbox: Option<Sandbox>,
+    asker: Option<&Asker>,
 ) -> Result<CommandOutput, String> {
     let mut cmd = build_command_in(&command, &workspace, cwd.as_deref(), sandbox.as_ref())?;
     // The command text may run git; the folder it runs in may be untrusted.
@@ -179,8 +194,11 @@ fn run_blocking_in(
     cmd.stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if let Some(a) = asker {
+        a.apply(&mut cmd);
+    }
     crate::modules::proc::hide_console(&mut cmd);
-    run_child(cmd, dur, None)
+    run_child(cmd, dur, None, asker)
 }
 
 /// Writes to a program's stdin, on its own thread.
@@ -191,6 +209,7 @@ pub(crate) fn run_child(
     mut cmd: Command,
     dur: Duration,
     feed: Option<Feed>,
+    asker: Option<&Asker>,
 ) -> Result<CommandOutput, String> {
     let child = Arc::new(SharedChild::spawn(&mut cmd).map_err(|e| {
         log::warn!("shell_run_command spawn failed: {e}");
@@ -217,7 +236,7 @@ pub(crate) fn run_child(
         let _ = tx.send(waiter.wait());
     });
 
-    let (exit_code, timed_out) = match rx.recv_timeout(dur) {
+    let (exit_code, timed_out) = match crate::modules::git::askpass::wait_for(&rx, dur, asker) {
         Ok(Ok(status)) => (status.code(), false),
         Ok(Err(e)) => return Err(e.to_string()),
         Err(mpsc::RecvTimeoutError::Timeout) => {

@@ -6,13 +6,13 @@ use crate::modules::git::errors::{GitError, Result};
 use crate::modules::git::parser::parse_porcelain_v2;
 use crate::modules::git::process::{
     ensure_git_available, ensure_success, git_show_blob, git_show_text, git_stdout_line_opt,
-    git_stdout_lines, read_blob_file, read_text_file, run_git,
+    git_stdout_lines, read_blob_file, read_text_file, run_git, run_git_asking,
 };
 use crate::modules::git::types::{
     BlobDiffTarget, DiscardEntry, GitBlameCommit, GitBlameResult, GitBlobDiffResult,
     GitCommitFileChange, GitCommitResult, GitDiffContentResult, GitDiffResult, GitLogEntry,
     GitOutput, GitPanelSnapshot, GitPushResult, GitRepoInfo, GitStashEntry, GitStatusSnapshot,
-    TextSource, DEFAULT_TIMEOUT_SECS, NETWORK_TIMEOUT_SECS,
+    TextSource, ASKING_TIMEOUT_SECS, DEFAULT_TIMEOUT_SECS, NETWORK_TIMEOUT_SECS,
 };
 use crate::modules::git::utils::{
     authorized_repo_root, canonical_dir, resolve_within_repo, split_upstream, ResolvedGitDirectory,
@@ -439,20 +439,21 @@ pub fn commit(
         return Err(GitError::EmptyCommitMessage);
     }
 
-    let mut args: Vec<&OsStr> = vec![OsStr::new("commit")];
+    let mut args = vec!["commit"];
     if amend {
         // --amend rewrites HEAD, so an empty index is legitimate: the user may
         // only be fixing the message. --only would re-stage nothing and fail.
-        args.push(OsStr::new("--amend"));
+        args.push("--amend");
     }
-    args.push(OsStr::new("-m"));
-    args.push(OsStr::new(trimmed));
+    args.push("-m");
+    args.push(trimmed);
 
-    let output = run_git(
+    // Signing may need a key's passphrase, and hooks may take their time.
+    let output = run_git_asking(
         &repo_root.workspace,
         Some(&repo_root.git_path),
-        args,
-        DEFAULT_TIMEOUT_SECS,
+        &args,
+        ASKING_TIMEOUT_SECS,
     )?;
     if !amend && output.exit_code != Some(0) && nothing_to_commit(&output) {
         return Err(GitError::command("git commit", "nothing staged"));
@@ -493,11 +494,11 @@ pub fn push(
         return Err(GitError::NoUpstream);
     }
 
-    let output = run_git(
+    let output = run_git_asking(
         &repo_root.workspace,
         Some(&repo_root.git_path),
-        ["push"],
-        NETWORK_TIMEOUT_SECS,
+        &["push"],
+        ASKING_TIMEOUT_SECS,
     )?;
     ensure_success(&output, "git push failed")?;
 
@@ -960,19 +961,31 @@ fn status_label_for(c: char) -> String {
     }
 }
 
+/// `by_user`: they pressed the button, so git may ask them for a password.
 pub fn fetch(
     registry: &WorkspaceRegistry,
     repo_root: &str,
     workspace: &WorkspaceEnv,
+    by_user: bool,
 ) -> Result<()> {
     let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
     ensure_git_available(&repo_root.workspace)?;
-    let output = run_git(
-        &repo_root.workspace,
-        Some(&repo_root.git_path),
-        ["fetch", "--prune"],
-        NETWORK_TIMEOUT_SECS,
-    )?;
+    let args = ["fetch", "--prune"];
+    let output = if by_user {
+        run_git_asking(
+            &repo_root.workspace,
+            Some(&repo_root.git_path),
+            &args,
+            ASKING_TIMEOUT_SECS,
+        )?
+    } else {
+        run_git(
+            &repo_root.workspace,
+            Some(&repo_root.git_path),
+            args,
+            NETWORK_TIMEOUT_SECS,
+        )?
+    };
     ensure_success(&output, "git fetch failed")
 }
 
@@ -983,11 +996,11 @@ pub fn pull_ff_only(
 ) -> Result<()> {
     let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
     ensure_git_available(&repo_root.workspace)?;
-    let output = run_git(
+    let output = run_git_asking(
         &repo_root.workspace,
         Some(&repo_root.git_path),
-        ["pull", "--ff-only"],
-        NETWORK_TIMEOUT_SECS,
+        &["pull", "--ff-only"],
+        ASKING_TIMEOUT_SECS,
     )?;
     ensure_success(&output, "git pull --ff-only failed")
 }

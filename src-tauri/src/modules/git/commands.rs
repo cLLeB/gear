@@ -196,11 +196,12 @@ pub async fn git_commit(
 pub async fn git_fetch(
     repo_root: String,
     workspace: Option<WorkspaceEnv>,
+    by_user: Option<bool>,
     app: AppHandle,
 ) -> Result<(), String> {
     let workspace = WorkspaceEnv::from_option(workspace);
     blocking(app, move |r| {
-        operations::fetch(r, &repo_root, &workspace).map_err(Into::into)
+        operations::fetch(r, &repo_root, &workspace, by_user.unwrap_or(false)).map_err(Into::into)
     })
     .await
 }

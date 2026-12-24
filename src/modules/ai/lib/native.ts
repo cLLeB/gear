@@ -233,11 +233,14 @@ export const native = {
     command: string,
     cwd?: string | null,
     timeoutSecs?: number,
+    /** What the user started ("git push"): it may ask them for a password. */
+    askFor?: string,
   ) =>
     invoke<CommandOutput>("shell_run_command", {
       command,
       cwd: cwd ?? null,
       timeoutSecs: timeoutSecs ?? null,
+      askFor: askFor ?? null,
       workspace: currentWorkspaceEnv(),
     }),
 
@@ -365,9 +368,11 @@ export const native = {
       amend,
       workspace: currentWorkspaceEnv(),
     }),
-  gitFetch: (repoRoot: string) =>
+  /** `byUser`: they pressed the button, so git may ask them for a password. */
+  gitFetch: (repoRoot: string, byUser = false) =>
     invoke<void>("git_fetch", {
       repoRoot,
+      byUser,
       workspace: currentWorkspaceEnv(),
     }),
   gitPullFfOnly: (repoRoot: string) =>
