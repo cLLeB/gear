@@ -39,10 +39,7 @@ fn text_of(path: &std::path::Path) -> Option<String> {
         .ok()?
         .read_to_end(&mut bytes)
         .ok()?;
-    if bytes.iter().take(8_000).any(|b| *b == 0) {
-        return None;
-    }
-    String::from_utf8(bytes).ok()
+    super::encoding::decode_file(path, &bytes).map(|(text, _)| text)
 }
 
 fn changed_texts(root: &std::path::Path, known: &HashMap<String, String>) -> ChangedTexts {

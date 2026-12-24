@@ -6,13 +6,13 @@ use serde::Serialize;
 use tauri::Emitter;
 use tempfile::NamedTempFile;
 
+use super::encoding::{self, Charset};
 use super::to_canon;
 use crate::modules::workspace::{resolve_path, WorkspaceEnv};
 
 const MAX_READ_BYTES: u64 = 10 * 1024 * 1024; // 10 MB
 /// Ceiling for explicit "open anyway"; mirrored as FORCE_READ_LIMIT in useDocument.ts.
 const FORCE_MAX_READ_BYTES: u64 = 50 * 1024 * 1024;
-const BINARY_SNIFF_BYTES: usize = 8 * 1024;
 
 fn mtime_millis(meta: &std::fs::Metadata) -> u64 {
     meta.modified()
@@ -29,6 +29,9 @@ pub enum ReadResult {
         content: String,
         size: u64,
         mtime: u64,
+        /// Named only when it isn't plain UTF-8.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        encoding: Option<&'static str>,
     },
     Binary {
         size: u64,
@@ -83,21 +86,34 @@ pub fn fs_read_file(
         e.to_string()
     })?;
 
-    // Null-byte sniff on the first chunk. Not perfect (misses UTF-16 BOM
-    // cases) but catches the common "this is a PNG" mistake cheaply.
-    let sniff_len = bytes.len().min(BINARY_SNIFF_BYTES);
-    if bytes[..sniff_len].contains(&0) {
-        return Ok(ReadResult::Binary { size });
-    }
-
-    match String::from_utf8(bytes) {
-        Ok(content) => Ok(ReadResult::Text {
+    Ok(match encoding::decode_file(&p, &bytes) {
+        Some((content, charset)) => ReadResult::Text {
             content,
             size,
             mtime: mtime_millis(&meta),
-        }),
-        Err(_) => Ok(ReadResult::Binary { size }),
-    }
+            encoding: (charset != Charset::UTF8).then(|| charset.label()),
+        },
+        None => ReadResult::Binary { size },
+    })
+}
+
+/// Reads and writes this file in the encoding the user picked, until the app
+/// closes. None goes back to working it out from the file.
+#[tauri::command]
+pub fn fs_set_encoding(
+    path: String,
+    encoding: Option<String>,
+    workspace: Option<WorkspaceEnv>,
+) -> Result<(), String> {
+    let charset = match encoding {
+        Some(label) => {
+            Some(Charset::from_label(&label).ok_or_else(|| format!("unknown encoding {label}"))?)
+        }
+        None => None,
+    };
+    let target = resolve_path(&path, &WorkspaceEnv::from_option(workspace));
+    encoding::choose(target, charset);
+    Ok(())
 }
 
 #[derive(Serialize, Clone)]
@@ -137,7 +153,10 @@ pub fn fs_write_file(
     // the "before" state of every edit is recoverable.
     let before = std::fs::read(&target).ok();
 
-    write_atomic(&target, content.as_bytes()).map_err(|e| {
+    // A file keeps the encoding it had, whoever writes it.
+    let bytes = encoding::encode_file(&target, before.as_deref(), &content)?;
+
+    write_atomic(&target, &bytes).map_err(|e| {
         log::warn!("fs_write_file({}) failed: {e}", target.display());
         e.to_string()
     })?;
@@ -153,7 +172,7 @@ pub fn fs_write_file(
         workspace_root.as_deref(),
         &path,
         before,
-        content.as_bytes(),
+        &bytes,
         source.as_deref(),
     );
 

@@ -36,6 +36,9 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 getrandom = "0.3"
+# Files that are not UTF-8 (modules/fs/encoding.rs): Firefox's decoders and its guesser.
+encoding_rs = "0.8"
+chardetng = "0.1"
 gear-control-protocol = { path = "crates/gear-control-protocol" }
 portable-pty = "0.9"
 dirs = "6"

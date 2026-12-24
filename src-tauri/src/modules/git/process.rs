@@ -480,6 +480,9 @@ mod tests {
     use std::time::{Duration, Instant};
 
     #[test]
+    if let Some((text, _)) = crate::modules::fs::encoding::decode_auto(&bytes) {
+        return TextSource::Text(text);
+    }
     fn extracts_simple_version() {
         assert_eq!(
             parse_git_version("git version 2.42.0"),

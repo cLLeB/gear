@@ -4,12 +4,13 @@ import { toast } from "sonner";
 import { currentWorkspaceEnv } from "@/modules/workspace";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { getLaunchDir } from "@/lib/launchDir";
+import { noteEncoding, registerEncodingTarget } from "../encoding";
 import { dirtyEditors } from "./activeEditor";
 import { clearDraft, loadDraft, saveDraft, shouldBackup } from "./drafts";
 import { detectEol, type Eol, normalizeToLf, restoreEol } from "./eol";
 
 type ReadResult =
-  | { kind: "text"; content: string; size: number; mtime: number }
+  | { kind: "text"; content: string; size: number; mtime: number; encoding?: string }
   | { kind: "binary"; size: number }
   | { kind: "toolarge"; size: number; limit: number };
 
@@ -123,6 +124,11 @@ export function useDocument({ path, onDirtyChange }: Options) {
     if (!stillDirty) void clearDraft(path);
   }, [path]);
 
+  useEffect(() => {
+    if (path === "") return;
+    return registerEncodingTarget(path, { isDirty, reload: () => setReloadCounter((n) => n + 1), write: writeToDisk });
+  }, [path, isDirty, writeToDisk]);
+
   // False when the write was withheld because the file changed on disk since
   // load; overwriting is then an explicit user action from the toast.
   const saveNow = useCallback(async (): Promise<boolean> => {
@@ -181,6 +187,7 @@ export function useDocument({ path, onDirtyChange }: Options) {
       .then(async (res) => {
         if (cancelled) return;
         if (res.kind === "text") {
+          noteEncoding(path, res.encoding);
           eolRef.current = detectEol(res.content);
           diskMtimeRef.current = res.mtime;
           const content = normalizeToLf(res.content);
@@ -267,6 +274,7 @@ export function useDocument({ path, onDirtyChange }: Options) {
         // Re-check dirty: typing can start while the read is in flight, and the
         // reload must never clobber those fresh edits. Compare in LF space.
         if (dirtyRef.current) return;
+        if (res.kind === "text") noteEncoding(path, res.encoding);
         if (res.kind === "text" && normalizeToLf(res.content) !== savedRef.current) {
           if (takeIn && docRef.current.status === "ready" && !forcedPathRef.current) {
             const before = { text: savedRef.current, eol: eolRef.current, mtime: diskMtimeRef.current };

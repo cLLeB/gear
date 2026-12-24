@@ -18,6 +18,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { LspStatusPill } from "@/modules/lsp";
 import { CwdBreadcrumb } from "./CwdBreadcrumb";
+import { EncodingPicker } from "./EncodingPicker";
 import { LanguagePicker } from "./LanguagePicker";
 import { RunConfigPicker } from "./RunConfigPicker";
 import { RunStatusItem } from "@/modules/run/RunStatusItem";
@@ -154,6 +155,7 @@ export function StatusBar({
             needsTrust={runNeedsTrust}
           />
         )}
+        {editorLanguage != null && filePath && <EncodingPicker path={filePath} />}
         {editorLanguage != null && onSetEditorLanguage && (
           <LanguagePicker
             language={editorLanguage}

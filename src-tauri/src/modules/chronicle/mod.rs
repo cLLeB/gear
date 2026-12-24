@@ -226,5 +226,7 @@ pub fn chronicle_restore_file(
     let w = state.workspace(&workspace_root)?;
     let bytes = snapshot::reconstruct_file(&w.store, &w.blobs, &file_path, at_ts)?
         .ok_or_else(|| "no snapshot at or before timestamp".to_string())?;
-    String::from_utf8(bytes).map_err(|_| "binary file".to_string())
+    crate::modules::fs::encoding::decode_file(std::path::Path::new(&file_path), &bytes)
+        .map(|(text, _)| text)
+        .ok_or_else(|| "binary file".to_string())
 }
