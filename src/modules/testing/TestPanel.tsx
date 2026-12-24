@@ -105,7 +105,16 @@ export function TestPanel() {
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    if (!useTestingStore.getState().files.length) void discoverTests();
+    // Shown from the last session, the panel can be up before the folder is known.
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = () => {
+      if (useTestingStore.getState().files.length) return;
+      if (app().workspaceRoot()) void discoverTests();
+      else if (tries++ < 30) timer = setTimeout(look, 500);
+    };
+    look();
+    return () => clearTimeout(timer);
   }, []);
 
   const frameworks = useMemo(() => [...new Set(files.map((f) => f.framework))] as Framework[], [files]);
