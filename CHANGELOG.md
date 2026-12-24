@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.1.21](https://github.com/cLLeB/gear/compare/v0.1.20...v0.1.21) (2026-12-24)
+
+
+### Features
+
+* **editor:** open and save files in any encoding ([fc39822](https://github.com/cLLeB/gear/commit/fc39822057b222cf65fe5c5372e9aa40307f467f))
+* **git:** ask for passwords, passphrases and new hosts ([b523c9a](https://github.com/cLLeB/gear/commit/b523c9a7ce67c6e9580d2d2d9a40cd75b4b88b8d))
+* **power:** keep the computer awake while an AI works ([860409a](https://github.com/cLLeB/gear/commit/860409a018dec83ab4b1708afd1529c95d64f4ad))
+* **settings:** sync settings between computers ([a14ddae](https://github.com/cLLeB/gear/commit/a14ddae86ae594b3a43b5d44df1d9d6a1cf99e67))
+* **testing:** rerun tests when code changes ([a28aa0b](https://github.com/cLLeB/gear/commit/a28aa0b5e724178e5c77eb265c0358893095a23a))
+* **voice:** talk with the AI hands-free ([9dae7ce](https://github.com/cLLeB/gear/commit/9dae7ce53d139054e0c22bde4d68463d9e2191a4))
+
+
+### Bug Fixes
+
+* **testing:** find tests when the panel opens with the app ([c68ff54](https://github.com/cLLeB/gear/commit/c68ff5424ff2f722cc4950dcd79f8488dc3c5332))
+
 ## [0.1.20](https://github.com/cLLeB/gear/compare/v0.1.19...v0.1.20) (2026-12-23)
 
 
