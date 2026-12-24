@@ -157,6 +157,9 @@ jobs:
           # Pin the sidecar's target so a host-arch guess can't ship the wrong
           # helper (e.g. an arm64 CLI inside an x86_64 bundle).
           GEAR_CLI_TARGET: ${{ matrix.cli-target }}
+          # Node takes its heap limit from the machine: 2 GB on the small macOS
+          # runners, which bundling the front end outgrew. The others get 4 GB.
+          NODE_OPTIONS: --max-old-space-size=4096
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
