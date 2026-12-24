@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
 import { useChatStore } from "@/modules/ai/store/chatStore";
 import { openSettingsWindow } from "@/modules/settings/openSettingsWindow";
 import { usePreferencesStore } from "@/modules/settings/preferences";
-import { setVoiceEngine, setVoiceLanguage } from "@/modules/settings/store";
+import { setSpeechRate, setSpeechVoice, setVoiceEngine, setVoiceLanguage } from "@/modules/settings/store";
+import { listVoices, stopSpeaking, trySpeech } from "./speak";
 import { cloudProvider, languageName, languagesFor, SYSTEM_NAME, type SystemVoice, systemVoice, type VoiceEngine } from "./engines";
 import type { Voice } from "./useVoice";
 import { installWhisper, removeWhisper, useWhisper, WHISPER_DOWNLOAD_MB, whisperSupported } from "./whisper";
@@ -179,6 +180,40 @@ function VoiceChooser({ canRecord, onDone }: { canRecord: boolean; onDone: () =>
           </button>
         )}
       </div>
+      <SpokenReplies />
+    </div>
+  );
+}
+
+/** Who reads the replies, and how fast. */
+function SpokenReplies() {
+  const voice = usePreferencesStore((s) => s.speechVoice);
+  const rate = usePreferencesStore((s) => s.speechRate);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  useEffect(() => {
+    void listVoices().then(setVoices);
+    return () => stopSpeaking();
+  }, []);
+  if (!voices.length) return null;
+  const select = "h-6 rounded-md border border-border/60 bg-background px-1.5 text-[11px] text-foreground outline-none";
+  return (
+    <div className="flex items-center gap-2 px-2 pb-1 text-[11px] text-muted-foreground">
+      <span className="shrink-0">Replies</span>
+      <select value={voice} aria-label="Voice that reads replies" onChange={(e) => void setSpeechVoice(e.target.value).then(trySpeech)} className={cn(select, "min-w-0 flex-1")} data-speech-voice>
+        <option value="">Voice for my language</option>
+        {voices.map((v) => (
+          <option key={v.voiceURI} value={v.voiceURI}>
+            {v.name}
+          </option>
+        ))}
+      </select>
+      <select value={rate} aria-label="Reading speed" onChange={(e) => void setSpeechRate(Number(e.target.value)).then(trySpeech)} className={cn(select, "shrink-0")} data-speech-rate>
+        {[0.8, 1, 1.2, 1.4, 1.7, 2].map((r) => (
+          <option key={r} value={r}>
+            {r}×
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

@@ -51,7 +51,7 @@ let loaded = false;
 export function titleFor(items: Item[]): string {
   const first = items.find((i) => i.kind === "user");
   if (!first || first.kind !== "user") return "New conversation";
-  const text = first.text.replace(/^\(I have [^)]*\)\n(?:(```|~~~~)\n[\s\S]*?\n\1\n)?\n?/, "").trim();
+  const text = first.text.replace(/<note>[\s\S]*?<\/note>\n*/g, "").replace(/^\(I have [^)]*\)\n(?:(```|~~~~)\n[\s\S]*?\n\1\n)?\n?/, "").trim();
   const line = text.split("\n")[0] ?? "";
   return line.length > 80 ? `${line.slice(0, 79)}…` : line || "New conversation";
 }

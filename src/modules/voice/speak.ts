@@ -39,7 +39,74 @@ export function chunks(text: string, max = 220): string[] {
   return out.filter(Boolean);
 }
 
+/** Voices on this computer; some systems list them only a moment after the first ask. */
+export function listVoices(): Promise<SpeechSynthesisVoice[]> {
+  if (!canSpeak()) return Promise.resolve([]);
+  const now = speechSynthesis.getVoices();
+  if (now.length) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const done = () => resolve(speechSynthesis.getVoices());
+    speechSynthesis.addEventListener("voiceschanged", done, { once: true });
+    setTimeout(done, 1500);
+  });
+}
+
+/** The voice the user picked, else one that speaks their language. */
+function chosenVoice(): SpeechSynthesisVoice | undefined {
+  const { speechVoice, voiceLanguage } = usePreferencesStore.getState();
+  const all = speechSynthesis.getVoices();
+  const base = voiceLanguage.split("-")[0].toLowerCase();
+  return (speechVoice ? all.find((v) => v.voiceURI === speechVoice) : undefined) ?? (base ? all.find((v) => v.lang.toLowerCase().startsWith(base)) : undefined);
+}
+
+/** Pieces handed to the engine and not finished yet, and when that last changed. */
+let waiting = 0;
+let moved = 0;
+/** Bumped when speech is stopped, so late events of stopped pieces don't count. */
+let run = 0;
+
+function utter(part: string, onDone?: () => void): void {
+  const mine = run;
+  const u = new SpeechSynthesisUtterance(part);
+  const voice = chosenVoice();
+  if (voice) u.voice = voice;
+  u.rate = usePreferencesStore.getState().speechRate;
+  waiting++;
+  moved = Date.now();
+  let over = false;
+  const end = () => {
+    if (over || mine !== run) return;
+    over = true;
+    waiting--;
+    moved = Date.now();
+    onDone?.();
+  };
+  u.onend = end;
+  u.onerror = end;
+  speechSynthesis.speak(u);
+}
+
+/** Adds text to what is being read. */
+export function sayMore(markdown: string): void {
+  if (canSpeak()) for (const p of chunks(toSpeech(markdown))) utter(p);
+}
+
+/** Lets the user hear the voice and speed they just picked. */
+export function trySpeech(): void {
+  stopSpeaking();
+  sayMore("This is how replies will sound.");
+}
+
+/** Whether anything is still being read, or about to be. */
+export function isSpeaking(): boolean {
+  if (!waiting) return false;
+  // An engine that dropped a piece without saying so would keep us waiting forever.
+  return speechSynthesis.speaking || speechSynthesis.pending || Date.now() - moved < 1500;
+}
+
 export function stopSpeaking(): void {
+  run++;
+  waiting = 0;
   if (canSpeak()) speechSynthesis.cancel();
   useSpeech.setState({ speaking: null });
 }
@@ -52,14 +119,6 @@ export function toggleSpeech(id: string, markdown: string): void {
   if (was === id) return;
   const parts = chunks(toSpeech(markdown));
   if (!parts.length) return;
-  const lang = usePreferencesStore.getState().voiceLanguage;
-  const voice = lang ? speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang.split("-")[0].toLowerCase())) : undefined;
   useSpeech.setState({ speaking: id });
-  parts.forEach((p, i) => {
-    const u = new SpeechSynthesisUtterance(p);
-    if (voice) u.voice = voice;
-    if (i === parts.length - 1) u.onend = () => useSpeech.getState().speaking === id && useSpeech.setState({ speaking: null });
-    u.onerror = () => useSpeech.getState().speaking === id && useSpeech.setState({ speaking: null });
-    speechSynthesis.speak(u);
-  });
+  parts.forEach((p, i) => utter(p, i === parts.length - 1 ? () => useSpeech.setState({ speaking: null }) : undefined));
 }

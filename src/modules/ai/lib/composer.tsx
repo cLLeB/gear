@@ -7,12 +7,14 @@ import {
   useState,
 } from "react";
 import { appendSpeech } from "@/modules/voice/engines";
+import { type Conversation, inConversation, type ReplyView, SPOKEN_NOTE, takeCutIn, useConversationLoop } from "@/modules/voice/conversation";
 import { useVoice, type Voice } from "@/modules/voice/useVoice";
 import { expandSnippetTokens, type Snippet } from "../lib/snippets";
 import { tryRunSlashCommand, type SlashCommandMeta } from "./slashCommands";
 import { getOrCreateChat, useChatStore } from "../store/chatStore";
 import { useSnippetsStore } from "../store/snippetsStore";
 import { useAcpStore } from "../acp/store";
+import { useAskStore } from "../store/askStore";
 import { enqueue } from "../store/queueStore";
 import type { UIMessage } from "ai";
 import { noteStopped } from "./autoCheck";
@@ -58,6 +60,7 @@ type ComposerCtx = {
   submit: () => void;
   stop: () => void;
   voice: Voice;
+  conversation: Conversation;
   canSend: boolean;
   /** The open file sent along as context, or null (none open, or dismissed for it). */
   ambient: string | null;
@@ -67,6 +70,39 @@ type ComposerCtx = {
 const Ctx = createContext<ComposerCtx | null>(null);
 
 const DRAFT_KEY = "gear.ai.draft";
+
+/** The chat in front of the user, as the voice conversation follows it. */
+function replyView(): ReplyView {
+  const acp = useAcpStore.getState();
+  if (acp.engine !== "gear") {
+    const from = acp.items.map((i) => i.kind).lastIndexOf("user") + 1;
+    return {
+      chat: `${acp.engine}:${acp.viewing ?? ""}`,
+      turn: String(acp.items.filter((i) => i.kind === "user").length),
+      text: acp.items
+        .slice(from)
+        .flatMap((i) => (i.kind === "agent" ? [i.text] : []))
+        .join("\n\n"),
+      busy: acp.status === "working" || acp.status === "starting",
+      waiting: acp.permissions.length ? "approval" : null,
+      failed: acp.status === "error" || acp.status === "signin",
+    };
+  }
+  const { activeSessionId, agentMeta } = useChatStore.getState();
+  const messages = activeSessionId ? getOrCreateChat(activeSessionId, true).messages : [];
+  const from = messages.map((m) => m.role).lastIndexOf("user") + 1;
+  return {
+    chat: activeSessionId ?? "",
+    turn: String(messages.filter((m) => m.role === "user").length),
+    text: messages
+      .slice(from)
+      .flatMap((m) => m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])))
+      .join("\n\n"),
+    busy: agentMeta.status === "thinking" || agentMeta.status === "streaming",
+    waiting: agentMeta.status !== "awaiting-approval" ? null : useAskStore.getState().pending.length ? "question" : "approval",
+    failed: agentMeta.status === "error",
+  };
+}
 
 export function useComposer(): ComposerCtx {
   const ctx = useContext(Ctx);
@@ -184,10 +220,21 @@ export function AiComposerProvider({ children }: ProviderProps) {
   }, [pendingSelections, consumeSelections]);
 
   const voice = useVoice({
+    handsFree: inConversation,
+    cutIn: takeCutIn,
     onResult: (transcript: string) => {
+      conversation.onWords();
       setValue((v) => appendSpeech(v, transcript));
       requestAnimationFrame(() => textareaRef.current?.focus());
     },
+  });
+
+  const conversation: Conversation = useConversationLoop({
+    voice,
+    draft: value,
+    clearDraft: () => setValue(""),
+    submit: () => submitRef.current(),
+    reply: replyView,
   });
 
   const addFiles = async (list: Iterable<File> | null) => {
@@ -424,6 +471,7 @@ export function AiComposerProvider({ children }: ProviderProps) {
       : "";
     const composed = [
       note,
+      inConversation() ? SPOKEN_NOTE : "",
       commandMarker ?? "",
       allSnippetBlocks.join("\n\n"),
       selectionBlocks.join("\n\n"),
@@ -526,6 +574,15 @@ export function AiComposerProvider({ children }: ProviderProps) {
       pickedSnippets.length > 0 ||
       pickedCommands.length > 0);
 
+  const send = () => {
+    // Sending ends dictation, so later words don't land in the emptied box.
+    voice.cancel();
+    submit();
+    conversation.onSent();
+  };
+  const submitRef = useRef(send);
+  submitRef.current = send;
+
   const ctx: ComposerCtx = {
     textareaRef,
     value,
@@ -542,13 +599,10 @@ export function AiComposerProvider({ children }: ProviderProps) {
     addCommand,
     removeCommand,
     isBusy,
-    // Sending ends dictation, so later words don't land in the emptied box.
-    submit: () => {
-      voice.cancel();
-      submit();
-    },
+    submit: send,
     stop,
     voice,
+    conversation,
     canSend,
     ambient,
     dismissAmbient,

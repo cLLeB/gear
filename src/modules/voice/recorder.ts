@@ -7,14 +7,49 @@ export function canRecord(): boolean {
 }
 
 export interface Recording {
+  /** Loudness right now (RMS, 0 to 1). */
+  level(): number;
   /** Ends the recording and returns the audio. */
   stop(): Promise<Blob>;
   /** Ends it and throws the audio away. */
   cancel(): void;
 }
 
+const openMicrophone = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+
+/** Measures how loud a microphone stream is. */
+function meter(stream: MediaStream): { level: () => number; close: () => void } {
+  const ctx = new AudioContext();
+  const node = ctx.createAnalyser();
+  node.fftSize = 1024;
+  ctx.createMediaStreamSource(stream).connect(node);
+  const buf = new Float32Array(node.fftSize);
+  return {
+    level: () => {
+      node.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (const v of buf) sum += v * v;
+      return Math.sqrt(sum / buf.length);
+    },
+    close: () => void ctx.close().catch(() => {}),
+  };
+}
+
+/** Listens to loudness only: nothing is recorded or recognised. Returns how to stop. */
+export async function watchLevel(onLevel: (level: number) => void): Promise<() => void> {
+  const stream = await openMicrophone();
+  const m = meter(stream);
+  const t = setInterval(() => onLevel(m.level()), 50);
+  return () => {
+    clearInterval(t);
+    m.close();
+    for (const track of stream.getTracks()) track.stop();
+  };
+}
+
 export async function record(): Promise<Recording> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const stream = await openMicrophone();
+  const m = meter(stream);
   const mimeType = MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m));
   // Speech needs little: 32 kbit/s keeps a minute near 250 KB.
   const rec = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32_000 });
@@ -22,12 +57,16 @@ export async function record(): Promise<Recording> {
   rec.ondataavailable = (e) => {
     if (e.data.size > 0) chunks.push(e.data);
   };
-  const release = () => stream.getTracks().forEach((t) => t.stop());
+  const release = () => {
+    m.close();
+    stream.getTracks().forEach((t) => t.stop());
+  };
   const ended = new Promise<void>((r) => {
     rec.onstop = () => r();
   });
   rec.start();
   return {
+    level: m.level,
     stop: async () => {
       if (rec.state !== "inactive") rec.stop();
       await ended;

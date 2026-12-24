@@ -30,6 +30,8 @@ import { AgentSwitcher } from "./AgentSwitcher";
 import { loadLibrary, useLibrary } from "../custom/library";
 import { AttachMenu } from "./AttachMenu";
 import { cycleGearMode, GearModePicker } from "./GearModePicker";
+import { useConversation } from "@/modules/voice/conversation";
+import { ConversationBar, ConversationButton } from "@/modules/voice/ConversationBar";
 import { VoiceButton, VoiceStatus } from "@/modules/voice/VoiceButton";
 import { ModePicker } from "../acp/ModePicker";
 import { EffortDropdown, ModelDropdown } from "./AiStatusBarControls";
@@ -115,6 +117,7 @@ export function AiInputBar({ inPanel = false }: { inPanel?: boolean } = {}) {
 
 function ComposerBar({ inPanel }: { inPanel: boolean }) {
   const c = useComposer();
+  const talking = useConversation((s) => s.on);
   const snippets = useSnippetsStore((s) => s.snippets);
   const workspaceRoot = useChatStore((s) => s.live.getWorkspaceRoot());
   const selectedModelId = useChatStore((s) => s.selectedModelId);
@@ -590,7 +593,8 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                   {engine === "gear" && <ModelDropdown />}
                   {engine === "gear" && <EffortDropdown />}
                   <div className="flex-1" />
-                  <VoiceButton voice={c.voice} />
+                  {!talking && <VoiceButton voice={c.voice} />}
+                  {!talking && <ConversationButton conversation={c.conversation} />}
                   {c.isBusy && (
                     <Button type="button" size="icon" variant="secondary" onClick={c.stop} className="size-7 shrink-0 rounded-lg" aria-label="Stop" title="Stop">
                       <HugeiconsIcon icon={StopIcon} size={13} />
@@ -627,7 +631,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
           )}
         </Popover>
 
-        <VoiceStatus voice={c.voice} />
+        {talking ? <ConversationBar conversation={c.conversation} voice={c.voice} /> : <VoiceStatus voice={c.voice} />}
       </div>
     </div>
   );

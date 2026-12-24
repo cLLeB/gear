@@ -19,6 +19,7 @@ import { useAcpStore } from "@/modules/ai/acp/store";
 import { originRoot } from "@/modules/ai/lib/sessionPlace";
 import { useChatStore } from "@/modules/ai/store/chatStore";
 import { inputBox, quickPick } from "@/modules/quick-pick";
+import { toggleConversation } from "@/modules/voice/conversation";
 import { forgetTokens, loadTokens } from "./auth";
 import { importMcpServers } from "./importServers";
 import { approveServers, ensureMcp, restartMcp, serverUrl, signInTo, useMcpStore } from "./manager";
@@ -180,6 +181,10 @@ export const MCP_ACTIONS = [
     const on = !useSuggestion.getState().on;
     setSuggestions(on);
     toast.success(on ? "Suggestions are on" : "Suggestions are off", { description: on ? "After a reply, the message box offers what you may say next. Tab takes it." : undefined });
+  } },
+  { id: "ai.talk", label: "AI: Talk with it hands-free (start or end)", keywords: ["voice", "speech", "conversation", "call", "speak", "microphone", "aloud"], run: () => {
+    useChatStore.getState().openMini();
+    toggleConversation();
   } },
   { id: "ai.recap", label: "AI: Recap this chat", keywords: ["summary", "status", "where", "resume", "catch up"], run: async () => {
     useChatStore.getState().openMini();

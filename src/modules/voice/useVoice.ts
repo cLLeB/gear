@@ -6,6 +6,7 @@ import { usePreferencesStore } from "@/modules/settings/preferences";
 import { cloudProvider, explainVoiceError, resolveLanguage, systemVoice, type VoiceEngine } from "./engines";
 import { canRecord, peak, record, toSamples } from "./recorder";
 import { startSystem } from "./systemSession";
+import { utteranceGate } from "./turns";
 import { transcribeWhisper, useWhisper } from "./whisper";
 
 type State = "idle" | "starting" | "recording" | "transcribing";
@@ -22,7 +23,10 @@ interface Live {
   cancel: () => void;
 }
 
-export function useVoice({ onResult }: { onResult: (text: string) => void }) {
+/** Hands-free, a recording nobody speaks into is started over this often, to keep it small. */
+const EMPTY_RECORDING_MS = 45_000;
+
+export function useVoice({ onResult, handsFree, cutIn }: { onResult: (text: string) => void; /** Recordings end by themselves when the user stops talking. */ handsFree?: () => boolean; /** The user is talking already, over this much noise. */ cutIn?: () => number | null }) {
   const engine = usePreferencesStore((s) => s.voiceEngine);
   const hasCloudKey = useChatStore((s) => cloudProvider(s.apiKeys) !== null);
   const whisperReady = useWhisper((s) => s.status === "ready");
@@ -35,6 +39,10 @@ export function useVoice({ onResult }: { onResult: (text: string) => void }) {
   const turn = useRef(0);
   const deliver = useRef(onResult);
   deliver.current = onResult;
+  const free = useRef(handsFree);
+  free.current = handsFree;
+  const already = useRef(cutIn);
+  already.current = cutIn;
 
   const ready = engine === "system" || (engine === "cloud" && hasCloudKey) || (engine === "whisper" && whisperReady);
 
@@ -88,7 +96,16 @@ export function useVoice({ onResult }: { onResult: (text: string) => void }) {
 
     async function startRecording(kind: Exclude<VoiceEngine, "system">): Promise<Live> {
       const rec = await record();
+      let watch: ReturnType<typeof setInterval> | undefined;
+      let heard = false;
       const stop = async () => {
+        clearInterval(watch);
+        // Hands-free and nobody spoke: nothing to send off.
+        if (free.current?.() && !heard) {
+          rec.cancel();
+          if (current()) finish(null);
+          return;
+        }
         setState("transcribing");
         try {
           const audio = await rec.stop();
@@ -103,12 +120,34 @@ export function useVoice({ onResult }: { onResult: (text: string) => void }) {
           }
           if (!current()) return;
           if (text.trim()) deliver.current(text.trim());
-          finish(text.trim() ? null : "No speech was heard.");
+          finish(text.trim() || free.current?.() ? null : "No speech was heard.");
         } catch (e) {
           if (current()) finish(errorCode(e));
         }
       };
-      return { stop: () => void stop(), cancel: rec.cancel };
+      if (free.current?.()) {
+        const over = already.current?.() ?? null;
+        heard = over !== null;
+        const gate = utteranceGate(over);
+        const began = Date.now();
+        watch = setInterval(() => {
+          const now = Date.now();
+          const e = gate.feed(rec.level(), now);
+          if (e === "start") heard = true;
+          if (e === "end" || (!heard && now - began > EMPTY_RECORDING_MS)) void stop();
+        }, 50);
+      }
+      return {
+        stop: () => {
+          // Pressed by the user: whatever was recorded counts.
+          heard = true;
+          void stop();
+        },
+        cancel: () => {
+          clearInterval(watch);
+          rec.cancel();
+        },
+      };
     }
   }, [engine, ready, finish]);
 

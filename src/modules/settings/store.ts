@@ -125,6 +125,10 @@ export type Preferences = {
   voiceEngine: VoiceEnginePref;
   /** Language spoken, as a BCP-47 tag; "" follows the computer. */
   voiceLanguage: string;
+  /** Voice that reads replies aloud (its voiceURI); "" picks one for the language. */
+  speechVoice: string;
+  /** How fast replies are read; 1 is the voice's own pace. */
+  speechRate: number;
   /** Most tool steps the agent takes in one turn before pausing. */
   agentMaxSteps: number;
   vimMode: boolean;
@@ -218,6 +222,8 @@ const KEY_OPENROUTER_MODEL_ID = "openrouterModelId";
 const KEY_REASONING_EFFORT = "reasoningEffort";
 const KEY_VOICE_ENGINE = "voiceEngine";
 const KEY_VOICE_LANGUAGE = "voiceLanguage";
+const KEY_SPEECH_VOICE = "speechVoice";
+const KEY_SPEECH_RATE = "speechRate";
 const KEY_AGENT_MAX_STEPS = "agentMaxSteps";
 const KEY_FAVORITE_MODELS = "favoriteModelIds";
 const KEY_RECENT_MODELS = "recentModelIds";
@@ -318,6 +324,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   reasoningEffort: "auto",
   voiceEngine: "",
   voiceLanguage: "",
+  speechVoice: "",
+  speechRate: 1,
   agentMaxSteps: 150,
   favoriteModelIds: [],
   recentModelIds: [],
@@ -442,6 +450,8 @@ export async function loadPreferences(): Promise<Preferences> {
       get<VoiceEnginePref>(KEY_VOICE_ENGINE) ?? DEFAULT_PREFERENCES.voiceEngine,
     voiceLanguage:
       get<string>(KEY_VOICE_LANGUAGE) ?? DEFAULT_PREFERENCES.voiceLanguage,
+    speechVoice: get<string>(KEY_SPEECH_VOICE) ?? DEFAULT_PREFERENCES.speechVoice,
+    speechRate: get<number>(KEY_SPEECH_RATE) ?? DEFAULT_PREFERENCES.speechRate,
     reasoningEffort:
       get<EffortLevel>(KEY_REASONING_EFFORT) ?? DEFAULT_PREFERENCES.reasoningEffort,
     agentMaxSteps:
@@ -707,6 +717,14 @@ export async function setVoiceEngine(value: VoiceEnginePref): Promise<void> {
 
 export async function setVoiceLanguage(value: string): Promise<void> {
   await writePref(KEY_VOICE_LANGUAGE, value);
+}
+
+export async function setSpeechVoice(value: string): Promise<void> {
+  await writePref(KEY_SPEECH_VOICE, value);
+}
+
+export async function setSpeechRate(value: number): Promise<void> {
+  await writePref(KEY_SPEECH_RATE, value);
 }
 
 export async function setReasoningEffort(value: EffortLevel): Promise<void> {
@@ -998,6 +1016,8 @@ export async function onPreferencesChange(
     [KEY_REASONING_EFFORT]: "reasoningEffort",
     [KEY_VOICE_ENGINE]: "voiceEngine",
     [KEY_VOICE_LANGUAGE]: "voiceLanguage",
+    [KEY_SPEECH_VOICE]: "speechVoice",
+    [KEY_SPEECH_RATE]: "speechRate",
     [KEY_AGENT_MAX_STEPS]: "agentMaxSteps",
     [KEY_FAVORITE_MODELS]: "favoriteModelIds",
     [KEY_RECENT_MODELS]: "recentModelIds",
