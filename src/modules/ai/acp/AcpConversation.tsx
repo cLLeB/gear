@@ -154,6 +154,16 @@ function StatusPill({ status }: { status: ToolItem["status"] }) {
   return <HugeiconsIcon icon={CheckmarkCircle02Icon} size={13} className="shrink-0 text-emerald-500" aria-label="done" />;
 }
 
+/** A picture a tool returned; click for full size. */
+function Picture({ src }: { src: string }) {
+  const [big, setBig] = useState(false);
+  return (
+    <button type="button" className={cn("block overflow-hidden rounded-lg border border-border/60", big ? "cursor-zoom-out" : "cursor-zoom-in")} onClick={() => setBig(!big)} title={big ? "Smaller" : "Full size"}>
+      <img src={src} alt="" className={cn("block", big ? "w-full" : "max-h-48 max-w-full object-contain")} data-acp-picture />
+    </button>
+  );
+}
+
 /** Shown in the card; longer output opens whole in the text viewer. */
 const OUTPUT_SHOWN = 8000;
 
@@ -172,7 +182,8 @@ function ToolOutput({ title, text }: { title: string; text: string }) {
 }
 
 function ToolView({ t }: { t: ToolItem }) {
-  const hasBody = t.diffs.length > 0 || !!t.text || t.locations.length > 0;
+  const pictures = t.images ?? [];
+  const hasBody = t.diffs.length > 0 || !!t.text || t.locations.length > 0 || pictures.length > 0;
   const [open, setOpen] = useState(t.diffs.length > 0);
   const first = t.diffs[0];
   return (
@@ -182,6 +193,7 @@ function ToolView({ t }: { t: ToolItem }) {
           <HugeiconsIcon icon={TOOL_ICON[t.toolKind] ?? AiMagicIcon} size={12} />
         </span>
         <span className="min-w-0 flex-1 truncate text-[12px] font-medium">{t.title}</span>
+        {!open && pictures[0] && <img src={`data:${pictures[0].mimeType};base64,${pictures[0].data}`} alt="" className="h-5 max-w-12 shrink-0 rounded border border-border/60 object-cover" data-acp-thumb />}
         {first && <DiffStat d={first} />}
         <StatusPill status={t.status} />
         {hasBody && <HugeiconsIcon icon={open ? ArrowDown01Icon : ArrowRight01Icon} size={12} className="shrink-0 text-muted-foreground" />}
@@ -200,6 +212,9 @@ function ToolView({ t }: { t: ToolItem }) {
           )}
           {t.diffs.map((d, i) => (
             <DiffView key={i} d={d} />
+          ))}
+          {pictures.map((p, i) => (
+            <Picture key={i} src={`data:${p.mimeType};base64,${p.data}`} />
           ))}
           {t.text && <ToolOutput title={t.title} text={unfence(t.text)} />}
         </div>

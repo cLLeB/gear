@@ -134,6 +134,8 @@ export interface ToolItem {
   diffs: DiffContent[];
   text: string;
   locations: { path: string; line?: number | null }[];
+  /** Pictures the tool returned (a screenshot it read or took); not saved with the chat. */
+  images?: { mimeType: string; data: string }[];
 }
 
 export type Item =
@@ -156,6 +158,9 @@ function toolText(content: ToolCallContent[] | null | undefined): string {
     .filter(Boolean)
     .join("\n");
 }
+
+const imagesOf = (content: ToolCallContent[] | null | undefined): { mimeType: string; data: string }[] =>
+  (content ?? []).flatMap((c) => (c.type === "content" && c.content.type === "image" && typeof c.content.data === "string" && typeof c.content.mimeType === "string" ? [{ mimeType: c.content.mimeType, data: c.content.data }] : []));
 
 const diffsOf = (content: ToolCallContent[] | null | undefined): DiffContent[] => (content ?? []).filter((c): c is DiffContent => c.type === "diff");
 
@@ -192,6 +197,8 @@ export function applyUpdate(items: Item[], u: SessionUpdate): Item[] {
         text: t.content ? toolText(t.content) : (prev?.text ?? ""),
         locations: t.locations ?? prev?.locations ?? [],
       };
+      const images = t.content ? imagesOf(t.content) : [];
+      if (images.length || prev?.images) next.images = images.length ? images : prev?.images;
       if (i < 0) return [...items, next];
       return [...items.slice(0, i), next, ...items.slice(i + 1)];
     }

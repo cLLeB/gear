@@ -42,6 +42,9 @@ describe("agent conversation history", () => {
   it("trims huge tool output but keeps every message", () => {
     const big: Item = { kind: "tool", id: "t", title: "Run", toolKind: "execute", status: "completed", diffs: [], text: "x".repeat(500_000), locations: [] };
     expect(compact([big], 400_000)[0]).toMatchObject({ text: "x".repeat(2000) });
+    // Pictures are never saved.
+    const pic: Item = { kind: "tool", id: "p", title: "Read a.png", toolKind: "read", status: "completed", diffs: [], text: "", locations: [], images: [{ mimeType: "image/png", data: "x".repeat(1000) }] };
+    expect(compact([pic])[0]).not.toHaveProperty("images", expect.anything());
     const many: Item[] = Array.from({ length: 1000 }, (_, i) => ({ kind: "user", text: `message ${i} ${"y".repeat(500)}` }));
     expect(compact(many, 100_000)).toHaveLength(1000);
   });

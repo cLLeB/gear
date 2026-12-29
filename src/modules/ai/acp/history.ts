@@ -57,7 +57,9 @@ export function titleFor(items: Item[]): string {
 }
 
 /** Huge tool output and diffs are trimmed; every message is kept. */
-export function compact(items: Item[], maxChars = MAX_CHARS): Item[] {
+export function compact(all: Item[], maxChars = MAX_CHARS): Item[] {
+  // Pictures are shown live only: a few screenshots would fill the whole budget.
+  const items = all.map((i) => (i.kind === "tool" && i.images ? { ...i, images: undefined } : i));
   if (JSON.stringify(items).length <= maxChars) return items;
   const out = items.map((i) => (i.kind === "tool" ? { ...i, text: i.text.slice(0, 2000), diffs: i.diffs.slice(0, 3) } : i));
   if (JSON.stringify(out).length <= maxChars) return out;

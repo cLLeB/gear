@@ -7,6 +7,15 @@ const { sliceLines } = await import("./client");
 const fold = (updates: SessionUpdate[], start: Item[] = []) => updates.reduce(applyUpdate, start);
 
 describe("ACP conversation reducer", () => {
+  it("keeps the picture a tool returned through its later updates", () => {
+    const shot = { type: "content", content: { type: "image", data: "iVBORw0", mimeType: "image/png" } };
+    const items = fold([
+      { sessionUpdate: "tool_call", toolCallId: "t1", title: "Read File", kind: "read", status: "pending", content: [] },
+      { sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed", content: [shot] } as SessionUpdate,
+      { sessionUpdate: "tool_call_update", toolCallId: "t1", title: "Read shot.png" },
+    ]);
+    expect(items[0]).toMatchObject({ title: "Read shot.png", text: "", images: [{ mimeType: "image/png", data: "iVBORw0" }] });
+  });
   it("keeps separate replies apart and streamed pieces together", () => {
     const say = (text: string, messageId: string) => ({ sessionUpdate: "agent_message_chunk", content: { type: "text", text }, messageId }) as const;
     const items = [say("one ", "a"), say("two", "a"), say("PINE", "b"), say("APPLE", "b")].reduce<Item[]>((all, u) => applyUpdate(all, u), []);
