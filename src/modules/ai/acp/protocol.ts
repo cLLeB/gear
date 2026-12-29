@@ -74,7 +74,32 @@ export interface InitializeResult {
 export interface NewSessionResult {
   sessionId: string;
   modes?: { currentModeId: string; availableModes: { id: string; name: string; description?: string | null }[] } | null;
+  configOptions?: ConfigOption[] | null;
 }
+
+/** One value of a session setting the agent offers (a model, an effort level). */
+export interface ConfigChoice {
+  value: string;
+  name: string;
+  description?: string | null;
+}
+
+/** A session setting the agent offers: Claude Code's model, effort, fast mode… */
+export interface ConfigOption {
+  id: string;
+  name: string;
+  description?: string | null;
+  category?: string | null;
+  type: string;
+  currentValue: string | boolean;
+  options?: (ConfigChoice | { group?: string; name?: string; options: ConfigChoice[] })[];
+}
+
+/** The choices of a select setting, groups flattened. */
+export function choicesOf(o: ConfigOption): ConfigChoice[] {
+  return (o.options ?? []).flatMap((c) => ("options" in c && Array.isArray(c.options) ? c.options : [c as ConfigChoice]));
+}
+
 
 // ---------------------------------------------------------------- conversation
 

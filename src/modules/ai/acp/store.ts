@@ -14,7 +14,7 @@ import { loadHistory, mergeHistory, type SavedConversation, saveHistory, storabl
 import { aiEditRestored, aiWrote, forgetAiEdit, onAiEditSettled, settleAiEdit, settledThisTurn } from "../lib/aiEdits";
 import { showPlace, useFollow } from "../lib/follow";
 import { claim, noteBefore, pathKey, startTurn } from "../lib/checkpoints";
-import { applyUpdate, type AuthMethod, autoAnswer, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest } from "./protocol";
+import { applyUpdate, type AuthMethod, autoAnswer, choicesOf, type ConfigOption, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest } from "./protocol";
 import { stepTracker } from "./steering";
 
 const ENGINE_KEY = "gear.ai.engine";
@@ -26,6 +26,44 @@ function savedMode(engine: EngineId): string | null {
   } catch {
     return null;
   }
+}
+
+/** The user's last pick for an agent's setting (model, effort…), applied to each new session. */
+const settingKey = (engine: EngineId, id: string) => `gear.ai.setting.${engine}.${id}`;
+
+function savedSetting(engine: EngineId, id: string): string | null {
+  try {
+    return localStorage.getItem(settingKey(engine, id));
+  } catch {
+    return null;
+  }
+}
+
+// The settings an agent offered last, so they can be picked before its next session starts.
+const optionsKey = (engine: EngineId) => `gear.ai.options.${engine}`;
+
+function knownOptions(engine: EngineId): ConfigOption[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(optionsKey(engine)) ?? "[]");
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberOptions(engine: EngineId, options: ConfigOption[]) {
+  try {
+    localStorage.setItem(optionsKey(engine), JSON.stringify(options));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** The value to ask for, when the user picked one this option offers and it isn't set already. */
+export function wantedSetting(o: ConfigOption, saved: string | null): string | boolean | null {
+  if (saved === null || String(o.currentValue) === saved) return null;
+  if (o.type === "boolean") return saved === "true" || saved === "false" ? saved === "true" : null;
+  return choicesOf(o).some((c) => c.value === saved) ? saved : null;
 }
 
 function engineChosen(): boolean {
@@ -98,6 +136,10 @@ interface AcpState {
   /** Modes the agent offers (e.g. ask before edits, accept edits, plan). */
   modes: { id: string; name: string }[];
   modeId: string | null;
+  /** The agent's own session settings: Claude Code's model, effort and fast mode ("mode" is shown as modes). */
+  configOptions: ConfigOption[];
+  /** Change one; remembered for this agent's next sessions too. */
+  setConfigOption: (id: string, value: string | boolean) => void;
   setEngine: (e: EngineId) => void;
   send: (text: string, images?: { mimeType: string; data: string }[]) => Promise<void>;
   cancel: () => void;
@@ -187,6 +229,10 @@ export const useAcpStore = create<AcpState>((set, get) => {
     set({ history });
   };
   const persistSoon = () => setTimeout(persist, 300);
+  const setOptions = (configOptions: ConfigOption[]) => {
+    set({ configOptions });
+    rememberOptions(get().engine, configOptions);
+  };
   const startFresh = () => {
     resumed = false;
     baselines.clear();
@@ -263,7 +309,10 @@ export const useAcpStore = create<AcpState>((set, get) => {
       if (u.sessionUpdate === "current_mode_update" && u.currentModeId) set({ modeId: u.currentModeId });
       if (u.sessionUpdate === "available_commands_update" && Array.isArray(u.availableCommands))
         set({ commands: u.availableCommands.map((c) => ({ name: c.name, description: c.description ?? "", hint: c.input?.hint ?? undefined })) });
+      const x = update as { sessionUpdate: string; configOptions?: ConfigOption[] };
+      if (x.sessionUpdate === "config_option_update" && Array.isArray(x.configOptions)) setOptions(x.configOptions);
     },
+
     onPermission: (request: PermissionRequest) =>
       new Promise<PermissionOutcome>((resolve) => {
         trackToolCall({ ...request.toolCall, status: null });
@@ -321,6 +370,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       sessionCwd = saved.cwd;
       const s = await c.loadSession(saved.sessionId, saved.cwd ?? ".");
       set({ modes: s?.modes?.availableModes.map((m) => ({ id: m.id, name: m.name })) ?? get().modes, modeId: s?.modes?.currentModeId ?? get().modeId, authMethods: [] });
+      if (s?.configOptions) setOptions(s.configOptions);
       return true;
     } catch {
       sessionId = null;
@@ -356,6 +406,13 @@ export const useAcpStore = create<AcpState>((set, get) => {
         if (preferred && preferred !== s.modes?.currentModeId && s.modes?.availableModes.some((m) => m.id === preferred)) {
           await c.setMode(s.sessionId, preferred).then(() => set({ modeId: preferred }), () => {});
         }
+        // And with the model, effort… last picked.
+        let options = s.configOptions ?? [];
+        for (const o of options.filter((x) => x.id !== "mode")) {
+          const value = wantedSetting(o, savedSetting(engine, o.id));
+          if (value !== null) options = (await c.setConfigOption(s.sessionId, o.id, value).catch(() => null)) ?? options;
+        }
+        setOptions(options);
         return true;
       } catch (e) {
         if (isAuthError(e)) {
@@ -408,6 +465,21 @@ export const useAcpStore = create<AcpState>((set, get) => {
     permissions: [],
     modes: [],
     modeId: null,
+    configOptions: knownOptions(savedEngine()),
+    setConfigOption: (id, value) => {
+      try {
+        localStorage.setItem(settingKey(get().engine, id), String(value));
+      } catch {
+        /* storage unavailable */
+      }
+      // Shown at once; the agent's answer (or the next session) settles it.
+      setOptions(get().configOptions.map((o) => (o.id === id ? { ...o, currentValue: value } : o)));
+      if (client && sessionId)
+        void client.setConfigOption(sessionId, id, value).then(
+          (options) => options && setOptions(options),
+          (e) => set((s) => ({ items: [...s.items, { kind: "notice", tone: "error", text: `Couldn't change that setting: ${e instanceof Error ? e.message : String(e)}` }] })),
+        );
+    },
     setEngine: (engine) => {
       try {
         localStorage.setItem(ENGINE_KEY, engine);
@@ -416,7 +488,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       }
       if (engine === get().engine) return;
       void stopClient();
-      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], modes: [], modeId: null, changes: [], commands: [] });
+      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], modes: [], modeId: null, changes: [], commands: [], configOptions: knownOptions(engine) });
     },
     send: async (text, images = []) => {
       if (get().status === "working" || get().status === "starting") {

@@ -4,7 +4,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { extraDirsOf } from "../lib/extraDirs";
 import type { AgentDef } from "./agents";
-import { type InitializeResult, type NewSessionResult, type PermissionOutcome, type PermissionRequest, PROTOCOL_VERSION, type SessionUpdate, type StopReason } from "./protocol";
+import { type ConfigOption, type InitializeResult, type NewSessionResult, type PermissionOutcome, type PermissionRequest, PROTOCOL_VERSION, type SessionUpdate, type StopReason } from "./protocol";
 
 type AgentOutput = { kind: "message"; line: string } | { kind: "log"; line: string } | { kind: "exit"; code: number | null; stderr: string[] };
 
@@ -136,6 +136,12 @@ export class AcpClient {
 
   setMode(sessionId: string, modeId: string): Promise<unknown> {
     return this.request("session/set_mode", { sessionId, modeId });
+  }
+
+  /** Change a session setting (model, effort…); answers with all of them as they are now. */
+  async setConfigOption(sessionId: string, configId: string, value: string | boolean): Promise<ConfigOption[] | null> {
+    const r = await this.request<{ configOptions?: ConfigOption[] } | null>("session/set_config_option", { sessionId, configId, value });
+    return r?.configOptions ?? null;
   }
 
   async stop(): Promise<void> {
