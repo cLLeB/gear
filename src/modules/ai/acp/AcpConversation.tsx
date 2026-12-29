@@ -339,14 +339,30 @@ function Permissions() {
   const p = permissions[0];
   const t = p.request.toolCall;
   const diffs = (t.content ?? []).filter((c): c is DiffContent => c.type === "diff");
+  // What the agent says about it: the plan to approve, or what a command is for.
+  const said = (t.content ?? [])
+    .flatMap((c) => (c.type === "content" && c.content.type === "text" && typeof c.content.text === "string" ? [c.content.text] : []))
+    .join("\n\n")
+    .trim();
+  const plan = t.kind === "switch_mode" && said.length > 0;
+  const command = t.kind === "execute" && !!t.title;
   return (
     <div className="mx-2 mb-2 overflow-hidden rounded-xl border border-amber-500/40 bg-amber-500/[0.07] shadow-sm" data-acp-permission>
       <div className="flex items-center gap-2 px-3 pt-2.5">
         <HugeiconsIcon icon={ShieldKeyIcon} size={14} className="shrink-0 text-amber-500" />
-        <span className="text-[12px] font-semibold">Allow this?</span>
+        <span className="text-[12px] font-semibold">{plan ? "Start on this plan?" : "Allow this?"}</span>
         {permissions.length > 1 && <span className="ml-auto text-[10.5px] text-muted-foreground">+{permissions.length - 1} waiting</span>}
       </div>
-      <div className="px-3 pb-2 pt-1 text-[12px] text-foreground/90">{t.title ?? "The agent wants to use a tool."}</div>
+      {plan ? (
+        <div className="mx-2.5 mb-2 mt-1.5 max-h-80 overflow-y-auto rounded-lg border border-border/50 bg-background/60 px-3 py-2 text-[12.5px] leading-relaxed [&_h1]:mb-1 [&_h1]:mt-2 [&_h1]:text-[14px] [&_h2]:mb-1 [&_h2]:mt-2 [&_h2]:text-[13px] [&_h3]:text-[12.5px]" data-acp-plan-text>
+          <AiMessageResponse>{said}</AiMessageResponse>
+        </div>
+      ) : (
+        <div className="px-3 pb-2 pt-1 text-[12px] text-foreground/90">
+          {command ? <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md bg-background/60 px-2 py-1 font-mono text-[11px]">{t.title}</pre> : (t.title ?? "The agent wants to use a tool.")}
+          {said && <div className="mt-1 text-[11.5px] text-muted-foreground" data-acp-permission-note>{said}</div>}
+        </div>
+      )}
       {diffs.length > 0 && (
         <div className="space-y-1.5 px-2.5 pb-2">
           {diffs.map((d, i) => (
