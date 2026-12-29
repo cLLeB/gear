@@ -201,6 +201,8 @@ let conversationStarted = 0;
 // transcript is already on screen, so those updates are dropped.
 let replaying = false;
 let resumed = false;
+// The name the agent gave the live conversation, if it names them.
+let agentTitle: string | null = null;
 const step = stepTracker();
 
 const cwdNow = () => app().workspaceRoot() ?? null;
@@ -230,7 +232,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     if (!items.some((i) => i.kind === "user")) return;
     conversationId ??= `c-${Date.now().toString(36)}`;
     if (!conversationStarted) conversationStarted = Date.now();
-    const history = upsert(get().history, { id: conversationId, agent: engine, title: titleFor(items), cwd: sessionCwd ?? cwdNow(), startedAt: conversationStarted, updatedAt: Date.now(), items, sessionId: sessionId ?? undefined, changes: storableChanges(changes) });
+    const history = upsert(get().history, { id: conversationId, agent: engine, title: agentTitle ?? titleFor(items), cwd: sessionCwd ?? cwdNow(), startedAt: conversationStarted, updatedAt: Date.now(), items, sessionId: sessionId ?? undefined, changes: storableChanges(changes) });
     saveHistory(history);
     set({ history });
   };
@@ -245,6 +247,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     toolPaths.clear();
     conversationId = null;
     conversationStarted = 0;
+    agentTitle = null;
   };
 
   /** Text content on disk; null when missing, undefined when binary or too large. */
@@ -315,10 +318,14 @@ export const useAcpStore = create<AcpState>((set, get) => {
       if (u.sessionUpdate === "current_mode_update" && u.currentModeId) set({ modeId: u.currentModeId });
       if (u.sessionUpdate === "available_commands_update" && Array.isArray(u.availableCommands))
         set({ commands: u.availableCommands.map((c) => ({ name: c.name, description: c.description ?? "", hint: c.input?.hint ?? undefined })) });
-      const x = update as { sessionUpdate: string; configOptions?: ConfigOption[]; used?: number; size?: number; cost?: AgentUsage["cost"] };
+      const x = update as { sessionUpdate: string; configOptions?: ConfigOption[]; used?: number; size?: number; cost?: AgentUsage["cost"]; title?: string | null };
       if (x.sessionUpdate === "config_option_update" && Array.isArray(x.configOptions)) setOptions(x.configOptions);
       if (x.sessionUpdate === "usage_update" && typeof x.used === "number" && typeof x.size === "number")
         set((s) => ({ usage: { used: x.used as number, size: x.size as number, cost: x.cost ?? s.usage?.cost ?? null } }));
+      if (x.sessionUpdate === "session_info_update" && typeof x.title === "string" && x.title.trim()) {
+        agentTitle = x.title.trim();
+        persistSoon();
+      }
     },
     onQuota: (params: unknown) => {
       const quota = quotaMeters(params);
