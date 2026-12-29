@@ -37,7 +37,7 @@ import { ModePicker } from "../acp/ModePicker";
 import { AgentSettings } from "../acp/AgentSettings";
 import { UsageMeter } from "../acp/UsageMeter";
 import { EffortDropdown, ModelDropdown } from "./AiStatusBarControls";
-import { GEAR_STATUS, matchCommands } from "../acp/commandMatch";
+import { GEAR_STATUS, matchCommands, sendsAsTyped } from "../acp/commandMatch";
 import { FilePickerContent, type PickerEntry } from "./FilePicker";
 import { findMentions } from "../lib/findMentions";
 import { matchMentions, type Mention, resourceMention } from "../lib/mentions";
@@ -533,6 +533,13 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                         // Typed in full, a command runs right away, as it does everywhere else.
                         const it = trigger && filteredItems[activeIndex];
                         if (e.key === "Enter" && it && it.kind === "command" && c.value.trim().slice(1) === it.command.name) {
+                          setTrigger(null);
+                          c.submit();
+                          return;
+                        }
+                        // An agent's command typed in full, or one no command's name starts
+                        // with, goes as typed: Enter doesn't swap it for a description match.
+                        if (e.key === "Enter" && trigger?.char === "/" && engine !== "gear" && sendsAsTyped(trigger.query, c.value, filteredItems)) {
                           setTrigger(null);
                           c.submit();
                           return;

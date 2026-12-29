@@ -20,3 +20,14 @@ export function matchCommands(commands: AgentCommand[], query: string): AgentCom
 
 /** The one command Gear answers itself in an agent's chat. */
 export const GEAR_STATUS: AgentCommand = { name: "status", description: "Model, context, plan limits and account of this session" };
+
+/**
+ * Enter on "/name" in an agent's chat sends it as typed when it is the whole
+ * message and either names a command exactly or starts no command's name.
+ */
+export function sendsAsTyped(query: string, message: string, items: readonly { kind: string; name?: string }[]): boolean {
+  const q = query.toLowerCase();
+  if (!q || message.trim().toLowerCase() !== `/${q}`) return false;
+  const names = items.filter((i) => i.kind === "agent" && i.name).map((i) => (i.name as string).toLowerCase());
+  return names.includes(q) || !names.some((n) => n.startsWith(q));
+}
