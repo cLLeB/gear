@@ -97,6 +97,7 @@ fn settings_target(page: &str) -> Option<&'static str> {
             "privacy" => Some("ms-settings:privacy-speech"),
             "microphone" => Some("ms-settings:privacy-microphone"),
             "language" => Some("ms-settings:speech"),
+            "sound" => Some("ms-settings:sound"),
             _ => None,
         }
     } else if cfg!(target_os = "macos") {
@@ -126,16 +127,22 @@ mod imp {
         SpeechRecognitionTopicConstraint, SpeechRecognizer,
     };
 
-    /// Pause this long and Windows ends the session by itself.
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    /// Pause this long, or say nothing this long after starting (Windows'
+    /// default is 5 s), and Windows ends the session by itself.
     const SILENCE_SECONDS: i64 = 60;
     /// "The speech privacy policy was not accepted": online speech is off.
     const E_PRIVACY: u32 = 0x8004_5509;
     const E_ACCESS_DENIED: u32 = 0x8007_0005;
 
-    pub struct Session(SpeechRecognizer);
+    /// The recogniser, and whether Gear asked it to stop.
+    pub struct Session(SpeechRecognizer, Arc<AtomicBool>);
 
     impl Session {
         pub fn stop(&self) {
+            self.1.store(true, Ordering::SeqCst);
             let stopped = self
                 .0
                 .ContinuousRecognitionSession()
@@ -175,9 +182,14 @@ mod imp {
         }
     }
 
-    fn reason(status: Status) -> Option<String> {
+    /// Why a session ended. Windows also reports cancels of its own as
+    /// `UserCanceled`, so one Gear did not ask for is a problem to show, not a
+    /// normal stop.
+    fn reason(status: Status, asked: bool) -> Option<String> {
         match status {
-            Status::Success | Status::UserCanceled => None,
+            Status::Success => None,
+            Status::UserCanceled if asked => None,
+            Status::UserCanceled => Some("canceled".into()),
             Status::TimeoutExceeded => Some("silence".into()),
             Status::MicrophoneUnavailable => Some("microphone".into()),
             Status::NetworkFailure => Some("network".into()),
@@ -193,19 +205,21 @@ mod imp {
         language: Option<String>,
         on_event: Channel<VoiceEvent>,
     ) -> Result<Session, String> {
-        let recognizer = create(language, on_event).map_err(|e| explain(&e))??;
+        let asked = Arc::new(AtomicBool::new(false));
+        let recognizer = create(language, on_event, asked.clone()).map_err(|e| explain(&e))??;
         recognizer
             .ContinuousRecognitionSession()
             .and_then(|s| s.StartAsync())
             .and_then(|a| a.get())
             .map_err(|e| explain(&e))?;
-        Ok(Session(recognizer))
+        Ok(Session(recognizer, asked))
     }
 
     /// Outer error: the API failed. Inner error: it answered, but can't dictate.
     fn create(
         language: Option<String>,
         on_event: Channel<VoiceEvent>,
+        asked: Arc<AtomicBool>,
     ) -> windows::core::Result<Result<SpeechRecognizer, String>> {
         let language = match language.filter(|l| !l.is_empty()) {
             Some(tag) => Language::CreateLanguage(&HSTRING::from(tag))?,
@@ -219,13 +233,17 @@ mod imp {
         recognizer.Constraints()?.Append(&dictation)?;
         let compiled = recognizer.CompileConstraintsAsync()?.get()?.Status()?;
         if compiled != Status::Success {
-            return Ok(Err(reason(compiled).unwrap_or_else(|| "language".into())));
+            return Ok(Err(
+                reason(compiled, false).unwrap_or_else(|| "language".into())
+            ));
         }
 
-        let session = recognizer.ContinuousRecognitionSession()?;
-        session.SetAutoStopSilenceTimeout(TimeSpan {
+        let silence = TimeSpan {
             Duration: SILENCE_SECONDS * 10_000_000,
-        })?;
+        };
+        recognizer.Timeouts()?.SetInitialSilenceTimeout(silence)?;
+        let session = recognizer.ContinuousRecognitionSession()?;
+        session.SetAutoStopSilenceTimeout(silence)?;
 
         let out = on_event.clone();
         recognizer.HypothesisGenerated(&TypedEventHandler::new(
@@ -245,7 +263,7 @@ mod imp {
         ))?;
         session.Completed(&TypedEventHandler::new(
             move |_, args: windows::core::Ref<'_, CompletedArgs>| {
-                let reason = completed(args.ok()?)?;
+                let reason = reason(args.ok()?.Status()?, asked.load(Ordering::SeqCst));
                 let _ = on_event.send(VoiceEvent::End { reason });
                 Ok(())
             },
@@ -265,10 +283,6 @@ mod imp {
 
     fn finished(args: &ResultArgs) -> windows::core::Result<String> {
         Ok(args.Result()?.Text()?.to_string())
-    }
-
-    fn completed(args: &CompletedArgs) -> windows::core::Result<Option<String>> {
-        Ok(reason(args.Status()?))
     }
 
     #[cfg(test)]
@@ -297,8 +311,17 @@ mod imp {
             let code = |c: u32| explain(&Error::from_hresult(windows::core::HRESULT(c as i32)));
             assert_eq!(code(E_PRIVACY), "privacy");
             assert_eq!(code(E_ACCESS_DENIED), "microphone");
-            assert_eq!(reason(Status::Success), None);
-            assert_eq!(reason(Status::TimeoutExceeded).as_deref(), Some("silence"));
+            assert_eq!(reason(Status::Success, false), None);
+            assert_eq!(
+                reason(Status::TimeoutExceeded, false).as_deref(),
+                Some("silence")
+            );
+            // Windows' own cancel is reported; one Gear asked for is not.
+            assert_eq!(
+                reason(Status::UserCanceled, false).as_deref(),
+                Some("canceled")
+            );
+            assert_eq!(reason(Status::UserCanceled, true), None);
         }
     }
 }

@@ -89,6 +89,19 @@ describe("Windows dictation session", () => {
     s.stop();
     expect(invoke).toHaveBeenLastCalledWith("voice_system_stop");
   });
+  it("says so when a session ends without catching a word", async () => {
+    const seen: (string | null)[] = [];
+    let channel: { onmessage: (m: unknown) => void } | undefined;
+    invoke.mockImplementation(async (cmd: string, a?: { onEvent: typeof channel }) => {
+      if (cmd === "voice_system_start") channel = a?.onEvent;
+    });
+    await startSystem("en-GB", { onPartial: () => {}, onFinal: () => {}, onEnd: (p) => seen.push(p) });
+    channel?.onmessage({ kind: "partial", text: " " });
+    channel?.onmessage({ kind: "end", reason: "silence" });
+    channel?.onmessage({ kind: "end", reason: "canceled" });
+    expect(seen).toEqual(["nothing-heard", "canceled"]);
+    expect(explainVoiceError("nothing-heard").settings).toBe("sound");
+  });
 });
 
 describe("audio uploads through the proxy", () => {

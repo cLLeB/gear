@@ -8,7 +8,10 @@ import { webSpeech } from "./engines";
 export interface SessionHandlers {
   onPartial: (text: string) => void;
   onFinal: (text: string) => void;
-  /** Listening ended; `problem` is a code or message when it wasn't asked for. */
+  /**
+   * Listening ended; `problem` is a code or message when it wasn't asked for,
+   * and "nothing-heard" when Windows caught no words at all.
+   */
   onEnd: (problem: string | null) => void;
 }
 
@@ -18,10 +21,13 @@ const quiet = (code: string | null) => (code === "silence" || code === "no-speec
 export async function startSystem(language: string, h: SessionHandlers): Promise<{ stop: () => void }> {
   if (IS_MAC) return startWebKit(language, h);
   const ch = new Channel<{ kind: "partial"; text: string } | { kind: "final"; text: string } | { kind: "end"; reason: string | null }>();
+  // Otherwise a session that never caught a word just switches itself off.
+  let heard = false;
   ch.onmessage = (m) => {
+    if (m.kind === "end") return h.onEnd(quiet(m.reason) ?? (heard ? null : "nothing-heard"));
+    heard ||= m.text.trim() !== "";
     if (m.kind === "partial") h.onPartial(m.text);
-    else if (m.kind === "final") h.onFinal(m.text);
-    else h.onEnd(quiet(m.reason));
+    else h.onFinal(m.text);
   };
   await invoke("voice_system_start", { language, onEvent: ch });
   return { stop: () => void invoke("voice_system_stop").catch((e) => h.onEnd(String(e))) };

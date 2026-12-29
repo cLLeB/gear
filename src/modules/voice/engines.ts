@@ -72,7 +72,7 @@ export function pickTranscriber(provider: CloudProvider, live: { id: string; cre
 }
 
 /** What the user reads when an engine reports a problem, and the settings page that fixes it. */
-export function explainVoiceError(code: string): { message: string; settings?: "privacy" | "microphone" | "language" } {
+export function explainVoiceError(code: string): { message: string; settings?: "privacy" | "microphone" | "language" | "sound" } {
   switch (code) {
     case "privacy":
     case "service-not-allowed":
@@ -96,6 +96,13 @@ export function explainVoiceError(code: string): { message: string; settings?: "
       return { message: "The speech service couldn't be reached. Check your connection." };
     case "audio":
       return { message: "The audio was too unclear to recognise." };
+    case "nothing-heard":
+      return {
+        message: "Windows dictation didn't catch any words. Check that the right microphone is chosen and loud enough, or pick another voice engine.",
+        settings: "sound",
+      };
+    case "canceled":
+      return { message: "Windows stopped listening before you finished. Try again." };
     default:
       return { message: code || "Voice input failed." };
   }

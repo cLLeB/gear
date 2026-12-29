@@ -15,7 +15,7 @@ const SILENCE_PEAK = 0.01;
 
 export interface VoiceProblem {
   message: string;
-  settings?: "privacy" | "microphone" | "language";
+  settings?: "privacy" | "microphone" | "language" | "sound";
 }
 
 interface Live {
@@ -87,7 +87,8 @@ export function useVoice({ onResult, handsFree, cutIn }: { onResult: (text: stri
         },
         onEnd: (reason) => {
           ended = true;
-          if (current()) finish(reason);
+          // Hands-free, a turn nobody spoke in is normal.
+          if (current()) finish(reason === "nothing-heard" && free.current?.() ? null : reason);
         },
       });
       if (ended) return { stop: () => {}, cancel: () => {} };
