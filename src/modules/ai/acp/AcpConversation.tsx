@@ -153,6 +153,23 @@ function StatusPill({ status }: { status: ToolItem["status"] }) {
   return <HugeiconsIcon icon={CheckmarkCircle02Icon} size={13} className="shrink-0 text-emerald-500" aria-label="done" />;
 }
 
+/** Shown in the card; longer output opens whole in the text viewer. */
+const OUTPUT_SHOWN = 8000;
+
+function ToolOutput({ title, text }: { title: string; text: string }) {
+  const cut = text.length > OUTPUT_SHOWN;
+  return (
+    <div>
+      <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/50 px-2.5 py-2 font-mono text-[11px] leading-[1.5]">{cut ? text.slice(0, OUTPUT_SHOWN) : text}</pre>
+      {cut && (
+        <button type="button" className="mt-1 text-[10.5px] text-primary hover:underline" onClick={() => openTextViewer(title, text)} data-acp-full-output>
+          … {(text.length - OUTPUT_SHOWN).toLocaleString()} more characters: show all {text.split("\n").length.toLocaleString()} lines
+        </button>
+      )}
+    </div>
+  );
+}
+
 function ToolView({ t }: { t: ToolItem }) {
   const hasBody = t.diffs.length > 0 || !!t.text || t.locations.length > 0;
   const [open, setOpen] = useState(t.diffs.length > 0);
@@ -183,7 +200,7 @@ function ToolView({ t }: { t: ToolItem }) {
           {t.diffs.map((d, i) => (
             <DiffView key={i} d={d} />
           ))}
-          {t.text && <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/50 px-2.5 py-2 font-mono text-[11px] leading-[1.5]">{unfence(t.text).slice(0, 8000)}</pre>}
+          {t.text && <ToolOutput title={t.title} text={unfence(t.text)} />}
         </div>
       )}
     </div>
