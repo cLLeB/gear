@@ -17,6 +17,7 @@ import { claim, noteBefore, pathKey, startTurn } from "../lib/checkpoints";
 import { type AgentUsage, applyUpdate, type AuthMethod, autoAnswer, choicesOf, type ConfigOption, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest, type QuotaMeter, quotaMeters } from "./protocol";
 import { stepTracker } from "./steering";
 import { statusRows } from "./describe";
+import { type BackgroundTask, readOutput, startedTask } from "./background";
 
 const ENGINE_KEY = "gear.ai.engine";
 const modeKey = (engine: EngineId) => `gear.ai.mode.${engine}`;
@@ -166,6 +167,10 @@ interface AcpState {
   steers: boolean;
   /** The agent started a turn by itself (a background task it ran has finished). */
   autonomous: boolean;
+  /** Commands the agent left running in the background in this chat. */
+  background: BackgroundTask[];
+  /** Forget the background commands that have ended. */
+  clearBackground: () => void;
   /** Next mode in the agent's list (Shift+Tab, as in Claude Code). */
   cycleMode: () => void;
   reset: () => Promise<void>;
@@ -210,6 +215,8 @@ let resumed = false;
 let prompting = false;
 // Ends a turn the agent began itself if its end never comes.
 let autonomousQuiet: ReturnType<typeof setTimeout> | undefined;
+// Follows the output files of background commands while any runs.
+let backgroundPoll: ReturnType<typeof setInterval> | undefined;
 /** No word from a turn the agent began itself for this long: it is over. */
 const AUTONOMOUS_QUIET_MS = 120_000;
 // The name the agent gave the live conversation, if it names them.
@@ -337,6 +344,14 @@ export const useAcpStore = create<AcpState>((set, get) => {
       if (step.begins(update)) showRead();
       set((s) => ({ items: applyUpdate(s.items, update) }));
       if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") trackToolCall(update as Parameters<typeof trackToolCall>[0]);
+      const started = update.sessionUpdate === "tool_call_update" ? startedTask(update) : null;
+      if (started && !get().background.some((b) => b.id === started.id)) {
+        const id = (update as { toolCallId?: string }).toolCallId;
+        const tool = get().items.find((i) => i.kind === "tool" && i.id === id);
+        const command = tool?.kind === "tool" ? tool.title : started.id;
+        set((s) => ({ background: [...s.background, { ...started, command, startedAt: Date.now(), exit: null, last: "" }] }));
+        followBackground();
+      }
       const u = update as { sessionUpdate: string; currentModeId?: string; availableCommands?: { name: string; description?: string; input?: { hint?: string } | null }[] };
       if (u.sessionUpdate === "current_mode_update" && u.currentModeId) set({ modeId: u.currentModeId });
       if (u.sessionUpdate === "available_commands_update" && Array.isArray(u.availableCommands)) {
@@ -493,6 +508,29 @@ export const useAcpStore = create<AcpState>((set, get) => {
     persistSoon();
   };
 
+  /** Reads the output of each background command still running, until none is. */
+  const followBackground = () => {
+    if (backgroundPoll) return;
+    backgroundPoll = setInterval(() => {
+      const running = get().background.filter((b) => b.exit === null);
+      if (!running.length) {
+        clearInterval(backgroundPoll);
+        backgroundPoll = undefined;
+        return;
+      }
+      for (const b of running) {
+        void native
+          .readFile(b.path)
+          .then((r) => {
+            if (r.kind !== "text") return;
+            const { exit, last } = readOutput(r.content);
+            if (exit !== b.exit || last !== b.last) set((s) => ({ background: s.background.map((x) => (x.id === b.id ? { ...x, exit, last } : x)) }));
+          })
+          .catch(() => {});
+      }
+    }, 2000);
+  };
+
   /** A turn the agent began itself is over: save, and send what waited for it. */
   const endAutonomous = () => {
     clearTimeout(autonomousQuiet);
@@ -637,6 +675,8 @@ export const useAcpStore = create<AcpState>((set, get) => {
     commands: known("commands", savedEngine()),
     steers: false,
     autonomous: false,
+    background: [],
+    clearBackground: () => set((s) => ({ background: s.background.filter((b) => b.exit === null) })),
     sendQueuedNow: (id) => {
       const q = get().queued.find((x) => x.id === id);
       if (!q) return;
@@ -695,7 +735,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     reset: async () => {
       await stopClient();
       startFresh();
-      set({ status: "idle", items: [], error: null, permissions: [], authMethods: [], viewing: null, changes: [], queued: [], usage: null, autonomous: false });
+      set({ status: "idle", items: [], error: null, permissions: [], authMethods: [], viewing: null, changes: [], queued: [], usage: null, autonomous: false, background: [] });
     },
     changes: [],
     undoChange: async (path) => {
@@ -734,7 +774,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       persist();
       await stopClient();
       startFresh();
-      set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id, changes: saved.changes ?? [], usage: null, autonomous: false });
+      set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id, changes: saved.changes ?? [], usage: null, autonomous: false, background: [] });
     },
     updateSaved: (id, patch) => {
       const history = get().history.map((c) => (c.id === id ? { ...c, ...patch } : c));

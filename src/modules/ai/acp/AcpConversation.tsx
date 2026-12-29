@@ -43,6 +43,7 @@ import { CheckpointButton } from "../components/CheckpointButton";
 import { CheckStrip } from "../components/CheckStrip";
 import { MessageActions } from "../components/MessageActions";
 import { QueuedMessages } from "./QueuedMessages";
+import { BackgroundStrip } from "./BackgroundStrip";
 import { useAcpStore } from "./store";
 
 type Icon = ComponentProps<typeof HugeiconsIcon>["icon"];
@@ -458,6 +459,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
           <ConversationScrollButton />
         </Conversation>
       )}
+      <BackgroundStrip />
       <QueuedMessages />
       <CheckStrip />
       <ChangesBar />
