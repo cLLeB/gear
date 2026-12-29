@@ -420,6 +420,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
   const items = useAcpStore((s) => s.items);
   const status = useAcpStore((s) => s.status);
   const error = useAcpStore((s) => s.error);
+  const autonomous = useAcpStore((s) => s.autonomous);
   const reset = useAcpStore((s) => s.reset);
   const [avail, setAvail] = useState<Availability | null>(null);
   useEffect(() => {
@@ -451,7 +452,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
                 </div>
               );
             })}
-            {(status === "starting" || status === "working") && <WorkingDots label={status === "starting" ? `Starting ${def.name}…` : `${def.name} is working…`} stoppable={status === "working"} />}
+            {(status === "starting" || status === "working") && <WorkingDots label={status === "starting" ? `Starting ${def.name}…` : autonomous ? `${def.name} is working on its own…` : `${def.name} is working…`} stoppable={status === "working"} />}
             {error && <ErrorCard message={error} actionLabel="Start over" onAction={() => void reset()}><ContinueLater message={error} chat={null} /></ErrorCard>}
           </ConversationContent>
           <ConversationScrollButton />

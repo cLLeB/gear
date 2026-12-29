@@ -164,6 +164,8 @@ interface AcpState {
   sendQueuedNow: (id: number) => void;
   /** The agent reads messages while it works, instead of after its turn. */
   steers: boolean;
+  /** The agent started a turn by itself (a background task it ran has finished). */
+  autonomous: boolean;
   /** Next mode in the agent's list (Shift+Tab, as in Claude Code). */
   cycleMode: () => void;
   reset: () => Promise<void>;
@@ -204,6 +206,12 @@ let conversationStarted = 0;
 // transcript is already on screen, so those updates are dropped.
 let replaying = false;
 let resumed = false;
+// A prompt Gear sent is running; updates outside one are a turn the agent began itself.
+let prompting = false;
+// Ends a turn the agent began itself if its end never comes.
+let autonomousQuiet: ReturnType<typeof setTimeout> | undefined;
+/** No word from a turn the agent began itself for this long: it is over. */
+const AUTONOMOUS_QUIET_MS = 120_000;
 // The name the agent gave the live conversation, if it names them.
 let agentTitle: string | null = null;
 const step = stepTracker();
@@ -314,6 +322,18 @@ export const useAcpStore = create<AcpState>((set, get) => {
   const handlers = {
     onUpdate: (sid: string, update: Parameters<typeof applyUpdate>[1]) => {
       if (replaying || sid !== sessionId) return;
+      // Claude Code wakes up by itself when a command it left running in the
+      // background finishes. Show that turn as work, like one Gear asked for.
+      if (!prompting && get().status === "idle" && /^(agent_message_chunk|agent_thought_chunk|tool_call)$/.test(update.sessionUpdate)) {
+        step.reset();
+        set((s) => ({ status: "working", autonomous: true, items: [...s.items, { kind: "notice", tone: "info", text: `${agentDef(get().engine as AgentId).name} carried on by itself: something it left running has finished.` }] }));
+      }
+      if (get().autonomous) {
+        clearTimeout(autonomousQuiet);
+        autonomousQuiet = setTimeout(() => endAutonomous(), AUTONOMOUS_QUIET_MS);
+        // Each turn ends with its cost.
+        if (update.sessionUpdate === "usage_update" && (update as { cost?: unknown }).cost) setTimeout(() => endAutonomous(), 0);
+      }
       if (step.begins(update)) showRead();
       set((s) => ({ items: applyUpdate(s.items, update) }));
       if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") trackToolCall(update as Parameters<typeof trackToolCall>[0]);
@@ -473,7 +493,23 @@ export const useAcpStore = create<AcpState>((set, get) => {
     persistSoon();
   };
 
+  /** A turn the agent began itself is over: save, and send what waited for it. */
+  const endAutonomous = () => {
+    clearTimeout(autonomousQuiet);
+    if (!get().autonomous) return;
+    showRead();
+    set((s) => ({ autonomous: false, status: s.status === "working" ? "idle" : s.status, queued: s.queued.map((q) => ({ ...q, steering: undefined })) }));
+    persist();
+    const next = get().status === "idle" ? get().queued[0] : undefined;
+    if (next) {
+      set((s) => ({ queued: s.queued.filter((q) => q.id !== next.id) }));
+      setTimeout(() => void get().send(next.text, next.images), 0);
+    }
+  };
+
   const stopClient = async () => {
+    clearTimeout(autonomousQuiet);
+    prompting = false;
     const c = client;
     client = null;
     sessionId = null;
@@ -566,7 +602,10 @@ export const useAcpStore = create<AcpState>((set, get) => {
       set({ status: "working" });
       try {
         step.reset();
-        const turn = client.prompt(sessionId, promptParts(client, text, images));
+        prompting = true;
+        const turn = client.prompt(sessionId, promptParts(client, text, images)).finally(() => {
+          prompting = false;
+        });
         // Written while the agent was starting: it can have them now.
         for (const q of get().queued) void steer(q);
         const stop = await turn;
@@ -597,6 +636,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     queued: [],
     commands: known("commands", savedEngine()),
     steers: false,
+    autonomous: false,
     sendQueuedNow: (id) => {
       const q = get().queued.find((x) => x.id === id);
       if (!q) return;
@@ -613,6 +653,8 @@ export const useAcpStore = create<AcpState>((set, get) => {
       if (client && sessionId) client.cancel(sessionId);
       for (const p of get().permissions) p.resolve({ outcome: "cancelled" });
       set({ permissions: [] });
+      // No prompt of Gear's to end: the turn is over once stopped.
+      if (get().autonomous) setTimeout(() => endAutonomous(), 1500);
     },
     answer: (id, outcome) => {
       const p = get().permissions.find((x) => x.id === id);
@@ -653,7 +695,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     reset: async () => {
       await stopClient();
       startFresh();
-      set({ status: "idle", items: [], error: null, permissions: [], authMethods: [], viewing: null, changes: [], queued: [], usage: null });
+      set({ status: "idle", items: [], error: null, permissions: [], authMethods: [], viewing: null, changes: [], queued: [], usage: null, autonomous: false });
     },
     changes: [],
     undoChange: async (path) => {
@@ -692,7 +734,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       persist();
       await stopClient();
       startFresh();
-      set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id, changes: saved.changes ?? [], usage: null });
+      set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id, changes: saved.changes ?? [], usage: null, autonomous: false });
     },
     updateSaved: (id, patch) => {
       const history = get().history.map((c) => (c.id === id ? { ...c, ...patch } : c));
