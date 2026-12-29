@@ -35,7 +35,7 @@ import { agentDef, type AgentId, type Availability, detectAgents } from "./agent
 import type { DiffContent, Item, ToolItem } from "./protocol";
 import { openTextViewer } from "@/modules/compare/CompareDialog";
 import { ViewingBanner } from "./AgentHistoryPicker";
-import { splitAttachments, splitContextNote } from "./messageParts";
+import { splitAttachments, splitContextNote, unfence } from "./messageParts";
 import { GoalStrip } from "../components/GoalStrip";
 import { AGENT_GOAL } from "../lib/goal";
 import { ChangesBar } from "./ChangesBar";
@@ -176,7 +176,7 @@ function ToolView({ t }: { t: ToolItem }) {
           {t.diffs.map((d, i) => (
             <DiffView key={i} d={d} />
           ))}
-          {t.text && <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/50 px-2.5 py-2 font-mono text-[11px] leading-[1.5]">{t.text.slice(0, 8000)}</pre>}
+          {t.text && <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/50 px-2.5 py-2 font-mono text-[11px] leading-[1.5]">{unfence(t.text).slice(0, 8000)}</pre>}
         </div>
       )}
     </div>

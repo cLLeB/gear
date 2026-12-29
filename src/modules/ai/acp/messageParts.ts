@@ -25,3 +25,17 @@ export function splitContextNote(text: string): { context: string | null; rest: 
   const range = m[2] ? `:${m[2]}${m[3] ? `-${m[3]}` : ""}` : "";
   return { context: `${fileName(m[1])}${range}`, rest: text.slice(m[0].length) || text };
 }
+
+/**
+ * A tool's output without the code fence the agent wraps it in ("```console
+ * ... ```"): the panel already shows it as code. Output that is more than one
+ * block stays as it is.
+ */
+export function unfence(text: string): string {
+  const open = /^(`{3,}|~{3,})[\w-]*[ \t]*\r?\n/.exec(text);
+  if (!open) return text;
+  const fence = open[1];
+  const body = text.slice(open[0].length).replace(/\r?\n?[ \t]*$/, "");
+  const inner = body.endsWith(fence) ? body.slice(0, -fence.length).replace(/\r?\n$/, "") : body;
+  return inner.split(/\r?\n/).some((l) => l.trimStart().startsWith(fence)) ? text : inner;
+}
