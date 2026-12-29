@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null), Channel: class {} }));
 
-import { settingLabel } from "./AgentSettings";
+import { settingLabel } from "./describe";
 import type { ConfigOption } from "./protocol";
 import { wantedSetting } from "./store";
 

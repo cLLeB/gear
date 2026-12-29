@@ -143,7 +143,9 @@ export type Item =
   | { kind: "thought"; text: string }
   | ToolItem
   | { kind: "plan"; entries: PlanEntry[] }
-  | { kind: "notice"; text: string; tone: "info" | "error" };
+  | { kind: "notice"; text: string; tone: "info" | "error" }
+  /** Gear's answer to /status, as it was when asked. */
+  | { kind: "status"; rows: { label: string; value: string }[] };
 
 const blockText = (c: ContentBlock): string => (c.type === "text" && typeof c.text === "string" ? c.text : c.type === "resource_link" ? `[${String((c as { name?: string }).name ?? "")}]` : "");
 

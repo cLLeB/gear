@@ -275,6 +275,20 @@ function ItemView({ item }: { item: Item }) {
       return <ToolView t={item} />;
     case "plan":
       return <PlanView entries={item.entries} />;
+    case "status":
+      return (
+        <div className="rounded-xl border border-border/60 bg-card/60 px-3 py-2 text-[12px]" data-acp-status>
+          <div className="mb-1 text-[11.5px] font-medium">Status</div>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+            {item.rows.map((r) => (
+              <div key={r.label} className="contents">
+                <dt className="text-muted-foreground">{r.label}</dt>
+                <dd className="min-w-0 break-words">{r.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      );
     case "notice":
       return (
         <div className={cn("flex items-start gap-1.5 text-[11.5px]", item.tone === "error" ? "text-red-500" : "text-muted-foreground")}>

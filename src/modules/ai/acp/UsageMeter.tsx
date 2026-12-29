@@ -3,28 +3,9 @@
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import type { AgentUsage, QuotaMeter } from "./protocol";
+import { resetsIn, tokens, usedPercent } from "./describe";
+import type { QuotaMeter } from "./protocol";
 import { useAcpStore } from "./store";
-
-/** 33070 → "33k", 1000000 → "1M". */
-export function tokens(n: number): string {
-  if (n >= 999_500) return `${+(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1000) return `${Math.round(n / 1000)}k`;
-  return String(n);
-}
-
-export function usedPercent(u: AgentUsage): number {
-  return u.size > 0 ? Math.min(100, Math.round((u.used / u.size) * 100)) : 0;
-}
-
-/** "resets 01:50" today or tomorrow, "resets Sun 22:00" further off. */
-export function resetsIn(iso: string | null | undefined, now = new Date()): string {
-  if (!iso) return "";
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return "";
-  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return at.getTime() - now.getTime() < 24 * 3600_000 ? `resets ${time}` : `resets ${at.toLocaleDateString([], { weekday: "short" })} ${time}`;
-}
 
 const tone = (p: number) => (p >= 90 ? "text-red-500" : p >= 70 ? "text-amber-500" : "text-muted-foreground");
 

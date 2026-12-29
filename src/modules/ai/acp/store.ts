@@ -16,6 +16,7 @@ import { showPlace, useFollow } from "../lib/follow";
 import { claim, noteBefore, pathKey, startTurn } from "../lib/checkpoints";
 import { type AgentUsage, applyUpdate, type AuthMethod, autoAnswer, choicesOf, type ConfigOption, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest, type QuotaMeter, quotaMeters } from "./protocol";
 import { stepTracker } from "./steering";
+import { statusRows } from "./describe";
 
 const ENGINE_KEY = "gear.ai.engine";
 const modeKey = (engine: EngineId) => `gear.ai.mode.${engine}`;
@@ -513,6 +514,25 @@ export const useAcpStore = create<AcpState>((set, get) => {
       set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], modes: [], modeId: null, changes: [], commands: [], configOptions: knownOptions(engine), usage: null, quota: [], account: null });
     },
     send: async (text, images = []) => {
+      // Claude Code has no /status outside its terminal: Gear answers it.
+      if (/^\/status\s*$/i.test(text.trim()) && !get().commands.some((c) => c.name === "status")) {
+        const s = get();
+        const def = agentDef(s.engine as AgentId);
+        const rows = statusRows({
+          agent: client?.info?.agentInfo?.title ?? def.name,
+          version: client?.info?.agentInfo?.version ?? null,
+          account: s.account,
+          options: s.configOptions,
+          mode: s.modes.find((m) => m.id === s.modeId)?.name ?? null,
+          folder: sessionCwd ?? cwdNow(),
+          sessionId: client?.alive ? sessionId : null,
+          usage: s.usage,
+          quota: s.quota,
+        });
+        set((x) => ({ items: [...x.items, { kind: "user", text: text.trim() }, { kind: "status", rows }] }));
+        persistSoon();
+        return;
+      }
       if (get().status === "working" || get().status === "starting") {
         const q: Queued = { id: ++queueSeq, text, images };
         set((s) => ({ queued: [...s.queued, q] }));

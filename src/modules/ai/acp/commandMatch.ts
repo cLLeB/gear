@@ -17,3 +17,6 @@ export function matchCommands(commands: AgentCommand[], query: string): AgentCom
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map((x) => x.c);
 }
+
+/** The one command Gear answers itself in an agent's chat. */
+export const GEAR_STATUS: AgentCommand = { name: "status", description: "Model, context, plan limits and account of this session" };

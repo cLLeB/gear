@@ -6,17 +6,9 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { settingLabel } from "./describe";
 import { choicesOf, type ConfigOption } from "./protocol";
 import { useAcpStore } from "./store";
-
-/** What the trigger says: the model's name, the effort level unless it's the default. */
-export function settingLabel(o: ConfigOption): string {
-  if (o.type === "boolean") return o.name;
-  const current = choicesOf(o).find((c) => c.value === o.currentValue);
-  const name = current?.name.replace(/\s*\(recommended\)$/i, "") ?? String(o.currentValue);
-  if (o.id === "model" || o.category === "model") return name === "Default" && current?.description ? current.description : name;
-  return current?.value === "default" ? o.name : name;
-}
 
 function Setting({ o }: { o: ConfigOption }) {
   const set = useAcpStore((s) => s.setConfigOption);
