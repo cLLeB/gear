@@ -35,6 +35,7 @@ import { ConversationBar, ConversationButton } from "@/modules/voice/Conversatio
 import { VoiceButton, VoiceStatus } from "@/modules/voice/VoiceButton";
 import { ModePicker } from "../acp/ModePicker";
 import { AgentSettings } from "../acp/AgentSettings";
+import { UsageMeter } from "../acp/UsageMeter";
 import { EffortDropdown, ModelDropdown } from "./AiStatusBarControls";
 import { matchCommands } from "../acp/commandMatch";
 import { FilePickerContent, type PickerEntry } from "./FilePicker";
@@ -591,6 +592,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                   <AttachMenu />
                   <ModePicker />
                   <AgentSettings />
+                  <UsageMeter />
                   {engine === "gear" && <GearModePicker />}
                   {engine === "gear" && <ModelDropdown />}
                   {engine === "gear" && <EffortDropdown />}

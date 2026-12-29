@@ -100,6 +100,28 @@ export function choicesOf(o: ConfigOption): ConfigChoice[] {
   return (o.options ?? []).flatMap((c) => ("options" in c && Array.isArray(c.options) ? c.options : [c as ConfigChoice]));
 }
 
+/** How full the agent's context is, and what the session has cost so far. */
+export interface AgentUsage {
+  used: number;
+  size: number;
+  cost?: { amount: number; currency: string } | null;
+}
+
+/** A plan limit, such as Claude's 5-hour and weekly limits. */
+export interface QuotaMeter {
+  label: string;
+  usedPercent: number;
+  resetsAt?: string | null;
+}
+
+/** The meters of a quota/status_update notification. */
+export function quotaMeters(params: unknown): QuotaMeter[] {
+  const pools = (params as { pools?: { meters?: unknown[] }[] } | null)?.pools ?? [];
+  return pools.flatMap((p) => (Array.isArray(p.meters) ? p.meters : [])).flatMap((m) => {
+    const x = m as { label?: unknown; usedPercent?: unknown; resetsAt?: unknown };
+    return typeof x.label === "string" && typeof x.usedPercent === "number" ? [{ label: x.label, usedPercent: x.usedPercent, resetsAt: typeof x.resetsAt === "string" ? x.resetsAt : null }] : [];
+  });
+}
 
 // ---------------------------------------------------------------- conversation
 

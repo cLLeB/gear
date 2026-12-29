@@ -30,6 +30,10 @@ export interface ClientHandlers {
   readTextFile: (path: string, line?: number | null, limit?: number | null) => Promise<string>;
   writeTextFile: (path: string, content: string) => Promise<void>;
   onLog?: (line: string) => void;
+  /** Plan limits (Claude's 5-hour and weekly use), as the agent reports them. */
+  onQuota?: (params: unknown) => void;
+  /** The account the agent is signed in with, e.g. "Claude Pro · you@example.com". */
+  onAccount?: (label: string) => void;
   onExit?: (code: number | null, stderr: string[]) => void;
 }
 
@@ -207,6 +211,10 @@ export class AcpClient {
     if (method === "session/update") {
       const p = params as { sessionId: string; update: SessionUpdate };
       if (p?.update) this.handlers.onUpdate(p.sessionId, p.update);
+    } else if (method === "quota/status_update") this.handlers.onQuota?.(params);
+    else if (method === "auth/status_update") {
+      const a = (params as { accounts?: { label?: string; email?: string; active?: boolean }[] } | null)?.accounts?.find((x) => x.active);
+      if (a?.label) this.handlers.onAccount?.(a.email ? `${a.label} · ${a.email}` : a.label);
     }
   }
 

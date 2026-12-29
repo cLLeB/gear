@@ -14,7 +14,7 @@ import { loadHistory, mergeHistory, type SavedConversation, saveHistory, storabl
 import { aiEditRestored, aiWrote, forgetAiEdit, onAiEditSettled, settleAiEdit, settledThisTurn } from "../lib/aiEdits";
 import { showPlace, useFollow } from "../lib/follow";
 import { claim, noteBefore, pathKey, startTurn } from "../lib/checkpoints";
-import { applyUpdate, type AuthMethod, autoAnswer, choicesOf, type ConfigOption, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest } from "./protocol";
+import { type AgentUsage, applyUpdate, type AuthMethod, autoAnswer, choicesOf, type ConfigOption, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest, type QuotaMeter, quotaMeters } from "./protocol";
 import { stepTracker } from "./steering";
 
 const ENGINE_KEY = "gear.ai.engine";
@@ -140,6 +140,12 @@ interface AcpState {
   configOptions: ConfigOption[];
   /** Change one; remembered for this agent's next sessions too. */
   setConfigOption: (id: string, value: string | boolean) => void;
+  /** How full the live session's context is, and its cost so far. */
+  usage: AgentUsage | null;
+  /** Plan limits the agent reports (Claude's 5-hour and weekly use). */
+  quota: QuotaMeter[];
+  /** The account the agent runs on. */
+  account: string | null;
   setEngine: (e: EngineId) => void;
   send: (text: string, images?: { mimeType: string; data: string }[]) => Promise<void>;
   cancel: () => void;
@@ -309,10 +315,16 @@ export const useAcpStore = create<AcpState>((set, get) => {
       if (u.sessionUpdate === "current_mode_update" && u.currentModeId) set({ modeId: u.currentModeId });
       if (u.sessionUpdate === "available_commands_update" && Array.isArray(u.availableCommands))
         set({ commands: u.availableCommands.map((c) => ({ name: c.name, description: c.description ?? "", hint: c.input?.hint ?? undefined })) });
-      const x = update as { sessionUpdate: string; configOptions?: ConfigOption[] };
+      const x = update as { sessionUpdate: string; configOptions?: ConfigOption[]; used?: number; size?: number; cost?: AgentUsage["cost"] };
       if (x.sessionUpdate === "config_option_update" && Array.isArray(x.configOptions)) setOptions(x.configOptions);
+      if (x.sessionUpdate === "usage_update" && typeof x.used === "number" && typeof x.size === "number")
+        set((s) => ({ usage: { used: x.used as number, size: x.size as number, cost: x.cost ?? s.usage?.cost ?? null } }));
     },
-
+    onQuota: (params: unknown) => {
+      const quota = quotaMeters(params);
+      if (quota.length) set({ quota });
+    },
+    onAccount: (account: string) => set({ account }),
     onPermission: (request: PermissionRequest) =>
       new Promise<PermissionOutcome>((resolve) => {
         trackToolCall({ ...request.toolCall, status: null });
@@ -466,6 +478,9 @@ export const useAcpStore = create<AcpState>((set, get) => {
     modes: [],
     modeId: null,
     configOptions: knownOptions(savedEngine()),
+    usage: null,
+    quota: [],
+    account: null,
     setConfigOption: (id, value) => {
       try {
         localStorage.setItem(settingKey(get().engine, id), String(value));
@@ -488,7 +503,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       }
       if (engine === get().engine) return;
       void stopClient();
-      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], modes: [], modeId: null, changes: [], commands: [], configOptions: knownOptions(engine) });
+      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], modes: [], modeId: null, changes: [], commands: [], configOptions: knownOptions(engine), usage: null, quota: [], account: null });
     },
     send: async (text, images = []) => {
       if (get().status === "working" || get().status === "starting") {
@@ -606,7 +621,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     reset: async () => {
       await stopClient();
       startFresh();
-      set({ status: "idle", items: [], error: null, permissions: [], authMethods: [], viewing: null, changes: [], queued: [] });
+      set({ status: "idle", items: [], error: null, permissions: [], authMethods: [], viewing: null, changes: [], queued: [], usage: null });
     },
     changes: [],
     undoChange: async (path) => {
@@ -645,7 +660,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       persist();
       await stopClient();
       startFresh();
-      set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id, changes: saved.changes ?? [] });
+      set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id, changes: saved.changes ?? [], usage: null });
     },
     updateSaved: (id, patch) => {
       const history = get().history.map((c) => (c.id === id ? { ...c, ...patch } : c));
