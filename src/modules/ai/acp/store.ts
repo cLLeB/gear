@@ -40,21 +40,23 @@ function savedSetting(engine: EngineId, id: string): string | null {
   }
 }
 
-// The settings an agent offered last, so they can be picked before its next session starts.
-const optionsKey = (engine: EngineId) => `gear.ai.options.${engine}`;
+// The settings and commands an agent offered last, so they can be picked
+// (and "/" lists them) before its next session starts.
+type Offered = { options: ConfigOption[]; commands: AgentCommand[] };
+const offeredKey = (kind: keyof Offered, engine: EngineId) => `gear.ai.${kind}.${engine}`;
 
-function knownOptions(engine: EngineId): ConfigOption[] {
+function known<K extends keyof Offered>(kind: K, engine: EngineId): Offered[K] {
   try {
-    const list = JSON.parse(localStorage.getItem(optionsKey(engine)) ?? "[]");
+    const list = JSON.parse(localStorage.getItem(offeredKey(kind, engine)) ?? "[]");
     return Array.isArray(list) ? list : [];
   } catch {
     return [];
   }
 }
 
-function rememberOptions(engine: EngineId, options: ConfigOption[]) {
+function remember<K extends keyof Offered>(kind: K, engine: EngineId, list: Offered[K]) {
   try {
-    localStorage.setItem(optionsKey(engine), JSON.stringify(options));
+    localStorage.setItem(offeredKey(kind, engine), JSON.stringify(list));
   } catch {
     /* storage unavailable */
   }
@@ -240,7 +242,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
   const persistSoon = () => setTimeout(persist, 300);
   const setOptions = (configOptions: ConfigOption[]) => {
     set({ configOptions });
-    rememberOptions(get().engine, configOptions);
+    remember("options", get().engine, configOptions);
   };
   const startFresh = () => {
     resumed = false;
@@ -317,8 +319,11 @@ export const useAcpStore = create<AcpState>((set, get) => {
       if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") trackToolCall(update as Parameters<typeof trackToolCall>[0]);
       const u = update as { sessionUpdate: string; currentModeId?: string; availableCommands?: { name: string; description?: string; input?: { hint?: string } | null }[] };
       if (u.sessionUpdate === "current_mode_update" && u.currentModeId) set({ modeId: u.currentModeId });
-      if (u.sessionUpdate === "available_commands_update" && Array.isArray(u.availableCommands))
-        set({ commands: u.availableCommands.map((c) => ({ name: c.name, description: c.description ?? "", hint: c.input?.hint ?? undefined })) });
+      if (u.sessionUpdate === "available_commands_update" && Array.isArray(u.availableCommands)) {
+        const commands = u.availableCommands.map((c) => ({ name: c.name, description: c.description ?? "", hint: c.input?.hint ?? undefined }));
+        set({ commands });
+        remember("commands", get().engine, commands);
+      }
       const x = update as { sessionUpdate: string; configOptions?: ConfigOption[]; used?: number; size?: number; cost?: AgentUsage["cost"]; title?: string | null };
       if (x.sessionUpdate === "config_option_update" && Array.isArray(x.configOptions)) setOptions(x.configOptions);
       if (x.sessionUpdate === "usage_update" && typeof x.used === "number" && typeof x.size === "number")
@@ -485,7 +490,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     permissions: [],
     modes: [],
     modeId: null,
-    configOptions: knownOptions(savedEngine()),
+    configOptions: known("options", savedEngine()),
     usage: null,
     quota: [],
     account: null,
@@ -511,7 +516,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       }
       if (engine === get().engine) return;
       void stopClient();
-      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], modes: [], modeId: null, changes: [], commands: [], configOptions: knownOptions(engine), usage: null, quota: [], account: null });
+      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], modes: [], modeId: null, changes: [], commands: known("commands", engine), configOptions: known("options", engine), usage: null, quota: [], account: null });
     },
     send: async (text, images = []) => {
       // Claude Code has no /status outside its terminal: Gear answers it.
@@ -590,7 +595,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       }
     },
     queued: [],
-    commands: [],
+    commands: known("commands", savedEngine()),
     steers: false,
     sendQueuedNow: (id) => {
       const q = get().queued.find((x) => x.id === id);
