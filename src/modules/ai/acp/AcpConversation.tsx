@@ -94,6 +94,13 @@ export function diffStat(d: DiffContent): { added: number; removed: number } {
 
 const fileName = (p: string) => p.replace(/\\/g, "/").split("/").pop() ?? p;
 
+/** A path inside the workspace as the project sees it ("src/a.ts"); others stay whole. */
+export function projectPath(path: string, root: string | null): string {
+  const p = path.replace(/\\/g, "/");
+  const r = (root ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+  return r && p.toLowerCase().startsWith(`${r.toLowerCase()}/`) ? p.slice(r.length + 1) : path;
+}
+
 /**
  * The composer's context note (see ambientContext.ts) shown as a chip: "a.py"
  * or "a.py:3-5", with the message itself as the bubble.
@@ -117,7 +124,7 @@ function DiffView({ d }: { d: DiffContent }) {
         <HugeiconsIcon icon={File01Icon} size={12} className="shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
           {d.oldText == null && <span className="mr-1 rounded bg-emerald-500/15 px-1 text-[10px] text-emerald-500">new</span>}
-          {d.path}
+          {projectPath(d.path, app().workspaceRoot())}
         </span>
         <DiffStat d={d} />
       </button>
