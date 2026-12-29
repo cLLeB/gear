@@ -25,7 +25,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type ComponentProps, useEffect, useState } from "react";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
-import { MessageResponse } from "@/components/ai-elements/message";
+import { AiMessageResponse } from "../components/AiChat";
 import { app } from "@/app/appBridge";
 import { cn } from "@/lib/utils";
 import { useChatStore } from "../store/chatStore";
@@ -266,7 +266,7 @@ function ItemView({ item }: { item: Item }) {
     case "agent":
       return (
         <div className="text-[13px] leading-relaxed [&_pre]:text-[11.5px]" data-acp-agent>
-          <MessageResponse>{item.text}</MessageResponse>
+          <AiMessageResponse>{item.text}</AiMessageResponse>
         </div>
       );
     case "thought":
