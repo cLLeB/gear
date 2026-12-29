@@ -434,7 +434,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
                 </div>
               );
             })}
-            {(status === "starting" || status === "working") && <WorkingDots label={status === "starting" ? `Starting ${def.name}…` : `${def.name} is working…`} />}
+            {(status === "starting" || status === "working") && <WorkingDots label={status === "starting" ? `Starting ${def.name}…` : `${def.name} is working…`} stoppable={status === "working"} />}
             {error && <ErrorCard message={error} actionLabel="Start over" onAction={() => void reset()}><ContinueLater message={error} chat={null} /></ErrorCard>}
           </ConversationContent>
           <ConversationScrollButton />

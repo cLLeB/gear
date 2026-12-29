@@ -61,7 +61,7 @@ export function PanelEmptyState({
 }
 
 /** Three bouncing dots, a label, and the seconds so far once it takes a while. */
-export function WorkingDots({ label }: { label: string }) {
+export function WorkingDots({ label, stoppable }: { label: string; /** Esc in the message box stops it. */ stoppable?: boolean }) {
   const [start] = useState(() => Date.now());
   const [, tick] = useState(0);
   useEffect(() => {
@@ -78,6 +78,7 @@ export function WorkingDots({ label }: { label: string }) {
       </span>
       <span className="truncate">{label}</span>
       {s >= 3 && <span className="font-mono text-[10.5px]">{s}s</span>}
+      {stoppable && s >= 3 && <span className="text-[10.5px] opacity-70">· Esc to stop</span>}
     </div>
   );
 }

@@ -252,7 +252,7 @@ export function AiChatView({
             onDismiss={() => patchAgentMeta({ compactionNotice: null })}
           />
         )}
-        {showSpinner && <WorkingDots label={step ?? "Thinking…"} />}
+        {showSpinner && <WorkingDots label={step ?? "Thinking…"} stoppable />}
         {helperApprovals.map((a) => (
           <AiToolApproval key={a.id} by={a.by} toolName={a.tool} part={{ type: `tool-${a.tool}`, toolCallId: a.id, state: "approval-requested", input: a.input, approval: { id: a.id } } as never} onRespond={a.resolve} />
         ))}

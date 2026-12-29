@@ -561,6 +561,12 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                       return;
                     }
                   }
+                  // Esc stops the reply, as in Claude Code.
+                  if (e.key === "Escape" && c.isBusy && !e.defaultPrevented) {
+                    e.preventDefault();
+                    void c.stop();
+                    return;
+                  }
                   // Up in an empty box (or while browsing) brings back earlier messages.
                   if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && (isRecalling() || (e.key === "ArrowUp" && !c.value))) {
                     const el = e.currentTarget;
