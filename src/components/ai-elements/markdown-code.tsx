@@ -29,10 +29,13 @@ export function markdownCodeText(children?: ReactNode): string {
 export function MarkdownCode({
   className,
   children,
+  // The markdown tree node; not an HTML attribute.
+  node: _node,
   ...rest
 }: {
   className?: string;
   children?: ReactNode;
+  node?: unknown;
 }) {
   const match = className?.match(/language-(\w+)/);
   if (!match) {

@@ -19,3 +19,14 @@ describe("markdownCodeText", () => {
     );
   });
 });
+
+describe("MarkdownCode", () => {
+  it("keeps the markdown tree node off the inline code element", async () => {
+    const React = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { MarkdownCode } = await import("./markdown-code");
+    const html = renderToStaticMarkup(React.createElement(MarkdownCode, { node: { type: "element" }, children: "calc.py" } as never));
+    expect(html).toContain("calc.py");
+    expect(html).not.toContain("node=");
+  });
+});
