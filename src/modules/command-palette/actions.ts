@@ -493,6 +493,16 @@ export function createCommandPaletteActions(
       shortcutId: "ai.askSelection",
       run: ctx.askAiSelection,
     },
+    {
+      id: "ai.mentionClaudeCode",
+      label: "Mention file and selection in Claude Code",
+      group: "AI",
+      keywords: ["claude", "terminal", "at", "mention", "selection", "ide"],
+      icon: SparklesIcon,
+      shortcutId: "ai.mentionClaudeCode",
+      run: () => void Promise.all([import("@/modules/ai/acp/ideMention"), import("@/modules/editor/lib/activeEditor")]).then(([m, e]) => m.mentionInClaudeCode(e.getActiveEditor())),
+      deferRun: true,
+    },
     ...[...TERMINAL_ACTIONS, ...TERMINAL_FEATURE_ACTIONS].map((action): CommandPaletteAction => ({
       id: action.id,
       label: action.label,

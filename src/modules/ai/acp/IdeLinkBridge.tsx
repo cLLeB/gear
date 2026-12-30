@@ -7,6 +7,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 import { IS_WINDOWS } from "@/lib/platform";
 import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
+import { noteLinked, noteUnlinked } from "./ideMention";
 import { answerMcp } from "./ideServer";
 
 type IdeEvent = { kind: "message"; conn: number; text: string } | { kind: "closed"; conn: number };
@@ -152,7 +153,11 @@ export function IdeLinkBridge({ root }: { root: string | null }) {
   useEffect(() => {
     const ch = new Channel<IdeEvent>();
     ch.onmessage = (e) => {
-      if (e.kind !== "message") return;
+      if (e.kind === "closed") {
+        noteUnlinked(e.conn);
+        return;
+      }
+      noteLinked(e.conn);
       void answerIdeMessage(e.text, root).then((reply) => {
         if (reply) void invoke("ide_link_send", { conn: e.conn, text: reply }).catch(() => {});
       });

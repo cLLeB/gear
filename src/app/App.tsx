@@ -222,6 +222,7 @@ import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
 import { InlineEditOverlay } from "@/modules/ai/inline/InlineEditOverlay";
 import { AcpNotificationsBridge } from "@/modules/ai/acp/AcpNotificationsBridge";
 import { IdeLinkBridge } from "@/modules/ai/acp/IdeLinkBridge";
+import { mentionInClaudeCode } from "@/modules/ai/acp/ideMention";
 import { openInlineEdit } from "@/modules/ai/inline/inlineEdit";
 import { refreshCatalog } from "@/modules/ai/catalog/refresh";
 import { CompareRunsDialog } from "@/modules/ai/components/CompareRunsDialog";
@@ -1862,6 +1863,7 @@ export default function App() {
 				const ed = getActiveEditor();
 				if (ed) openInlineEdit(ed.view, ed.languageId, ed.path);
 			},
+			"ai.mentionClaudeCode": () => void mentionInClaudeCode(getActiveEditor()),
 			"shortcuts.open": () => setShortcutsOpen((v) => !v),
 			"settings.open": () => openSettingsTab(),
 			"sidebar.toggle": toggleSidebar,

@@ -45,6 +45,7 @@ export type ShortcutId =
   | "ai.toggleMini"
   | "ai.askSelection"
   | "ai.inlineEdit"
+  | "ai.mentionClaudeCode"
   | "shortcuts.open"
   | "settings.open"
   | "sidebar.toggle"
@@ -316,6 +317,13 @@ export const SHORTCUTS: Shortcut[] = [
     label: "Edit with AI in the editor",
     group: "AI",
     defaultBindings: [{ [MOD_PROP]: true, shift: true, key: "j" }],
+  },
+  {
+    id: "ai.mentionClaudeCode",
+    label: "Mention file and selection in Claude Code",
+    group: "AI",
+    // As in VS Code, for `claude` running in a terminal.
+    defaultBindings: [{ [MOD_PROP]: true, alt: true, key: "k" }],
   },
   {
     id: "sidebar.toggle",
