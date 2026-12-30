@@ -20,7 +20,8 @@ export function finishedBody(text: string): string {
 export function AcpNotificationsBridge() {
   const engine = useAcpStore((s) => s.engine);
   const status = useAcpStore((s) => s.status);
-  const waiting = useAcpStore((s) => s.permissions.length > 0);
+  // Waiting on an approval, or on an answer to its question.
+  const waiting = useAcpStore((s) => s.permissions.length > 0 || s.questions.length > 0);
   const visible = useChatStore((s) => s.panelOpen || s.mini.open);
   const focused = useWindowFocus();
   const visibleRef = useRef(visible);
@@ -58,8 +59,10 @@ export function AcpNotificationsBridge() {
     prevWaiting.current = waiting;
 
     if (waiting && !wasWaiting) {
-      const title = useAcpStore.getState().permissions[0]?.request.toolCall.title;
-      fire("attention", `${name} needs your approval`, title ?? "Allow a tool to continue");
+      const { permissions, questions } = useAcpStore.getState();
+      const title = permissions[0]?.request.toolCall.title;
+      if (permissions.length) fire("attention", `${name} needs your approval`, title ?? "Allow a tool to continue");
+      else fire("attention", `${name} has a question for you`, questions[0]?.request.message?.trim() ? finishedBody(questions[0].request.message) : "Answer it so it can go on");
     } else if (status === "error" && wasStatus !== "error") {
       fire("error", `${name} stopped with an error`, useAcpStore.getState().error ?? undefined);
     } else if (status === "idle" && wasStatus === "working") {
