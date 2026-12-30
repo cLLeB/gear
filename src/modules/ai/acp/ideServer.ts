@@ -16,7 +16,7 @@ const PROTOCOL = "2026-07-28";
 /** A tool result that is a picture (a screenshot), sent as an image. */
 const PICTURE = "__picture";
 const INSTRUCTIONS =
-  "Gear is the IDE the user is working in. Its language servers know the project's errors and symbols without running a build: use `diagnostics` after editing files and when the user mentions an error, and `code_lookup` to find definitions and uses. `editor_selection` is what the user has selected right now (\"this\", \"here\"), `open_editors` the files they have open, `terminal_output` the last command they ran in Gear's terminal and what it printed, and `open_file` shows a file to the user at a line. The browser_* tools use Gear's browser pane on the project's local dev server: open a page, read it, click and type, take a screenshot and read its console, to check your work in the running app instead of writing browser scripts.";
+  "Gear is the IDE the user is working in. Its language servers know the project's errors and symbols without running a build: use `diagnostics` after editing files and when the user mentions an error, and `code_lookup` to find definitions and uses. `editor_selection` is what the user has selected right now (\"this\", \"here\"), `open_editors` the files they have open, `terminal_output` the last command they ran in Gear's terminal and what it printed, `debug_state` and `debug_evaluate` where their program is paused in Gear's debugger and its values, and `open_file` shows a file to the user at a line. The browser_* tools use Gear's browser pane on the project's local dev server: open a page, read it, click and type, take a screenshot and read its console, to check your work in the running app instead of writing browser scripts.";
 
 export interface McpEnvelope {
   serverId?: string;
@@ -51,6 +51,16 @@ async function lastTerminalCommand() {
       .filter((c) => c && !c.isPrivate)
       .sort((a, b) => b!.finishedAt - a!.finishedAt)[0] ?? null
   );
+}
+
+/** The debug session the user is in (a paused one first), and the frame they look at. */
+async function pausedSession() {
+  const { useDebugStore } = await import("@/modules/debug/store");
+  const d = useDebugStore.getState();
+  const entry = d.sessions.find((x) => x.id === d.activeId && x.state.status === "stopped") ?? d.sessions.find((x) => x.state.status === "stopped") ?? d.sessions.find((x) => x.id === d.activeId) ?? d.sessions[0];
+  if (!entry) return null;
+  const frames = entry.state.frames;
+  return { entry, frame: frames.find((f) => f.id === d.selectedFrameId) ?? frames[0] ?? null };
 }
 
 /** The tools, for the folder the agent works in. */
@@ -141,6 +151,44 @@ export async function ideTools(root: string | null): Promise<Record<string, Serv
         ...(last.durationMs != null ? { seconds: Math.round(last.durationMs / 100) / 10 } : {}),
         output: output.length > 20_000 ? `…${output.slice(-20_000)}` : output,
       };
+    },
+  };
+  out.debug_state = {
+    description: "Where the program the user is debugging in Gear is paused: why, the call stack, and the local variables of the frame they are looking at. Use it when the user asks about a bug while stopped at a breakpoint.",
+    inputSchema: await Promise.resolve(schema(z.object({}))),
+    run: async () => {
+      const s = await pausedSession();
+      if (!s) return { note: "Nothing is being debugged in Gear." };
+      const { entry, frame } = s;
+      const st = entry.state;
+      if (st.status !== "stopped" || !frame) return { session: entry.name, status: st.status, ...(st.exitCode != null ? { exitCode: st.exitCode } : {}) };
+      const scopes = (await entry.session.scopes(frame.id).catch(() => [])).filter((sc) => !sc.expensive).slice(0, 3);
+      const variables: Record<string, Record<string, string>> = {};
+      for (const sc of scopes) {
+        const vars = await entry.session.variables(sc.variablesReference).catch(() => []);
+        variables[sc.name] = Object.fromEntries(vars.filter((v) => !/^(special|function|class) variables$/i.test(v.name)).slice(0, 50).map((v) => [v.name, `${v.type ? `${v.type} ` : ""}${v.value.length > 300 ? `${v.value.slice(0, 300)}…` : v.value}`]));
+      }
+      return {
+        session: entry.name,
+        stopped: st.stopDescription ?? st.stopReason,
+        at: frame.path ? `${relative(frame.path, root)}:${frame.line}` : `${frame.name}:${frame.line}`,
+        stack: st.frames.slice(0, 15).map((f) => `${f.name} (${f.path ? `${relative(f.path, root)}:${f.line}` : (f.sourceName ?? "?")})${f.presentationHint === "subtle" || f.presentationHint === "deemphasize" ? " [library]" : ""}`),
+        variables,
+      };
+    },
+  };
+  out.debug_evaluate = {
+    description: "Evaluate an expression in the frame where the user's program is paused in Gear's debugger, to look into a value (e.g. `user.address.city`, `len(items)`). It runs in the program, so avoid expressions that change state.",
+    inputSchema: await Promise.resolve(schema(z.object({ expression: z.string() }))),
+    run: async (input) => {
+      const s = await pausedSession();
+      if (!s || s.entry.state.status !== "stopped") return { error: "The program isn't paused in Gear's debugger." };
+      try {
+        const r = await s.entry.session.evaluate(String(input.expression ?? ""), s.frame?.id ?? null, "watch");
+        return { value: r.result, ...(r.type ? { type: r.type } : {}) };
+      } catch (e) {
+        return { error: e instanceof Error ? e.message : String(e) };
+      }
     },
   };
   out.open_file = {
