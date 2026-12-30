@@ -23,7 +23,7 @@ import {
   TerminalIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type ComponentProps, useEffect, useMemo, useState } from "react";
+import { type ComponentProps, memo, useEffect, useMemo, useState } from "react";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { useChatFinding } from "@/components/ai-elements/find-in-chat";
 import { AiMessageResponse } from "../components/AiChat";
@@ -561,15 +561,68 @@ function EmptyState({ agent }: { agent: AgentId }) {
 }
 
 /** The AI panel's body while an ACP agent is the engine. */
+/**
+ * One message of the user's and what the agent did about it (items start to
+ * end). Drawn again only when one of its items changes, so a reply streaming
+ * in at the end of a long chat redraws only its own turn.
+ */
+const TurnView = memo(
+  function TurnView({ items, start, end, live, last }: { items: Item[]; start: number; end: number; /** The agent is still on it. */ live: boolean; /** Nothing comes after it. */ last: boolean }) {
+    const turn = items.slice(start, end + 1);
+    const steps = subagentSteps(turn);
+    const isStep = (x: Item) => x.kind === "tool" && !!x.parent && steps.has(x.parent);
+    // Where each folded run starts, and the items inside one after its start.
+    const runs = stepRuns(turn, isStep, (x) => steps.has(x.id)).map((r) => ({ ...r, start: r.start + start, end: r.end + start }));
+    const runAt = new Map(runs.map((r) => [r.start, r]));
+    const folded = new Set(runs.flatMap((r) => Array.from({ length: r.end - r.start }, (_, k) => r.start + k + 1)));
+    return (
+      <>
+        {turn.map((it, k) => {
+          const i = start + k;
+          // Under the last thing said in the turn, once it is over.
+          const ends = it.kind !== "user" && i === end && !live;
+          const said = ends ? replyBefore(items, i) : "";
+          const summary = ends ? summarizeTurn(items, i) : null;
+          return (
+            <div key={i} className="group/msg contents">
+              {/* A subagent's step shows inside its Task step. */}
+              {runAt.has(i) ? <StepRunView run={runAt.get(i) as StepRun} items={items} steps={steps} /> : !isStep(it) && !folded.has(i) && <ItemView item={it} index={i} steps={steps} />}
+              {summary && (
+                <div className="-mt-1.5 text-[10.5px] text-muted-foreground" data-acp-turn-summary>
+                  {summaryText(summary)}
+                </div>
+              )}
+              {said && (
+                <div className="group/msg -mt-2">
+                  <MessageActions id={`acp-${i}`} text={said} speak pinned={last} />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </>
+    );
+  },
+  (a, b) => {
+    if (a.start !== b.start || a.end !== b.end || a.live !== b.live || a.last !== b.last) return false;
+    for (let i = a.start; i <= a.end; i++) if (a.items[i] !== b.items[i]) return false;
+    return true;
+  },
+);
+
+/** Where each turn starts and ends: a new one at each message of the user's. */
+export function turnsOf(items: readonly Item[]): [number, number][] {
+  const turns: [number, number][] = [];
+  items.forEach((x, i) => {
+    if (i === 0 || x.kind === "user") turns.push([i, i]);
+    else turns[turns.length - 1][1] = i;
+  });
+  return turns;
+}
+
 export function AcpConversation({ agent }: { agent: AgentId }) {
   const items = useAcpStore((s) => s.items);
-  const steps = useMemo(() => subagentSteps(items), [items]);
-  const isStep = (x: Item) => x.kind === "tool" && !!x.parent && steps.has(x.parent);
-  // Where each folded run starts, and the items inside one after its start.
-  const { runAt, folded } = useMemo(() => {
-    const runs = stepRuns(items, (x) => x.kind === "tool" && !!x.parent && steps.has(x.parent), (x) => steps.has(x.id));
-    return { runAt: new Map(runs.map((r) => [r.start, r])), folded: new Set(runs.flatMap((r) => Array.from({ length: r.end - r.start }, (_, k) => r.start + k + 1))) };
-  }, [items, steps]);
+  const turns = useMemo(() => turnsOf(items), [items]);
   const status = useAcpStore((s) => s.status);
   const error = useAcpStore((s) => s.error);
   const autonomous = useAcpStore((s) => s.autonomous);
@@ -588,29 +641,9 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
       ) : (
         <Conversation>
           <ConversationContent className="gap-3.5 px-3.5 py-3">
-            {items.map((it, i) => {
-              // Under the last thing said in each turn, once the turn is over.
-              const next = items[i + 1];
-              const ends = it.kind !== "user" && (!next || next.kind === "user") && !(i === items.length - 1 && (status === "working" || status === "starting"));
-              const said = ends ? replyBefore(items, i) : "";
-              const summary = ends ? summarizeTurn(items, i) : null;
-              return (
-                <div key={i} className="group/msg contents">
-                  {/* A subagent's step shows inside its Task step. */}
-                  {runAt.has(i) ? <StepRunView run={runAt.get(i) as StepRun} items={items} steps={steps} /> : !isStep(it) && !folded.has(i) && <ItemView item={it} index={i} steps={steps} />}
-                  {summary && (
-                    <div className="-mt-1.5 text-[10.5px] text-muted-foreground" data-acp-turn-summary>
-                      {summaryText(summary)}
-                    </div>
-                  )}
-                  {said && (
-                    <div className="group/msg -mt-2">
-                      <MessageActions id={`acp-${i}`} text={said} speak pinned={!next} />
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {turns.map(([start, end]) => (
+              <TurnView key={start} items={items} start={start} end={end} live={end === items.length - 1 && (status === "working" || status === "starting")} last={end === items.length - 1} />
+            ))}
             {(status === "starting" || status === "working") && <WorkingDots label={status === "starting" ? `Starting ${def.name}…` : autonomous ? `${def.name} is working on its own…` : `${def.name} is working…`} stoppable={status === "working"} />}
             {error && <ErrorCard message={error} actionLabel="Start over" onAction={() => void reset()}><ContinueLater message={error} chat={null} /></ErrorCard>}
           </ConversationContent>

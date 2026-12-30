@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffLines, projectPath } from "./AcpConversation";
+import { diffLines, projectPath, turnsOf } from "./AcpConversation";
 
 describe("agent diff view", () => {
   it("shows only the changed lines with a little context", () => {
@@ -27,5 +27,14 @@ describe("agent diff view", () => {
       { sign: "+", text: "x" },
       { sign: "+", text: "y" },
     ]);
+  });
+});
+
+describe("turns of the chat", () => {
+  it("start at each of the user's messages", () => {
+    const agent = { kind: "agent" as const, text: "ok" };
+    const user = { kind: "user" as const, text: "go" };
+    expect(turnsOf([])).toEqual([]);
+    expect(turnsOf([{ kind: "notice", tone: "info", text: "hi" }, user, agent, agent, user, user, agent])).toEqual([[0, 0], [1, 3], [4, 4], [5, 6]]);
   });
 });
