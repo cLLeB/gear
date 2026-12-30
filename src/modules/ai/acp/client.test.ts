@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 const { AcpClient } = await import("./client");
 
 const def = { id: "claude", name: "Claude Code", launch: { program: "npx", args: ["latest"] }, fallback: ["any"] } as unknown as AgentDef;
-const handlers = () => ({ onUpdate: vi.fn(), onPermission: vi.fn(), readTextFile: vi.fn(), writeTextFile: vi.fn(), onExit: vi.fn() });
+const handlers = () => ({ onUpdate: vi.fn(), onPermission: vi.fn(), onElicitation: vi.fn(), readTextFile: vi.fn(), writeTextFile: vi.fn(), onExit: vi.fn() });
 const fail = (line: string) => ({ kind: "exit", code: 1, stderr: [line] });
 
 describe("starting an agent", () => {

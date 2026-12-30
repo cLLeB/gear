@@ -5,7 +5,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { extraDirsOf } from "../lib/extraDirs";
 import { answerMcp, IDE_SERVER, type McpEnvelope } from "./ideServer";
 import type { AgentDef } from "./agents";
-import { type ConfigOption, type InitializeResult, type NewSessionResult, type PermissionOutcome, type PermissionRequest, PROTOCOL_VERSION, type SessionUpdate, type StopReason } from "./protocol";
+import { type ConfigOption, type ElicitationRequest, type ElicitationResponse, type InitializeResult, type NewSessionResult, type PermissionOutcome, type PermissionRequest, PROTOCOL_VERSION, type SessionUpdate, type StopReason } from "./protocol";
 
 type AgentOutput = { kind: "message"; line: string } | { kind: "log"; line: string } | { kind: "exit"; code: number | null; stderr: string[] };
 
@@ -28,6 +28,7 @@ const extra = (cwd: string) => {
 export interface ClientHandlers {
   onUpdate: (sessionId: string, update: SessionUpdate) => void;
   onPermission: (req: PermissionRequest) => Promise<PermissionOutcome>;
+  onElicitation: (req: ElicitationRequest) => Promise<ElicitationResponse>;
   readTextFile: (path: string, line?: number | null, limit?: number | null) => Promise<string>;
   writeTextFile: (path: string, content: string) => Promise<void>;
   onLog?: (line: string) => void;
@@ -92,7 +93,8 @@ export class AcpClient {
       protocolVersion: PROTOCOL_VERSION,
       // terminal_output_delta: a command's output streams in while it runs.
       // session.cursors: where the conversation can be forked, to send a message again differently.
-      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false, session: { cursors: {} }, _meta: { terminal_output_delta: true } },
+      // elicitation.form: Claude Code asks its questions (and MCP servers theirs) as forms.
+      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false, session: { cursors: {} }, elicitation: { form: {} }, _meta: { terminal_output_delta: true } },
       clientInfo: { name: "gear", title: "Gear", version: "1" },
     });
     return this.info;
@@ -237,6 +239,10 @@ export class AcpClient {
       switch (method) {
         case "session/request_permission":
           result = { outcome: await this.handlers.onPermission(p as unknown as PermissionRequest) };
+          break;
+        case "elicitation/create":
+          // Only forms: a link to open (url mode) isn't something Gear offers.
+          result = p.mode && p.mode !== "form" ? { action: "decline" } : await this.handlers.onElicitation(p as unknown as ElicitationRequest);
           break;
         case "fs/read_text_file":
           result = { content: await this.handlers.readTextFile(String(p.path), p.line as number | null, p.limit as number | null) };

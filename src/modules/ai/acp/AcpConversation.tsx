@@ -46,6 +46,7 @@ import { filesSince, hasChangesSince, useCheckpoints } from "../lib/checkpoints"
 import { QueuedMessages } from "./QueuedMessages";
 import { summarizeTurn, summaryText } from "./turnSummary";
 import { BackgroundStrip } from "./BackgroundStrip";
+import { Questions } from "./QuestionCard";
 import { useAcpStore } from "./store";
 
 type Icon = ComponentProps<typeof HugeiconsIcon>["icon"];
@@ -559,6 +560,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
       <CheckStrip />
       <ChangesBar />
       <GoalStrip id={AGENT_GOAL} />
+      <Questions />
       <Permissions />
     </div>
   );

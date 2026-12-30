@@ -297,3 +297,77 @@ export function isAuthError(e: unknown): boolean {
   const err = e as { code?: number; message?: string } | null;
   return !!err && (err.code === AUTH_REQUIRED || /auth(entication)? required|not (logged|signed) in|please (log|sign) ?in|\/login/i.test(err.message ?? ""));
 }
+
+// ---------------------------------------------------------------- questions
+
+/** A form the agent asks the user to fill in (ACP elicitation): Claude Code's questions, or an MCP server's. */
+export interface ElicitationRequest {
+  sessionId: string;
+  mode?: string;
+  message: string;
+  toolCallId?: string | null;
+  requestedSchema?: { properties?: Record<string, unknown>; required?: string[] } | null;
+}
+
+export type ElicitationResponse = { action: "accept"; content: Record<string, string | number | boolean | string[]> } | { action: "decline" } | { action: "cancel" };
+
+export interface FieldChoice {
+  value: string;
+  label: string;
+  description?: string;
+  /** A mockup or snippet that shows what the choice means. */
+  preview?: string;
+}
+
+export interface FormField {
+  key: string;
+  kind: "one" | "many" | "text" | "number" | "bool";
+  title: string;
+  description?: string;
+  choices: FieldChoice[];
+  required: boolean;
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+
+function choicesFrom(list: unknown, names?: unknown): FieldChoice[] {
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((c, i) => {
+    if (typeof c === "string") return [{ value: c, label: str((names as unknown[] | undefined)?.[i]) ?? c }];
+    const o = c as { const?: unknown; title?: unknown; description?: unknown; _meta?: Record<string, { preview?: unknown }> };
+    if (o?.const === undefined) return [];
+    const preview = Object.values(o._meta ?? {}).map((m) => str(m?.preview)).find(Boolean);
+    return [{ value: String(o.const), label: str(o.title) ?? String(o.const), ...(str(o.description) ? { description: str(o.description) } : {}), ...(preview ? { preview } : {}) }];
+  });
+}
+
+/** The fields of a form, in order, as Gear shows them. */
+export function formFields(schema: ElicitationRequest["requestedSchema"]): FormField[] {
+  const required = new Set(schema?.required ?? []);
+  return Object.entries(schema?.properties ?? {}).map(([key, raw]) => {
+    const p = (raw ?? {}) as { type?: unknown; title?: unknown; description?: unknown; oneOf?: unknown; anyOf?: unknown; enum?: unknown; enumNames?: unknown; items?: { anyOf?: unknown; oneOf?: unknown; enum?: unknown } };
+    const base = { key, title: str(p.title) ?? key, ...(str(p.description) ? { description: str(p.description) } : {}), required: required.has(key) };
+    if (p.type === "array") return { ...base, kind: "many", choices: choicesFrom(p.items?.anyOf ?? p.items?.oneOf ?? p.items?.enum) };
+    const one = choicesFrom(p.oneOf ?? p.anyOf ?? p.enum, p.enumNames);
+    if (one.length) return { ...base, kind: "one", choices: one };
+    if (p.type === "boolean") return { ...base, kind: "bool", choices: [] };
+    if (p.type === "number" || p.type === "integer") return { ...base, kind: "number", choices: [] };
+    return { ...base, kind: "text", choices: [] };
+  });
+}
+
+/** The answer to send: only fields the user filled in. */
+export function formContent(fields: FormField[], values: Record<string, string | string[] | boolean>): Record<string, string | number | boolean | string[]> {
+  const out: Record<string, string | number | boolean | string[]> = {};
+  for (const f of fields) {
+    const v = values[f.key];
+    if (f.kind === "many") {
+      if (Array.isArray(v) && v.length) out[f.key] = v;
+    } else if (f.kind === "bool") {
+      if (typeof v === "boolean") out[f.key] = v;
+    } else if (typeof v === "string" && v.trim()) {
+      out[f.key] = f.kind === "number" && Number.isFinite(Number(v)) ? Number(v) : f.kind === "one" ? v : v.trim();
+    }
+  }
+  return out;
+}

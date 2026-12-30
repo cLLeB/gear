@@ -14,7 +14,7 @@ import { loadHistory, mergeHistory, type SavedConversation, saveHistory, storabl
 import { aiEditRestored, aiWrote, forgetAiEdit, onAiEditSettled, settleAiEdit, settledThisTurn } from "../lib/aiEdits";
 import { showPlace, useFollow } from "../lib/follow";
 import { claim, filesSince, hasChangesSince, noteBefore, pathKey, restoreTo, startTurn } from "../lib/checkpoints";
-import { type AgentUsage, applyUpdate, type AuthMethod, autoAnswer, choicesOf, type ConfigOption, isAuthError, type Item, lastAgentText, type MessageCursor, type PermissionOutcome, placeCursor, type PermissionRequest, type QuotaMeter, quotaMeters } from "./protocol";
+import { type AgentUsage, applyUpdate, type AuthMethod, autoAnswer, choicesOf, type ConfigOption, isAuthError, type ElicitationRequest, type ElicitationResponse, type Item, lastAgentText, type MessageCursor, type PermissionOutcome, placeCursor, type PermissionRequest, type QuotaMeter, quotaMeters } from "./protocol";
 import { stepTracker } from "./steering";
 import { statusRows } from "./describe";
 import { type BackgroundTask, readOutput, startedTask } from "./background";
@@ -116,6 +116,12 @@ export type AgentCommand = { name: string; description: string; hint?: string };
 
 export type Status = "idle" | "starting" | "working" | "signin" | "error";
 
+interface PendingQuestion {
+  id: number;
+  request: ElicitationRequest;
+  resolve: (r: ElicitationResponse) => void;
+}
+
 interface PendingPermission {
   id: number;
   request: PermissionRequest;
@@ -137,6 +143,9 @@ interface AcpState {
   error: string | null;
   authMethods: AuthMethod[];
   permissions: PendingPermission[];
+  /** Forms the agent waits on: Claude Code's questions, or an MCP server's. */
+  questions: PendingQuestion[];
+  answerQuestion: (id: number, response: ElicitationResponse) => void;
   /** Modes the agent offers (e.g. ask before edits, accept edits, plan). */
   modes: { id: string; name: string }[];
   modeId: string | null;
@@ -392,6 +401,11 @@ export const useAcpStore = create<AcpState>((set, get) => {
         const id = ++permissionSeq;
         set((s) => ({ permissions: [...s.permissions, { id, request, resolve }] }));
       }),
+    onElicitation: (request: ElicitationRequest) =>
+      new Promise<ElicitationResponse>((resolve) => {
+        const id = ++permissionSeq;
+        set((s) => ({ questions: [...s.questions, { id, request, resolve }] }));
+      }),
     readTextFile: async (path: string, line?: number | null, limit?: number | null) => {
       const r = await native.readFile(abs(path));
       if (r.kind !== "text") throw new Error(r.kind === "binary" ? `${path} is not a text file` : `${path} is too large to read`);
@@ -416,9 +430,10 @@ export const useAcpStore = create<AcpState>((set, get) => {
     onExit: () => {
       // Answer any open questions so nothing waits on a dead process.
       for (const p of get().permissions) p.resolve({ outcome: "cancelled" });
+      for (const q of get().questions) q.resolve({ action: "cancel" });
       client = null;
       sessionId = null;
-      set((s) => ({ permissions: [], status: s.status === "working" || s.status === "starting" ? "error" : s.status }));
+      set((s) => ({ permissions: [], questions: [], status: s.status === "working" || s.status === "starting" ? "error" : s.status }));
     },
   };
 
@@ -574,7 +589,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     items: [],
     error: null,
     authMethods: [],
-    permissions: [],
+    permissions: [], questions: [],
     modes: [],
     modeId: null,
     configOptions: known("options", savedEngine()),
@@ -603,7 +618,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       }
       if (engine === get().engine) return;
       void stopClient();
-      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], modes: [], modeId: null, changes: [], commands: known("commands", engine), configOptions: known("options", engine), usage: null, quota: [], account: null });
+      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], questions: [], modes: [], modeId: null, changes: [], commands: known("commands", engine), configOptions: known("options", engine), usage: null, quota: [], account: null });
     },
     send: async (text, images = []) => {
       // Claude Code has no /status outside its terminal: Gear answers it.
@@ -757,9 +772,16 @@ export const useAcpStore = create<AcpState>((set, get) => {
     cancel: () => {
       if (client && sessionId) client.cancel(sessionId);
       for (const p of get().permissions) p.resolve({ outcome: "cancelled" });
-      set({ permissions: [] });
+      for (const q of get().questions) q.resolve({ action: "cancel" });
+      set({ permissions: [], questions: [] });
       // No prompt of Gear's to end: the turn is over once stopped.
       if (get().autonomous) setTimeout(() => endAutonomous(), 1500);
+    },
+    answerQuestion: (id, response) => {
+      const q = get().questions.find((x) => x.id === id);
+      if (!q) return;
+      q.resolve(response);
+      set((s) => ({ questions: s.questions.filter((x) => x.id !== id) }));
     },
     answer: (id, outcome) => {
       const p = get().permissions.find((x) => x.id === id);
@@ -800,7 +822,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     reset: async () => {
       await stopClient();
       startFresh();
-      set({ status: "idle", items: [], error: null, permissions: [], authMethods: [], viewing: null, changes: [], queued: [], usage: null, autonomous: false, background: [] });
+      set({ status: "idle", items: [], error: null, permissions: [], questions: [], authMethods: [], viewing: null, changes: [], queued: [], usage: null, autonomous: false, background: [] });
     },
     changes: [],
     undoChange: async (path) => {
@@ -839,7 +861,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       persist();
       await stopClient();
       startFresh();
-      set({ status: "idle", error: null, permissions: [], items: saved.items, viewing: id, changes: saved.changes ?? [], usage: null, autonomous: false, background: [] });
+      set({ status: "idle", error: null, permissions: [], questions: [], items: saved.items, viewing: id, changes: saved.changes ?? [], usage: null, autonomous: false, background: [] });
     },
     updateSaved: (id, patch) => {
       const history = get().history.map((c) => (c.id === id ? { ...c, ...patch } : c));
@@ -898,6 +920,7 @@ export async function acpOneShot(agent: AgentId, system: string, prompt: string)
       if (s === sid) items = applyUpdate(items, u);
     },
     onPermission: async (req) => autoAnswer(req.options, false),
+    onElicitation: async () => ({ action: "decline" }),
     readTextFile: async () => {
       throw new Error("Not available in a quick question");
     },

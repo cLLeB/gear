@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyUpdate, autoAnswer, isAuthError, type Item, lastAgentText, placeCursor, type SessionUpdate } from "./protocol";
+import { applyUpdate, autoAnswer, formContent, formFields, isAuthError, type Item, lastAgentText, placeCursor, type SessionUpdate } from "./protocol";
 
 // A big module: loaded before the tests, whose time is limited.
 const { sliceLines } = await import("./client");
@@ -135,5 +135,34 @@ describe("cursors to fork at", () => {
   it("keep the id of a thought", () => {
     const out = applyUpdate([], { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "hm" }, messageId: "th1" } as SessionUpdate);
     expect(out[0]).toEqual({ kind: "thought", text: "hm", messageId: "th1" });
+  });
+});
+
+describe("questions the agent asks", () => {
+  // As Claude Code's adapter sends AskUserQuestion: a choice and its "Other" box per question.
+  const schema = {
+    type: "object",
+    properties: {
+      question_0: { type: "string", title: "Color", oneOf: [{ const: "Red", title: "Red", description: "Warm" }, { const: "Blue", title: "Blue", _meta: { "x/y": { preview: "#00f" } } }] },
+      question_0_custom: { type: "string", title: "Other", description: "Type your own answer (optional)." },
+      question_1: { type: "array", title: "Extras", description: "Which extras?", items: { anyOf: [{ const: "a", title: "A" }, { const: "b", title: "B" }] } },
+      count: { type: "integer", title: "How many" },
+      legacy: { type: "string", enum: ["x", "y"], enumNames: ["Ex", "Why"] },
+    },
+    required: ["count"],
+  };
+
+  it("read as choices, picks and boxes", () => {
+    const f = formFields(schema);
+    expect(f.map((x) => `${x.key}:${x.kind}`)).toEqual(["question_0:one", "question_0_custom:text", "question_1:many", "count:number", "legacy:one"]);
+    expect(f[0].choices).toEqual([{ value: "Red", label: "Red", description: "Warm" }, { value: "Blue", label: "Blue", preview: "#00f" }]);
+    expect(f[4].choices[1]).toEqual({ value: "y", label: "Why" });
+    expect(f[3].required).toBe(true);
+  });
+
+  it("answer with what was filled in", () => {
+    const f = formFields(schema);
+    expect(formContent(f, { question_0: "Blue", question_0_custom: "  ", question_1: ["a", "b"], count: "3" })).toEqual({ question_0: "Blue", question_1: ["a", "b"], count: 3 });
+    expect(formContent(f, { question_1: [] })).toEqual({});
   });
 });
