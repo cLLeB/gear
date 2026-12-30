@@ -71,7 +71,7 @@ export interface AuthMethod {
 
 export interface InitializeResult {
   protocolVersion: number;
-  agentCapabilities?: { loadSession?: boolean; promptCapabilities?: { image?: boolean; embeddedContext?: boolean }; mcpCapabilities?: { http?: boolean; sse?: boolean } };
+  agentCapabilities?: { loadSession?: boolean; promptCapabilities?: { image?: boolean; embeddedContext?: boolean }; mcpCapabilities?: { http?: boolean; sse?: boolean; acp?: boolean } };
   authMethods?: AuthMethod[];
   agentInfo?: { name: string; version?: string; title?: string } | null;
   /** Extensions the agent offers; steering is a message put into the running turn. */

@@ -375,6 +375,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       if (quota.length) set({ quota });
     },
     onAccount: (account: string) => set({ account }),
+    ideRoot: () => sessionCwd ?? cwdNow(),
     onPermission: (request: PermissionRequest) =>
       new Promise<PermissionOutcome>((resolve) => {
         trackToolCall({ ...request.toolCall, status: null });

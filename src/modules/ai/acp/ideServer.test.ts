@@ -1,0 +1,27 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/app/appBridge", () => ({ app: () => ({ tabs: () => [], activeTabId: () => 0, openFile: vi.fn() }) }));
+vi.mock("@/modules/editor/lib/activeEditor", () => ({ getActiveEditor: () => null }));
+vi.mock("../tools/code", () => ({ buildCodeTools: () => ({}) }));
+
+import { answerMcp } from "./ideServer";
+
+describe("Gear's IDE tools for agents", () => {
+  it("answers discovery the way MCP 2026-07-28 asks", async () => {
+    const r = (await answerMcp({ method: "server/discover" }, "C:/w")) as { result: Record<string, unknown> };
+    expect(r.result).toMatchObject({ resultType: "complete", supportedVersions: ["2026-07-28"], capabilities: { tools: {} }, _meta: { "io.modelcontextprotocol/serverInfo": { name: "gear" } } });
+  });
+
+  it("lists its tools and runs them", async () => {
+    const list = (await answerMcp({ method: "tools/list" }, "C:/w")) as { result: { tools: { name: string; inputSchema: unknown }[] } };
+    expect(list.result.tools.map((t) => t.name)).toEqual(["editor_selection", "open_editors", "open_file"]);
+    expect(list.result.tools[2].inputSchema).toMatchObject({ type: "object", properties: { path: { type: "string" } } });
+    const sel = (await answerMcp({ method: "tools/call", params: { name: "editor_selection", arguments: {} } }, "C:/w")) as { result: { content: { text: string }[] } };
+    expect(sel.result.content[0].text).toContain("No file is open");
+  });
+
+  it("refuses what it doesn't know", async () => {
+    expect(await answerMcp({ method: "resources/list" }, null)).toMatchObject({ error: { code: -32601 } });
+    expect(await answerMcp({ method: "tools/call", params: { name: "rm_rf" } }, null)).toMatchObject({ error: { code: -32602 } });
+  });
+});

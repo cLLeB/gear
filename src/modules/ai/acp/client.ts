@@ -3,6 +3,7 @@
 
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { extraDirsOf } from "../lib/extraDirs";
+import { answerMcp, IDE_SERVER, type McpEnvelope } from "./ideServer";
 import type { AgentDef } from "./agents";
 import { type ConfigOption, type InitializeResult, type NewSessionResult, type PermissionOutcome, type PermissionRequest, PROTOCOL_VERSION, type SessionUpdate, type StopReason } from "./protocol";
 
@@ -34,6 +35,8 @@ export interface ClientHandlers {
   onQuota?: (params: unknown) => void;
   /** The account the agent is signed in with, e.g. "Claude Pro · you@example.com". */
   onAccount?: (label: string) => void;
+  /** Gear's IDE tools, for the folder of the session (see ideServer.ts). */
+  ideRoot?: () => string | null;
   onExit?: (code: number | null, stderr: string[]) => void;
 }
 
@@ -98,14 +101,15 @@ export class AcpClient {
     return this.mcpServers(cwd).then((mcpServers) => this.request<NewSessionResult>("session/new", { cwd, mcpServers, ...extra(cwd) }));
   }
 
-  /** The workspace's MCP servers (.mcp.json), limited to transports the agent supports. */
+  /** The workspace's MCP servers (.mcp.json), limited to transports the agent supports, and Gear's own IDE tools. */
   private async mcpServers(cwd: string): Promise<unknown[]> {
+    const caps = this.info?.agentCapabilities?.mcpCapabilities as { http?: boolean; acp?: boolean } | undefined;
+    const ide = caps?.acp === true && this.handlers.ideRoot ? [IDE_SERVER] : [];
     try {
       const { acpMcpServers } = await import("../mcp/manager");
-      const http = this.info?.agentCapabilities?.mcpCapabilities?.http === true;
-      return (await acpMcpServers(cwd === "." ? null : cwd)).filter((s) => http || !(s as { type?: string }).type);
+      return [...ide, ...(await acpMcpServers(cwd === "." ? null : cwd)).filter((s) => caps?.http === true || !(s as { type?: string }).type)];
     } catch {
-      return [];
+      return ide;
     }
   }
 
@@ -231,6 +235,15 @@ export class AcpClient {
         case "fs/read_text_file":
           result = { content: await this.handlers.readTextFile(String(p.path), p.line as number | null, p.limit as number | null) };
           break;
+        case "mcp/message": {
+          // Gear's IDE tools, asked for over this connection.
+          if (p.serverId !== IDE_SERVER.serverId || !this.handlers.ideRoot) {
+            await this.send({ jsonrpc: "2.0", id, error: { code: -32002, message: `No MCP server ${String(p.serverId)}` } });
+            return;
+          }
+          result = await answerMcp(p as McpEnvelope, this.handlers.ideRoot());
+          break;
+        }
         case "fs/write_text_file":
           await this.handlers.writeTextFile(String(p.path), String(p.content ?? ""));
           result = {};
