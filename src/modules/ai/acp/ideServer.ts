@@ -16,7 +16,7 @@ const PROTOCOL = "2026-07-28";
 /** A tool result that is a picture (a screenshot), sent as an image. */
 const PICTURE = "__picture";
 const INSTRUCTIONS =
-  "Gear is the IDE the user is working in. Its language servers know the project's errors and symbols without running a build: use `diagnostics` after editing files and when the user mentions an error, and `code_lookup` to find definitions and uses. `editor_selection` is what the user has selected right now (\"this\", \"here\"), `open_editors` the files they have open, `terminal_output` the last command they ran in Gear's terminal and what it printed, `debug_state` and `debug_evaluate` where their program is paused in Gear's debugger and its values, `android_devices`, `android_screenshot` and `android_logcat` the phone or tablet the user tests on, and `open_file` shows a file to the user at a line. The browser_* tools use Gear's browser pane on the project's local dev server: open a page, read it, click and type, take a screenshot and read its console, to check your work in the running app instead of writing browser scripts.";
+  "Gear is the IDE the user is working in. Its language servers know the project's errors and symbols without running a build: use `diagnostics` after editing files and when the user mentions an error, and `code_lookup` to find definitions and uses. `editor_selection` is what the user has selected right now (\"this\", \"here\"), `open_editors` the files they have open, `terminal_output` the last command they ran in Gear's terminal and what it printed, `debug_state` and `debug_evaluate` where their program is paused in Gear's debugger and its values, `android_devices`, `android_screenshot`, `android_logcat` (optionally one app's), `android_app` and `android_install` the phone or tablet the user tests on, and `open_file` shows a file to the user at a line. The browser_* tools use Gear's browser pane on the project's local dev server: open a page, read it, click and type, take a screenshot and read its console, to check your work in the running app instead of writing browser scripts.";
 
 export interface McpEnvelope {
   serverId?: string;
@@ -223,14 +223,45 @@ export async function ideTools(root: string | null): Promise<Record<string, Serv
   out.android_logcat = {
     description: "The recent log of an Android device (logcat), newest last: crashes, exceptions and the app's own messages. Filter by text (a tag, the package) and the lowest level.",
     inputSchema: await Promise.resolve(
-      schema(serialSchema.extend({ filter: z.string().optional(), level: z.enum(["V", "D", "I", "W", "E"]).optional().describe("Lowest level, W by default."), lines: z.number().int().positive().max(1000).optional() })),
+      schema(
+        serialSchema.extend({
+          package: z.string().optional().describe("Only this app's log (e.g. com.example.app); it must be running."),
+          filter: z.string().optional(),
+          level: z.enum(["V", "D", "I", "W", "E"]).optional().describe("Lowest level, W by default."),
+          lines: z.number().int().positive().max(1000).optional(),
+        }),
+      ),
     ),
     run: async (input) => {
       const r = await device(input.serial);
       if ("error" in r) return r;
       const f = typeof input.filter === "string" ? input.filter.toLowerCase() : "";
-      const lines = await r.adb.recentLog(r.at, r.d.serial, typeof input.lines === "number" ? input.lines : 200, typeof input.level === "string" ? input.level : "W");
+      const pkg = typeof input.package === "string" ? input.package : "";
+      const pid = pkg ? await r.adb.pidOf(r.at, r.d.serial, pkg) : undefined;
+      if (pkg && !pid) return { error: `${pkg} isn't running on ${r.d.model ?? r.d.serial}. Start it with android_app, then read its log.` };
+      const lines = await r.adb.recentLog(r.at, r.d.serial, typeof input.lines === "number" ? input.lines : 200, typeof input.level === "string" ? input.level : "W", pid ?? undefined);
       return { device: r.d.model ?? r.d.serial, log: lines.filter((l) => !f || l.raw.toLowerCase().includes(f)).map((l) => l.raw).join("\n") };
+    },
+  };
+  out.android_app = {
+    description: "Launch, stop or restart an app on the Android device, e.g. after installing a new build.",
+    inputSchema: await Promise.resolve(schema(serialSchema.extend({ package: z.string(), action: z.enum(["launch", "stop", "restart"]) }))),
+    run: async (input) => {
+      const r = await device(input.serial);
+      if ("error" in r) return r;
+      const pkg = String(input.package ?? "");
+      if (input.action !== "launch") await r.adb.stopApp(r.at, r.d.serial, pkg);
+      if (input.action !== "stop") await r.adb.launch(r.at, r.d.serial, pkg);
+      return { done: `${input.action} ${pkg}`, device: r.d.model ?? r.d.serial };
+    },
+  };
+  out.android_install = {
+    description: "Install (or update) an .apk on the Android device.",
+    inputSchema: await Promise.resolve(schema(serialSchema.extend({ apk: z.string().describe("Path to the .apk, from the project folder or absolute.") }))),
+    run: async (input) => {
+      const r = await device(input.serial);
+      if ("error" in r) return r;
+      return { result: await r.adb.install(r.at, r.d.serial, absolute(String(input.apk ?? ""), root)), device: r.d.model ?? r.d.serial };
     },
   };
   out.open_file = {
