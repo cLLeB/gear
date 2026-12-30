@@ -41,6 +41,7 @@ import { I18nPane } from "@/modules/i18nkeys/I18nPane";
 import { ImportGraphPane } from "@/modules/importgraph/ImportGraphPane";
 import { LoadTestPane } from "@/modules/loadtest/LoadTestPane";
 import { QrPane } from "@/modules/qrcode/QrPane";
+import { AndroidPane } from "@/modules/android/AndroidPane";
 import { SlidesPane } from "@/modules/slides/SlidesPane";
 import { ZipPane } from "@/modules/ziparchive/ZipPane";
 import { DirComparePane } from "@/modules/dircompare/DirComparePane";
@@ -167,6 +168,8 @@ export function EditorStack({
                 <CodeImagePane ref={getRefCallback(t.id)} path={t.path} />
               ) : t.path.startsWith("gear-qr://") ? (
                 <QrPane ref={getRefCallback(t.id)} path={t.path} />
+              ) : t.path.startsWith("gear-android://") ? (
+                <AndroidPane ref={getRefCallback(t.id)} path={t.path} />
               ) : t.path.startsWith("gear-zip://") ? (
                 <ZipPane ref={getRefCallback(t.id)} path={t.path} />
               ) : t.path.startsWith("gear-i18n://") ? (

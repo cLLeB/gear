@@ -30,6 +30,7 @@ import { openImportGraph } from "@/modules/importgraph/ImportGraphPane";
 import { openLoadTest } from "@/modules/loadtest/LoadTestPane";
 import { PROBLEM_ACTIONS } from "@/modules/problems/check";
 import { QR_ACTIONS } from "@/modules/qrcode/QrPane";
+import { ANDROID_ACTIONS } from "@/modules/android/AndroidPane";
 import { SLIDES_ACTIONS } from "@/modules/slides/SlidesPane";
 import { openEditorImport } from "@/modules/vscode/ImportDialog";
 import { ZIP_ACTIONS } from "@/modules/ziparchive/ZipPane";
@@ -64,6 +65,7 @@ export const TOOL_PANE_ACTIONS = [
   ...SLIDES_ACTIONS,
   ...CODEIMAGE_ACTIONS,
   ...QR_ACTIONS,
+  ...ANDROID_ACTIONS,
   ...ZIP_ACTIONS,
   ...I18N_ACTIONS,
   ...ENV_ACTIONS,
