@@ -162,9 +162,9 @@ export async function screenshot(adb: string, serial: string): Promise<string> {
   return r.data;
 }
 
-/** The device's recent log, newest last. */
-export async function recentLog(adb: string, serial: string, lines = 300, min = "W"): Promise<LogLine[]> {
-  const out = ok(await run(adb, ["-s", serial, "logcat", "-d", "-v", "threadtime", "-t", String(lines * 4)], 30_000));
+/** The device's recent log, newest last; only one process's with `pid`. */
+export async function recentLog(adb: string, serial: string, lines = 300, min = "W", pid?: string): Promise<LogLine[]> {
+  const out = ok(await run(adb, ["-s", serial, "logcat", "-d", "-v", "threadtime", "-t", String(lines * 4), ...(pid ? [`--pid=${pid}`] : [])], 30_000));
   return out
     .split(/\r?\n/)
     .map(parseLogLine)
@@ -174,4 +174,40 @@ export async function recentLog(adb: string, serial: string, lines = 300, min = 
 
 export async function install(adb: string, serial: string, apk: string): Promise<string> {
   return ok(await run(adb, ["-s", serial, "install", "-r", apk], 300_000)).trim();
+}
+
+/** `pm list packages` as package names, sorted. */
+export function parsePackages(out: string): string[] {
+  return out
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/^package:/, ""))
+    .filter((p) => /^[A-Za-z][\w.]*$/.test(p))
+    .sort();
+}
+
+/** The apps the user installed (not the system's). */
+export async function apps(adb: string, serial: string): Promise<string[]> {
+  return parsePackages(ok(await run(adb, ["-s", serial, "shell", "pm", "list", "packages", "-3"], 30_000)));
+}
+
+/** The app's process id, or null when it isn't running. */
+export async function pidOf(adb: string, serial: string, pkg: string): Promise<string | null> {
+  const r = await run(adb, ["-s", serial, "shell", "pidof", pkg], 15_000);
+  return /^\d+/.exec(r.out.trim())?.[0] ?? null;
+}
+
+/** Starts the app's main screen. */
+export async function launch(adb: string, serial: string, pkg: string): Promise<void> {
+  const out = ok(await run(adb, ["-s", serial, "shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1"], 30_000));
+  if (/No activities found|aborted/i.test(out)) throw new Error(`${pkg} has no screen to open`);
+}
+
+export async function stopApp(adb: string, serial: string, pkg: string): Promise<void> {
+  ok(await run(adb, ["-s", serial, "shell", "am", "force-stop", pkg], 15_000));
+}
+
+/** Erases the app's data, as Settings → Storage → Clear data does. */
+export async function clearData(adb: string, serial: string, pkg: string): Promise<void> {
+  const out = ok(await run(adb, ["-s", serial, "shell", "pm", "clear", pkg], 30_000));
+  if (!/success/i.test(out)) throw new Error(out.trim() || "the device refused");
 }

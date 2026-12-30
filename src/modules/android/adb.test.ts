@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class {} }));
 
-import { atLeast, parseDevices, parseLogLine } from "./adb";
+import { atLeast, parseDevices, parseLogLine, parsePackages } from "./adb";
 
 describe("adb", () => {
   it("lists USB and wireless devices", () => {
@@ -21,6 +21,10 @@ describe("adb", () => {
       { serial: "emulator-5554", state: "unauthorized", model: undefined, product: undefined, wireless: false },
     ]);
     expect(parseDevices("List of devices attached\n\n")).toEqual([]);
+  });
+
+  it("lists installed apps", () => {
+    expect(parsePackages("package:com.whatsapp\npackage:app.sidepage.reader\r\n\nWARNING: linker: junk\n")).toEqual(["app.sidepage.reader", "com.whatsapp"]);
   });
 
   it("reads logcat lines and their level", () => {

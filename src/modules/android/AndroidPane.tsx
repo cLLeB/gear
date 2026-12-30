@@ -10,7 +10,8 @@ import { quoteShellArg } from "@/lib/shellQuote";
 import type { EditorPaneHandle } from "@/modules/editor/EditorPane";
 import { inputBox } from "@/modules/quick-pick";
 import { toolPaneHandle } from "@/modules/tools/paneHandle";
-import { atLeast, connect, type Device, devices, findAdb, install, LEVELS, type LogLine, pair, parseLogLine, saveAdb, screenshot, stream } from "./adb";
+import { apps, atLeast, clearData, connect, type Device, devices, findAdb, install, launch, LEVELS, type LogLine, pair, parseLogLine, pidOf, saveAdb, screenshot, stopApp, stream } from "./adb";
+import { confirmPick } from "@/modules/quick-pick";
 
 export const ANDROID_PATH = "gear-android://Android devices";
 
@@ -24,6 +25,23 @@ const TONE: Record<string, string> = { E: "text-red-500", F: "text-red-600 font-
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+// The app being worked on, per device.
+const appKey = (serial: string) => `gear.android.app.${serial}`;
+function savedApp(serial: string): string | null {
+  try {
+    return localStorage.getItem(appKey(serial));
+  } catch {
+    return null;
+  }
+}
+function saveApp(serial: string, pkg: string): void {
+  try {
+    localStorage.setItem(appKey(serial), pkg);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export const AndroidPane = forwardRef<EditorPaneHandle, { path: string }>(function AndroidPane({ path }, ref) {
   const [adb, setAdb] = useState<string | null | undefined>(undefined);
   const [list, setList] = useState<Device[]>([]);
@@ -35,6 +53,9 @@ export const AndroidPane = forwardRef<EditorPaneHandle, { path: string }>(functi
   const [filter, setFilter] = useState("");
   const [min, setMin] = useState("I");
   const logRef = useRef<{ stop: () => void } | null>(null);
+  const [installed, setInstalled] = useState<string[]>([]);
+  const [pkg, setPkg] = useState<string | null>(null);
+  const [onlyApp, setOnlyApp] = useState(true);
   const pending = useRef<LogLine[]>([]);
   const box = useRef<HTMLDivElement>(null);
 
@@ -71,6 +92,25 @@ export const AndroidPane = forwardRef<EditorPaneHandle, { path: string }>(functi
     }, 250);
     return () => clearInterval(id);
   }, [logging]);
+
+  // The apps on the device in front, and the one last worked on there.
+  useEffect(() => {
+    setInstalled([]);
+    setPkg(null);
+    if (!adb || !serial || list.find((d) => d.serial === serial)?.state !== "device") return;
+    let live = true;
+    void apps(adb, serial)
+      .then((all) => {
+        if (!live) return;
+        setInstalled(all);
+        const last = savedApp(serial);
+        setPkg(last && all.includes(last) ? last : null);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [adb, serial, list]);
 
   const shown = useMemo(() => {
     const f = filter.trim().toLowerCase();
@@ -141,24 +181,66 @@ export const AndroidPane = forwardRef<EditorPaneHandle, { path: string }>(functi
     app().openTerminal({ command: `${IS_WINDOWS ? "& " : ""}${quoteShellArg(adb)} -s ${quoteShellArg(serial)} shell` });
   };
 
-  const toggleLog = () => {
-    if (logging) {
-      logRef.current?.stop();
-      logRef.current = null;
-      setLogging(false);
-      return;
-    }
+  const stopLog = () => {
+    logRef.current?.stop();
+    logRef.current = null;
+    setLogging(false);
+  };
+
+  /** Streams the device's log, or only the app's (its process changes on each start). */
+  const startLog = async (only = onlyApp && !!pkg) => {
     if (!adb || !serial) return;
+    stopLog();
+    let pid: string | null = null;
+    if (only && pkg) {
+      pid = await pidOf(adb, serial, pkg);
+      if (!pid) {
+        toast.info(`${pkg} isn't running`, { description: "Launch it, and its log follows." });
+        return;
+      }
+    }
     setLog([]);
     pending.current = [];
     setLogging(true);
     logRef.current = stream(
       adb,
-      ["-s", serial, "logcat", "-v", "threadtime", "-T", "200"],
+      ["-s", serial, "logcat", "-v", "threadtime", "-T", "200", ...(pid ? [`--pid=${pid}`] : [])],
       (line) => pending.current.push(parseLogLine(line)),
       () => setLogging(false),
     );
   };
+
+  const toggleLog = () => (logging ? stopLog() : void startLog());
+
+  const pickApp = (p: string) => {
+    setPkg(p || null);
+    if (p && serial) saveApp(serial, p);
+  };
+
+  const appAct = (label: string, f: (adb: string, serial: string, pkg: string) => Promise<void>, relog = false) =>
+    act(label, async () => {
+      if (!adb || !serial || !pkg) return;
+      await f(adb, serial, pkg);
+      // A new process: follow its log.
+      if (relog && logging && onlyApp) setTimeout(() => void startLog(true), 1500);
+    });
+
+  const restart = () =>
+    appAct(
+      "Restart",
+      async (a, s, p) => {
+        await stopApp(a, s, p);
+        await launch(a, s, p);
+      },
+      true,
+    );
+
+  const clear = () =>
+    appAct("Clear data", async (a, s, p) => {
+      if (!(await confirmPick(`Erase all of ${p}'s data on this device?`, "Clear data", "Its files, settings and sign-ins are deleted, as Settings → Storage → Clear data does."))) return;
+      await clearData(a, s, p);
+      toast.success(`${p}'s data was cleared`);
+    });
 
   const current = list.find((d) => d.serial === serial);
 
@@ -211,6 +293,42 @@ export const AndroidPane = forwardRef<EditorPaneHandle, { path: string }>(functi
           <button type="button" className={btn} onClick={shell}>
             Shell
           </button>
+        </div>
+      )}
+
+      {current && current.state === "device" && installed.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5" data-android-app>
+          <select value={pkg ?? ""} onChange={(e) => pickApp(e.target.value)} className="h-7 max-w-72 rounded-md border border-border/60 bg-background px-1 text-[12px]" title="The app you are working on">
+            <option value="">App…</option>
+            {installed.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+          <button type="button" className={btn} onClick={() => void appAct("Launch", launch, true)} disabled={!pkg || !!busy}>
+            Launch
+          </button>
+          <button type="button" className={btn} onClick={() => void restart()} disabled={!pkg || !!busy}>
+            Restart
+          </button>
+          <button type="button" className={btn} onClick={() => void appAct("Stop", stopApp)} disabled={!pkg || !!busy}>
+            Stop
+          </button>
+          <button type="button" className={btn} onClick={() => void clear()} disabled={!pkg || !!busy}>
+            Clear data…
+          </button>
+          <label className="ml-2 flex items-center gap-1 text-[11.5px]" title="Show only this app's log">
+            <input
+              type="checkbox"
+              checked={onlyApp}
+              onChange={(e) => {
+                setOnlyApp(e.target.checked);
+                if (logging) void startLog(e.target.checked && !!pkg);
+              }}
+            />
+            Only this app's log
+          </label>
         </div>
       )}
 
