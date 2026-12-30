@@ -126,6 +126,9 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
 
   const chatId = useChatStore((s) => s.activeSessionId);
   const suggestion = useSuggestion((s) => (s.on && s.chat === chatId ? s.text : ""));
+  // Claude Code makes its own guess, after each of its replies.
+  const agentSuggestion = useAcpStore((s) => (s.status === "idle" && !s.viewing ? s.suggestion : ""));
+  const suggestionsOn = useSuggestion((s) => s.on);
   // Something else was sent: it no longer follows.
   useEffect(() => {
     if (c.isBusy) dropSuggestion();
@@ -145,7 +148,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
   );
   const hasImageAttachment = c.files.some((f) => f.kind === "image");
   const engine = useAcpStore((s) => s.engine);
-  const offered = !c.isBusy && engine === "gear" ? suggestion : "";
+  const offered = c.isBusy ? "" : engine === "gear" ? suggestion : suggestionsOn ? agentSuggestion : "";
   const takesMidTurn = useAcpStore((s) => s.steers);
   const agentCommands = useAcpStore((s) => s.commands);
   const showVisionWarning = hasImageAttachment && !supportsVision && engine === "gear";
@@ -511,6 +514,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
                     e.preventDefault();
                     c.setValue(offered);
                     dropSuggestion();
+                    useAcpStore.setState({ suggestion: "" });
                     return;
                   }
                   if (pickerOpen) {

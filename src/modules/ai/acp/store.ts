@@ -14,7 +14,8 @@ import { loadHistory, mergeHistory, type SavedConversation, saveHistory, storabl
 import { aiEditRestored, aiWrote, forgetAiEdit, onAiEditSettled, settleAiEdit, settledThisTurn } from "../lib/aiEdits";
 import { showPlace, useFollow } from "../lib/follow";
 import { claim, filesSince, hasChangesSince, noteBefore, pathKey, restoreTo, startTurn } from "../lib/checkpoints";
-import { type AgentUsage, applyUpdate, type AuthMethod, autoAnswer, choicesOf, type ConfigOption, isAuthError, type ElicitationRequest, type ElicitationResponse, type Item, lastAgentText, type MessageCursor, type PermissionOutcome, placeCursor, type PermissionRequest, type QuotaMeter, quotaMeters } from "./protocol";
+import { type AgentUsage, applyUpdate, type AuthMethod, autoAnswer, choicesOf, type ConfigOption, isAuthError, type ElicitationRequest, type ElicitationResponse, type Item, lastAgentText, type MessageCursor, type PermissionOutcome, placeCursor, type PermissionRequest, type QuotaMeter, quotaMeters, suggestedPrompt } from "./protocol";
+import { useSuggestion } from "../lib/suggestPref";
 import { stepTracker } from "./steering";
 import { statusRows } from "./describe";
 import { type BackgroundTask, readOutput, startedTask } from "./background";
@@ -146,6 +147,8 @@ interface AcpState {
   /** Forms the agent waits on: Claude Code's questions, or an MCP server's. */
   questions: PendingQuestion[];
   answerQuestion: (id: number, response: ElicitationResponse) => void;
+  /** The message the agent guesses the user will send next, offered in the empty message box. */
+  suggestion: string;
   /** Modes the agent offers (e.g. ask before edits, accept edits, plan). */
   modes: { id: string; name: string }[];
   modeId: string | null;
@@ -364,6 +367,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       if (step.begins(update)) showRead();
       set((s) => ({ items: applyUpdate(s.items, update) }));
       if (update.sessionUpdate === "cursor_update") set((s) => ({ items: placeCursor(s.items, update as { cursorId?: unknown }, sid) }));
+      if (update.sessionUpdate === "prompt_suggestions_update") set({ suggestion: suggestedPrompt(update as { suggestions?: unknown }) });
       if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") trackToolCall(update as Parameters<typeof trackToolCall>[0]);
       const started = update.sessionUpdate === "tool_call_update" ? startedTask(update) : null;
       if (started && !get().background.some((b) => b.id === started.id)) {
@@ -395,6 +399,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     },
     onAccount: (account: string) => set({ account }),
     ideRoot: () => sessionCwd ?? cwdNow(),
+    suggestions: () => useSuggestion.getState().on,
     onPermission: (request: PermissionRequest) =>
       new Promise<PermissionOutcome>((resolve) => {
         trackToolCall({ ...request.toolCall, status: null });
@@ -433,7 +438,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       for (const q of get().questions) q.resolve({ action: "cancel" });
       client = null;
       sessionId = null;
-      set((s) => ({ permissions: [], questions: [], status: s.status === "working" || s.status === "starting" ? "error" : s.status }));
+      set((s) => ({ permissions: [], questions: [], suggestion: "", status: s.status === "working" || s.status === "starting" ? "error" : s.status }));
     },
   };
 
@@ -589,7 +594,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     items: [],
     error: null,
     authMethods: [],
-    permissions: [], questions: [],
+    permissions: [], questions: [], suggestion: "",
     modes: [],
     modeId: null,
     configOptions: known("options", savedEngine()),
@@ -618,7 +623,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       }
       if (engine === get().engine) return;
       void stopClient();
-      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], questions: [], modes: [], modeId: null, changes: [], commands: known("commands", engine), configOptions: known("options", engine), usage: null, quota: [], account: null });
+      set({ engine, status: "idle", items: [], error: null, authMethods: [], permissions: [], questions: [], suggestion: "", modes: [], modeId: null, changes: [], commands: known("commands", engine), configOptions: known("options", engine), usage: null, quota: [], account: null });
     },
     send: async (text, images = []) => {
       // Claude Code has no /status outside its terminal: Gear answers it.
@@ -666,7 +671,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       // Sent instead of an earlier message: it can be edited again from the same place.
       const cursor = inheritedCursor;
       inheritedCursor = undefined;
-      set((s) => ({ items: [...s.items, { kind: "user", text, checkpoint, ...(cursor ? { cursor } : {}) }], error: null }));
+      set((s) => ({ items: [...s.items, { kind: "user", text, checkpoint, ...(cursor ? { cursor } : {}) }], error: null, suggestion: "" }));
       if (!(await ensureSession()) || !client || !sessionId) return;
       set({ status: "working" });
       const begun = Date.now();
@@ -773,7 +778,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       if (client && sessionId) client.cancel(sessionId);
       for (const p of get().permissions) p.resolve({ outcome: "cancelled" });
       for (const q of get().questions) q.resolve({ action: "cancel" });
-      set({ permissions: [], questions: [] });
+      set({ permissions: [], questions: [], suggestion: "" });
       // No prompt of Gear's to end: the turn is over once stopped.
       if (get().autonomous) setTimeout(() => endAutonomous(), 1500);
     },
@@ -822,7 +827,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
     reset: async () => {
       await stopClient();
       startFresh();
-      set({ status: "idle", items: [], error: null, permissions: [], questions: [], authMethods: [], viewing: null, changes: [], queued: [], usage: null, autonomous: false, background: [] });
+      set({ status: "idle", items: [], error: null, permissions: [], questions: [], suggestion: "", authMethods: [], viewing: null, changes: [], queued: [], usage: null, autonomous: false, background: [] });
     },
     changes: [],
     undoChange: async (path) => {
@@ -861,7 +866,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       persist();
       await stopClient();
       startFresh();
-      set({ status: "idle", error: null, permissions: [], questions: [], items: saved.items, viewing: id, changes: saved.changes ?? [], usage: null, autonomous: false, background: [] });
+      set({ status: "idle", error: null, permissions: [], questions: [], suggestion: "", items: saved.items, viewing: id, changes: saved.changes ?? [], usage: null, autonomous: false, background: [] });
     },
     updateSaved: (id, patch) => {
       const history = get().history.map((c) => (c.id === id ? { ...c, ...patch } : c));

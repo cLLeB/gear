@@ -2,7 +2,7 @@
 // a guess at what the user will say next, offered in the empty message box.
 
 import type { UIMessage } from "@ai-sdk/react";
-import { create } from "zustand";
+import { useSuggestion } from "./suggestPref";
 import type { ModelId } from "../config";
 import { getOrCreateChat, useChatStore } from "../store/chatStore";
 import { turnsOfMessages } from "../library/chats";
@@ -53,24 +53,7 @@ export async function nameChat(id: string): Promise<void> {
   }
 }
 
-const KEY = "gear.ai.suggestReplies";
-const wanted = () => {
-  try {
-    return localStorage.getItem(KEY) !== "0";
-  } catch {
-    return true;
-  }
-};
-export const useSuggestion = create<{ on: boolean; chat: string | null; text: string }>(() => ({ on: wanted(), chat: null, text: "" }));
-export function setSuggestions(on: boolean): void {
-  try {
-    localStorage.setItem(KEY, on ? "1" : "0");
-  } catch {
-    /* this session only */
-  }
-  useSuggestion.setState({ on, text: "" });
-}
-export const dropSuggestion = () => useSuggestion.getState().text && useSuggestion.setState({ text: "" });
+export { dropSuggestion, setSuggestions, useSuggestion } from "./suggestPref";
 
 export function cleanSuggestion(text: string): string {
   const line = text.replace(/<think>[\s\S]*?<\/think>/g, "").trim().split("\n")[0].replace(/^(user)\s*:\s*/i, "").replace(/^["'“”]+|["'“”]+$/g, "").trim();

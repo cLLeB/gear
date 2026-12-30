@@ -180,7 +180,7 @@ export const MCP_ACTIONS = [
   { id: "ai.suggest", label: "AI: Suggest what to say next (on or off)", keywords: ["suggestion", "reply", "prompt", "predict", "next"], run: async () => {
     const on = !useSuggestion.getState().on;
     setSuggestions(on);
-    toast.success(on ? "Suggestions are on" : "Suggestions are off", { description: on ? "After a reply, the message box offers what you may say next. Tab takes it." : undefined });
+    toast.success(on ? "Suggestions are on" : "Suggestions are off", { description: on ? "After a reply, the message box offers what you may say next. Tab takes it. Claude Code joins in from its next start." : undefined });
   } },
   { id: "ai.talk", label: "AI: Talk with it hands-free (start or end)", keywords: ["voice", "speech", "conversation", "call", "speak", "microphone", "aloud"], run: () => {
     useChatStore.getState().openMini();

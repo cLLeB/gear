@@ -38,6 +38,8 @@ export interface ClientHandlers {
   onAccount?: (label: string) => void;
   /** Gear's IDE tools, for the folder of the session (see ideServer.ts). */
   ideRoot?: () => string | null;
+  /** Whether to ask the agent for its guess at the user's next message. */
+  suggestions?: () => boolean;
   onExit?: (code: number | null, stderr: string[]) => void;
 }
 
@@ -94,7 +96,15 @@ export class AcpClient {
       // terminal_output_delta: a command's output streams in while it runs.
       // session.cursors: where the conversation can be forked, to send a message again differently.
       // elicitation.form: Claude Code asks its questions (and MCP servers theirs) as forms.
-      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false, session: { cursors: {} }, elicitation: { form: {} }, _meta: { terminal_output_delta: true } },
+      // session.promptSuggestions: after each reply, the message the user will likely send next
+      // (a small extra request per turn, so only while the user wants suggestions).
+      clientCapabilities: {
+        fs: { readTextFile: true, writeTextFile: true },
+        terminal: false,
+        session: { cursors: {}, ...(this.handlers.suggestions?.() ? { promptSuggestions: {} } : {}) },
+        elicitation: { form: {} },
+        _meta: { terminal_output_delta: true },
+      },
       clientInfo: { name: "gear", title: "Gear", version: "1" },
     });
     return this.info;

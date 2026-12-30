@@ -269,6 +269,23 @@ export function placeCursor(items: Item[], u: { cursorId?: unknown; anchor?: unk
   return items.map((x, i) => (i === k ? { ...target, cursor: { sessionId, id } } : x));
 }
 
+/**
+ * The next message the agent predicts the user will send, from a
+ * prompt_suggestions_update: the first suggestion's text on one line, or ""
+ * when the agent withdrew its list (work started, or nothing follows).
+ */
+export function suggestedPrompt(u: { suggestions?: unknown }): string {
+  const first = Array.isArray(u.suggestions) ? (u.suggestions[0] as { prompt?: unknown } | undefined) : undefined;
+  const blocks = Array.isArray(first?.prompt) ? (first.prompt as { type?: unknown; text?: unknown }[]) : [];
+  const text = blocks
+    .filter((b) => b?.type === "text" && typeof b.text === "string")
+    .map((b) => b.text as string)
+    .join("")
+    .trim();
+  // The box shows one line; a longer prediction is a draft to edit, not a hint.
+  return text.includes("\n") || text.length > 200 ? "" : text;
+}
+
 /** The plain text of the agent's replies after the last user message (for one-shot helpers). */
 export function lastAgentText(items: Item[]): string {
   const start = items.map((x) => x.kind).lastIndexOf("user") + 1;

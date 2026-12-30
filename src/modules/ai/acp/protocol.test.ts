@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyUpdate, autoAnswer, formContent, formFields, isAuthError, type Item, lastAgentText, placeCursor, type SessionUpdate } from "./protocol";
+import { applyUpdate, autoAnswer, formContent, formFields, isAuthError, type Item, lastAgentText, placeCursor, type SessionUpdate, suggestedPrompt } from "./protocol";
 
 // A big module: loaded before the tests, whose time is limited.
 const { sliceLines } = await import("./client");
@@ -164,5 +164,18 @@ describe("questions the agent asks", () => {
     const f = formFields(schema);
     expect(formContent(f, { question_0: "Blue", question_0_custom: "  ", question_1: ["a", "b"], count: "3" })).toEqual({ question_0: "Blue", question_1: ["a", "b"], count: 3 });
     expect(formContent(f, { question_1: [] })).toEqual({});
+  });
+});
+
+describe("the next message the agent suggests", () => {
+  const update = (...texts: string[]) => ({ suggestions: texts.map((text) => ({ prompt: [{ type: "text", text }] })) });
+  it("offers the first suggestion's text", () => {
+    expect(suggestedPrompt(update("  run the tests ", "commit"))).toBe("run the tests");
+    expect(suggestedPrompt({ suggestions: [{ prompt: [{ type: "text", text: "fix " }, { type: "image" }, { type: "text", text: "it" }] }] })).toBe("fix it");
+  });
+  it("offers nothing for a withdrawn list or a multi-line draft", () => {
+    expect(suggestedPrompt(update())).toBe("");
+    expect(suggestedPrompt({})).toBe("");
+    expect(suggestedPrompt(update("first line\nsecond line"))).toBe("");
   });
 });
