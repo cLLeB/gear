@@ -25,6 +25,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type ComponentProps, useEffect, useMemo, useState } from "react";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
+import { useChatFinding } from "@/components/ai-elements/find-in-chat";
 import { AiMessageResponse } from "../components/AiChat";
 import { app } from "@/app/appBridge";
 import { cn } from "@/lib/utils";
@@ -210,7 +211,9 @@ function ToolView({ t, steps }: { t: ToolItem; steps: Steps }) {
   const own = steps.get(t.id) ?? [];
   const latest = own[own.length - 1];
   const hasBody = t.diffs.length > 0 || !!t.text || t.locations.length > 0 || pictures.length > 0 || own.length > 0 || !!t.report;
-  const [open, setOpen] = useState(t.diffs.length > 0);
+  const [opened, setOpen] = useState(t.diffs.length > 0);
+  // A subagent's steps can be searched for, as before they went inside.
+  const open = (useChatFinding((s) => s.on) && own.length > 0) || opened;
   const first = t.diffs[0];
   return (
     <div className={cn("overflow-hidden rounded-xl border bg-card/60", t.status === "failed" ? "border-red-500/40" : "border-border/60")} data-acp-tool={t.toolKind} data-acp-subagent={own.length ? own.length : undefined}>
@@ -381,7 +384,8 @@ function UserItem({ item, index }: { item: Extract<Item, { kind: "user" }>; inde
 
 /** Finished steps in a row, folded into one line; open, they show as usual. */
 function StepRunView({ run, items, steps }: { run: StepRun; items: Item[]; steps: Steps }) {
-  const [open, setOpen] = useState(false);
+  const [opened, setOpen] = useState(false);
+  const open = useChatFinding((s) => s.on) || opened;
   const failed = run.steps.filter((x) => x.status === "failed").length;
   return (
     <div data-acp-run={run.steps.length}>

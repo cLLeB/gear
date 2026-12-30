@@ -1,11 +1,15 @@
 import { ArrowDown01Icon, ArrowUp01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { create } from "zustand";
 import { rangesOf } from "./find-text";
 
 const ALL = "gear-chat-find";
 const NOW = "gear-chat-find-now";
 const highlights = () => (typeof CSS !== "undefined" && "highlights" in CSS ? CSS.highlights : null);
+
+/** Whether a chat is being searched: what the chat folds away shows meanwhile, to be found. */
+export const useChatFinding = create<{ on: boolean }>(() => ({ on: false }));
 
 /** Ctrl+F in a conversation: marks every match and steps through them. */
 export function FindInChat({ within }: { within: RefObject<HTMLElement | null> }) {
@@ -35,6 +39,11 @@ export function FindInChat({ within }: { within: RefObject<HTMLElement | null> }
     setFound(next);
     return next;
   }, [open, query, within]);
+  useEffect(() => {
+    const on = open && !!query.trim();
+    useChatFinding.setState({ on });
+    if (on) return () => useChatFinding.setState({ on: false });
+  }, [open, query]);
   useEffect(() => {
     look();
     setAt(0);
