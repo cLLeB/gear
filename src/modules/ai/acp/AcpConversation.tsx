@@ -45,6 +45,7 @@ import { EditMessage, MessageActions } from "../components/MessageActions";
 import { filesSince, hasChangesSince, useCheckpoints } from "../lib/checkpoints";
 import { QueuedMessages } from "./QueuedMessages";
 import { summarizeTurn, summaryText } from "./turnSummary";
+import { runLabel, type StepRun, stepRuns } from "./stepRuns";
 import { BackgroundStrip } from "./BackgroundStrip";
 import { Questions } from "./QuestionCard";
 import { useAcpStore } from "./store";
@@ -378,6 +379,28 @@ function UserItem({ item, index }: { item: Extract<Item, { kind: "user" }>; inde
   );
 }
 
+/** Finished steps in a row, folded into one line; open, they show as usual. */
+function StepRunView({ run, items, steps }: { run: StepRun; items: Item[]; steps: Steps }) {
+  const [open, setOpen] = useState(false);
+  const failed = run.steps.filter((x) => x.status === "failed").length;
+  return (
+    <div data-acp-run={run.steps.length}>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-1.5 rounded-lg px-1 py-0.5 text-left text-[11.5px] text-muted-foreground hover:bg-muted/40 hover:text-foreground">
+        <HugeiconsIcon icon={open ? ArrowDown01Icon : ArrowRight01Icon} size={11} className="shrink-0" />
+        <span className="min-w-0 truncate">{runLabel(run.steps)}</span>
+        {failed > 0 && <span className="shrink-0 text-red-500">· {failed} failed</span>}
+      </button>
+      {open && (
+        <div className="mt-1.5 space-y-1.5 border-l-2 border-border/60 pl-2" data-acp-run-steps>
+          {items.slice(run.start, run.end + 1).map((x, k) =>
+            x.kind === "tool" && x.parent && steps.has(x.parent) ? null : <ItemView key={run.start + k} item={x} index={run.start + k} steps={steps} />,
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ItemView({ item, index, steps }: { item: Item; index: number; steps: Steps }) {
   switch (item.kind) {
     case "user":
@@ -537,6 +560,12 @@ function EmptyState({ agent }: { agent: AgentId }) {
 export function AcpConversation({ agent }: { agent: AgentId }) {
   const items = useAcpStore((s) => s.items);
   const steps = useMemo(() => subagentSteps(items), [items]);
+  const isStep = (x: Item) => x.kind === "tool" && !!x.parent && steps.has(x.parent);
+  // Where each folded run starts, and the items inside one after its start.
+  const { runAt, folded } = useMemo(() => {
+    const runs = stepRuns(items, (x) => x.kind === "tool" && !!x.parent && steps.has(x.parent), (x) => steps.has(x.id));
+    return { runAt: new Map(runs.map((r) => [r.start, r])), folded: new Set(runs.flatMap((r) => Array.from({ length: r.end - r.start }, (_, k) => r.start + k + 1))) };
+  }, [items, steps]);
   const status = useAcpStore((s) => s.status);
   const error = useAcpStore((s) => s.error);
   const autonomous = useAcpStore((s) => s.autonomous);
@@ -564,7 +593,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
               return (
                 <div key={i} className="group/msg contents">
                   {/* A subagent's step shows inside its Task step. */}
-                  {!(it.kind === "tool" && it.parent && steps.has(it.parent)) && <ItemView item={it} index={i} steps={steps} />}
+                  {runAt.has(i) ? <StepRunView run={runAt.get(i) as StepRun} items={items} steps={steps} /> : !isStep(it) && !folded.has(i) && <ItemView item={it} index={i} steps={steps} />}
                   {summary && (
                     <div className="-mt-1.5 text-[10.5px] text-muted-foreground" data-acp-turn-summary>
                       {summaryText(summary)}
