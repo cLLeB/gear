@@ -14,7 +14,7 @@ export const IDE_SERVER = { type: "acp", name: "gear", serverId: "gear-ide" } as
 
 const PROTOCOL = "2026-07-28";
 const INSTRUCTIONS =
-  "Gear is the IDE the user is working in. Its language servers know the project's errors and symbols without running a build: use `diagnostics` after editing files and when the user mentions an error, and `code_lookup` to find definitions and uses. `editor_selection` is what the user has selected right now (\"this\", \"here\"), `open_editors` the files they have open, and `open_file` shows a file to the user at a line.";
+  "Gear is the IDE the user is working in. Its language servers know the project's errors and symbols without running a build: use `diagnostics` after editing files and when the user mentions an error, and `code_lookup` to find definitions and uses. `editor_selection` is what the user has selected right now (\"this\", \"here\"), `open_editors` the files they have open, `terminal_output` the last command they ran in Gear's terminal and what it printed, and `open_file` shows a file to the user at a line.";
 
 export interface McpEnvelope {
   serverId?: string;
@@ -35,6 +35,21 @@ const relative = (path: string, root: string | null) => {
 };
 
 const absolute = (path: string, root: string | null) => (/^([a-zA-Z]:)?[\\/]/.test(path) || !root ? path : `${root.replace(/[\\/]+$/, "")}/${path}`);
+
+/** The command that finished last in any of Gear's terminals that isn't private. */
+async function lastTerminalCommand() {
+  const { leafIds } = await import("@/modules/terminal");
+  const { lastFinishedCommand } = await import("@/modules/terminal/lib/useTerminalSession");
+  const leaves = app()
+    .tabs()
+    .flatMap((t) => (t.kind === "terminal" ? leafIds(t.paneTree) : []));
+  return (
+    leaves
+      .map((l) => lastFinishedCommand(l))
+      .filter((c) => c && !c.isPrivate)
+      .sort((a, b) => b!.finishedAt - a!.finishedAt)[0] ?? null
+  );
+}
 
 /** The tools, for the folder the agent works in. */
 export async function ideTools(root: string | null): Promise<Record<string, Served>> {
@@ -85,6 +100,22 @@ export async function ideTools(root: string | null): Promise<Record<string, Serv
       const front = a.tabs().find((t) => t.id === a.activeTabId());
       const files = a.tabs().flatMap((t) => ("path" in t && typeof t.path === "string" && t.kind === "editor" ? [{ path: relative(t.path, root), front: t === front, unsaved: !!(t as { dirty?: boolean }).dirty }] : []));
       return { files: files.sort((x, y) => Number(y.front) - Number(x.front)) };
+    },
+  };
+  out.terminal_output = {
+    description: "The last command the user ran in Gear's terminals, with its exit code and what it printed. Use it when the user says something failed or points at their terminal. Private terminals are left out.",
+    inputSchema: await Promise.resolve(schema(z.object({}))),
+    run: async () => {
+      const last = await lastTerminalCommand();
+      if (!last) return { note: "No command has finished in Gear's terminals yet (or only in private ones)." };
+      const output = last.output ?? "";
+      return {
+        command: last.command,
+        exitCode: last.exitCode,
+        folder: last.cwd,
+        ...(last.durationMs != null ? { seconds: Math.round(last.durationMs / 100) / 10 } : {}),
+        output: output.length > 20_000 ? `…${output.slice(-20_000)}` : output,
+      };
     },
   };
   out.open_file = {
