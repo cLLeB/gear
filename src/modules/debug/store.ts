@@ -193,8 +193,20 @@ export async function pythonFor(cwd: string): Promise<string | null> {
     const p = IS_WINDOWS ? `${cwd}/${venv}/Scripts/python.exe` : `${cwd}/${venv}/bin/python`;
     if (await exists(p)) return p;
   }
-  for (const c of ADAPTERS.python.commands) if (await detect(c)) return c;
-  return null;
+  return pickPython(await Promise.all(pythonCommands().map(async (c) => [c, await detect(c)] as const)));
+}
+
+/**
+ * On Windows `python3` is nearly always the Microsoft Store placeholder ("Python
+ * was not found…"), which python.org's installer never replaces: try `python`
+ * and `py` first.
+ */
+export const pythonCommands = () => (IS_WINDOWS ? ["python", "py", "python3"] : ADAPTERS.python.commands);
+
+/** The first command found, passing over the Store's placeholders in WindowsApps while a real one exists. */
+export function pickPython(found: readonly (readonly [string, string | null])[]): string | null {
+  const present = found.filter(([, at]) => at);
+  return (present.find(([, at]) => !/[\\/]WindowsApps[\\/]/i.test(at ?? "")) ?? present[0])?.[0] ?? null;
 }
 
 /** Which adapters are installed (cheap PATH checks). */
