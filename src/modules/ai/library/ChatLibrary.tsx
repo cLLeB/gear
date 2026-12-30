@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { AGENTS, type EngineId } from "../acp/agents";
 import { engineLabel } from "../acp/EngineSwitcher";
 import { relativeTime } from "../acp/history";
-import { useAcpStore } from "../acp/store";
+import { stopWorkFirst, useAcpStore } from "../acp/store";
 import { sendToAi } from "../lib/sendToAi";
 import { loadAllMessages } from "../lib/sessions";
 import { flushPersist, useChatStore } from "../store/chatStore";
@@ -33,6 +33,8 @@ async function openTerminalSession(s: TerminalSession): Promise<void> {
     const { turns, cut } = await readTerminalSession(s);
     const saved = asSaved(s, turns, cut);
     const acp = useAcpStore.getState();
+    // Another engine stops this one; the same one asks in openSaved.
+    if (s.agent !== acp.engine && !(await stopWorkFirst())) return;
     acp.adopt(saved);
     acp.setEngine(s.agent);
     await useAcpStore.getState().openSaved(saved.id);
@@ -42,8 +44,10 @@ async function openTerminalSession(s: TerminalSession): Promise<void> {
   }
 }
 
-function openChat(c: ChatEntry): void {
+async function openChat(c: ChatEntry): Promise<void> {
   const acp = useAcpStore.getState();
+  const engine = c.kind === "gear" ? "gear" : acp.history.find((h) => h.id === c.id)?.agent;
+  if (engine && engine !== acp.engine && !(await stopWorkFirst())) return;
   if (c.kind === "gear") {
     acp.setEngine("gear");
     useChatStore.getState().switchSession(c.id);
@@ -60,6 +64,7 @@ async function continueWith(engine: EngineId, c: ChatEntry, turns: Turn[]): Prom
   const text = toMarkdown(c.title, turns, c.engine);
   const body = text.length > HANDOFF_CHARS ? `[…earlier part left out]\n${text.slice(-HANDOFF_CHARS)}` : text;
   const acp = useAcpStore.getState();
+  if (engine !== acp.engine && !(await stopWorkFirst())) return;
   acp.setEngine(engine);
   if (engine === "gear") useChatStore.getState().newSession();
   else await useAcpStore.getState().newChat();
@@ -139,7 +144,7 @@ function Library() {
   const act = (c: ChatEntry) => {
     const s = c.kind === "terminal" ? outside.find((x) => x.id === c.id) : undefined;
     if (s) void openTerminalSession(s);
-    else openChat(c);
+    else void openChat(c);
     close();
   };
   const move = (by: number) => {

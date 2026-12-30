@@ -33,6 +33,14 @@ vi.mock("./client", () => ({
   },
 }));
 vi.mock("@/app/appBridge", () => ({ app: () => ({ workspaceRoot: () => "C:/w" }) }));
+// Asked before leaving a chat the agent works in.
+const ask = vi.hoisted(() => ({ answer: true, asked: 0 }));
+vi.mock("@/modules/quick-pick/store", () => ({
+  confirmPick: async () => {
+    ask.asked++;
+    return ask.answer;
+  },
+}));
 vi.mock("@tauri-apps/plugin-store", () => ({
   LazyStore: class {
     get = async () => undefined;
@@ -48,6 +56,7 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 
 describe("a message written while the agent works", () => {
   beforeEach(async () => {
+    ask.answer = true;
     await st().newChat();
     await settle();
     Object.assign(agent, { canSteer: true, running: true, prompts: [], steered: [], end: [], cancels: 0 });
@@ -56,6 +65,19 @@ describe("a message written while the agent works", () => {
 
   const say = (text: string, messageId?: string) => agent.emit({ sessionUpdate: "agent_message_chunk", content: { type: "text", text }, messageId });
   const talk = () => st().items.map((i) => (i as { text?: string }).text || i.kind);
+
+  it("asks before a new chat stops it, and keeps working when told no", async () => {
+    void st().send("long job");
+    await settle();
+    expect(st().status).toBe("working");
+    ask.asked = 0;
+    ask.answer = false;
+    await st().newChat();
+    expect([ask.asked, st().status, said()]).toEqual([1, "working", ["long job"]]);
+    ask.answer = true;
+    await st().newChat();
+    expect([ask.asked, st().status, said()]).toEqual([2, "idle", []]);
+  });
 
   it("is handed over at once and joins the conversation where it was read", async () => {
     void st().send("start");

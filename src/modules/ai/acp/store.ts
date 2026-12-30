@@ -16,6 +16,7 @@ import { showPlace, useFollow } from "../lib/follow";
 import { claim, filesSince, hasChangesSince, noteBefore, pathKey, restoreTo, startTurn } from "../lib/checkpoints";
 import { type AgentUsage, applyUpdate, type AuthMethod, autoAnswer, choicesOf, type ConfigOption, isAuthError, type ElicitationRequest, type ElicitationResponse, type Item, lastAgentText, type MessageCursor, type PermissionOutcome, placeCursor, type PermissionRequest, type QuotaMeter, quotaMeters, suggestedPrompt } from "./protocol";
 import { useSuggestion } from "../lib/suggestPref";
+import { confirmPick } from "@/modules/quick-pick/store";
 import { stepTracker } from "./steering";
 import { statusRows } from "./describe";
 import { type BackgroundTask, readOutput, startedTask } from "./background";
@@ -258,6 +259,19 @@ const promptParts = (c: AcpClient, text: string, images: { mimeType: string; dat
   { type: "text", text },
   ...(c.info?.agentCapabilities?.promptCapabilities?.image ? images.map((i) => ({ type: "image", ...i })) : []),
 ];
+
+/**
+ * Before leaving the live chat (a new one, a saved one, another engine): true
+ * when the agent isn't busy, or the user agrees to stop it. Leaving stops it,
+ * and a long run would otherwise end with one click.
+ */
+export async function stopWorkFirst(): Promise<boolean> {
+  const s = useAcpStore.getState();
+  const busy = s.status === "working" || s.status === "starting" || s.permissions.length > 0 || s.questions.length > 0;
+  if (!busy || s.engine === "gear") return true;
+  const name = agentDef(s.engine as AgentId).name;
+  return confirmPick(`${name} is still working. Stop it?`, `Stop ${name} and go on`, "This chat stays in the chat history");
+}
 
 export const useAcpStore = create<AcpState>((set, get) => {
   /** Write the live conversation into the history (nothing to save until the user said something). */
@@ -856,12 +870,15 @@ export const useAcpStore = create<AcpState>((set, get) => {
     history: [],
     viewing: null,
     newChat: async () => {
+      if (!(await stopWorkFirst())) return;
       persist();
       await get().reset();
     },
     openSaved: async (id) => {
       const saved = get().history.find((c) => c.id === id);
-      if (!saved) return;
+      // Already in front: the live chat, or the one being looked at.
+      if (!saved || id === get().viewing || (id === conversationId && !get().viewing)) return;
+      if (!(await stopWorkFirst())) return;
       if (get().status === "working") get().cancel();
       persist();
       await stopClient();
