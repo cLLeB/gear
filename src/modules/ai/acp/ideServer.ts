@@ -13,8 +13,10 @@ import type { ToolContext } from "../tools/context";
 export const IDE_SERVER = { type: "acp", name: "gear", serverId: "gear-ide" } as const;
 
 const PROTOCOL = "2026-07-28";
+/** A tool result that is a picture (a screenshot), sent as an image. */
+const PICTURE = "__picture";
 const INSTRUCTIONS =
-  "Gear is the IDE the user is working in. Its language servers know the project's errors and symbols without running a build: use `diagnostics` after editing files and when the user mentions an error, and `code_lookup` to find definitions and uses. `editor_selection` is what the user has selected right now (\"this\", \"here\"), `open_editors` the files they have open, `terminal_output` the last command they ran in Gear's terminal and what it printed, and `open_file` shows a file to the user at a line.";
+  "Gear is the IDE the user is working in. Its language servers know the project's errors and symbols without running a build: use `diagnostics` after editing files and when the user mentions an error, and `code_lookup` to find definitions and uses. `editor_selection` is what the user has selected right now (\"this\", \"here\"), `open_editors` the files they have open, `terminal_output` the last command they ran in Gear's terminal and what it printed, and `open_file` shows a file to the user at a line. The browser_* tools use Gear's browser pane on the project's local dev server: open a page, read it, click and type, take a screenshot and read its console, to check your work in the running app instead of writing browser scripts.";
 
 export interface McpEnvelope {
   serverId?: string;
@@ -76,6 +78,29 @@ export async function ideTools(root: string | null): Promise<Record<string, Serv
       description: t.description ?? name,
       inputSchema: await Promise.resolve(asSchema(t.inputSchema as never).jsonSchema),
       run: (input) => Promise.resolve(t.execute!(input as never, { toolCallId: "gear-ide", messages: [] } as never)),
+    };
+  }
+  // The browser pane, for pages on this computer (the project's dev server).
+  // Gear's own agent asks before it opens any other site; there is no asking
+  // through this server, so other sites are not opened at all.
+  const { buildBrowserTools } = await import("../tools/browser");
+  const { hostOf, isLocalHost } = await import("@/modules/preview/lib/agentBrowser");
+  const { pictureOf } = await import("../lib/toolPictures");
+  const web = buildBrowserTools({ ...ctx, openPreview: (url: string) => (app().openPreview(url), true) }, "anthropic") as Record<string, Tool>;
+  for (const name of ["browser_open", "browser_read", "browser_act", "browser_screenshot", "browser_console"]) {
+    const t = web[name];
+    if (!t?.execute) continue;
+    out[name] = {
+      description: name === "browser_open" ? `${t.description} Only pages on this computer (localhost) open from here.` : (t.description ?? name),
+      inputSchema: await Promise.resolve(asSchema(t.inputSchema as never).jsonSchema),
+      run: async (input) => {
+        const host = typeof input.url === "string" ? hostOf(input.url) : null;
+        if (name === "browser_open" && input.url && (!host || !isLocalHost(host))) return { error: "Gear's browser pane only opens pages on this computer for you. Use web fetch for other sites." };
+        const value = await Promise.resolve(t.execute!(input as never, { toolCallId: "gear-ide", messages: [] } as never));
+        const shot = (value as { shot?: string } | null)?.shot;
+        const picture = shot ? pictureOf(shot) : undefined;
+        return picture ? { [PICTURE]: picture, url: (value as { url?: string }).url } : value;
+      },
     };
   }
   const schema = (s: z.ZodType) => asSchema(s as never).jsonSchema;
@@ -152,6 +177,9 @@ export async function answerMcp(env: McpEnvelope, root: string | null): Promise<
       if (!tool) return { error: { code: -32602, message: `Unknown tool: ${name}` } };
       try {
         const value = await tool.run((params.arguments as Record<string, unknown>) ?? {});
+        const picture = (value as Record<string, unknown> | null)?.[PICTURE] as { data: string; mediaType: string } | undefined;
+        if (picture)
+          return { result: { resultType: "complete", content: [{ type: "image", data: picture.data, mimeType: picture.mediaType }, { type: "text", text: `The page at ${String((value as { url?: string }).url ?? "")}` }] } };
         const failed = !!value && typeof value === "object" && "error" in value;
         return { result: { resultType: "complete", content: [{ type: "text", text: JSON.stringify(value, null, 1) }], ...(failed ? { isError: true } : {}) } };
       } catch (e) {

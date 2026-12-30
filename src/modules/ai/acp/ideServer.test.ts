@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/app/appBridge", () => ({ app: () => ({ tabs: () => [], activeTabId: () => 0, openFile: vi.fn() }) }));
 vi.mock("@/modules/editor/lib/activeEditor", () => ({ getActiveEditor: () => null }));
 vi.mock("../tools/code", () => ({ buildCodeTools: () => ({}) }));
+vi.mock("../tools/browser", () => ({ buildBrowserTools: () => ({}) }));
+vi.mock("@/modules/preview/lib/agentBrowser", () => ({ hostOf: () => null, isLocalHost: () => false }));
+vi.mock("../lib/toolPictures", () => ({ pictureOf: () => null }));
 
 import { answerMcp } from "./ideServer";
 
