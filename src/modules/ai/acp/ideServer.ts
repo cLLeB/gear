@@ -16,7 +16,7 @@ const PROTOCOL = "2026-07-28";
 /** A tool result that is a picture (a screenshot), sent as an image. */
 const PICTURE = "__picture";
 const INSTRUCTIONS =
-  "Gear is the IDE the user is working in. Its language servers know the project's errors and symbols without running a build: use `diagnostics` after editing files and when the user mentions an error, and `code_lookup` to find definitions and uses. `editor_selection` is what the user has selected right now (\"this\", \"here\"), `open_editors` the files they have open, `terminal_output` the last command they ran in Gear's terminal and what it printed, `debug_state` and `debug_evaluate` where their program is paused in Gear's debugger and its values, and `open_file` shows a file to the user at a line. The browser_* tools use Gear's browser pane on the project's local dev server: open a page, read it, click and type, take a screenshot and read its console, to check your work in the running app instead of writing browser scripts.";
+  "Gear is the IDE the user is working in. Its language servers know the project's errors and symbols without running a build: use `diagnostics` after editing files and when the user mentions an error, and `code_lookup` to find definitions and uses. `editor_selection` is what the user has selected right now (\"this\", \"here\"), `open_editors` the files they have open, `terminal_output` the last command they ran in Gear's terminal and what it printed, `debug_state` and `debug_evaluate` where their program is paused in Gear's debugger and its values, `android_devices`, `android_screenshot` and `android_logcat` the phone or tablet the user tests on, and `open_file` shows a file to the user at a line. The browser_* tools use Gear's browser pane on the project's local dev server: open a page, read it, click and type, take a screenshot and read its console, to check your work in the running app instead of writing browser scripts.";
 
 export interface McpEnvelope {
   serverId?: string;
@@ -109,7 +109,7 @@ export async function ideTools(root: string | null): Promise<Record<string, Serv
         const value = await Promise.resolve(t.execute!(input as never, { toolCallId: "gear-ide", messages: [] } as never));
         const shot = (value as { shot?: string } | null)?.shot;
         const picture = shot ? pictureOf(shot) : undefined;
-        return picture ? { [PICTURE]: picture, url: (value as { url?: string }).url } : value;
+        return picture ? { [PICTURE]: picture, caption: `The page at ${(value as { url?: string }).url ?? ""}` } : value;
       },
     };
   }
@@ -191,6 +191,48 @@ export async function ideTools(root: string | null): Promise<Record<string, Serv
       }
     },
   };
+  // Android devices through adb (see modules/android).
+  const device = async (serial: unknown) => {
+    const adb = await import("@/modules/android/adb");
+    const at = await adb.findAdb();
+    if (!at) return { error: "adb wasn't found. The user can point Gear to it in Android: Devices, screen and live log." } as const;
+    const list = await adb.devices(at);
+    const d = typeof serial === "string" && serial ? list.find((x) => x.serial === serial) : list.find((x) => x.state === "device");
+    return d ? ({ adb, at, d, list } as const) : ({ error: list.length ? `No ready device${serial ? ` ${String(serial)}` : ""}: ${list.map((x) => `${x.serial} (${x.state})`).join(", ")}` : "No Android device is connected." } as const);
+  };
+  const serialSchema = z.object({ serial: z.string().optional().describe("Which device; the first ready one when left out.") });
+  out.android_devices = {
+    description: "The Android phones, tablets and emulators adb can reach (USB or wireless debugging), with their state.",
+    inputSchema: await Promise.resolve(schema(z.object({}))),
+    run: async () => {
+      const adb = await import("@/modules/android/adb");
+      const at = await adb.findAdb();
+      if (!at) return { error: "adb wasn't found. The user can point Gear to it in Android: Devices, screen and live log." };
+      return { devices: await adb.devices(at) };
+    },
+  };
+  out.android_screenshot = {
+    description: "A picture of an Android device's screen, to check the app running on it.",
+    inputSchema: await Promise.resolve(schema(serialSchema)),
+    run: async (input) => {
+      const r = await device(input.serial);
+      if ("error" in r) return r;
+      return { [PICTURE]: { data: await r.adb.screenshot(r.at, r.d.serial), mediaType: "image/png" }, caption: `The screen of ${r.d.model ?? r.d.serial}` };
+    },
+  };
+  out.android_logcat = {
+    description: "The recent log of an Android device (logcat), newest last: crashes, exceptions and the app's own messages. Filter by text (a tag, the package) and the lowest level.",
+    inputSchema: await Promise.resolve(
+      schema(serialSchema.extend({ filter: z.string().optional(), level: z.enum(["V", "D", "I", "W", "E"]).optional().describe("Lowest level, W by default."), lines: z.number().int().positive().max(1000).optional() })),
+    ),
+    run: async (input) => {
+      const r = await device(input.serial);
+      if ("error" in r) return r;
+      const f = typeof input.filter === "string" ? input.filter.toLowerCase() : "";
+      const lines = await r.adb.recentLog(r.at, r.d.serial, typeof input.lines === "number" ? input.lines : 200, typeof input.level === "string" ? input.level : "W");
+      return { device: r.d.model ?? r.d.serial, log: lines.filter((l) => !f || l.raw.toLowerCase().includes(f)).map((l) => l.raw).join("\n") };
+    },
+  };
   out.open_file = {
     description: "Show a file to the user in Gear's editor, at a line if given. Use it to point at what you are talking about.",
     inputSchema: await Promise.resolve(schema(z.object({ path: z.string(), line: z.number().int().positive().optional() }))),
@@ -227,7 +269,7 @@ export async function answerMcp(env: McpEnvelope, root: string | null): Promise<
         const value = await tool.run((params.arguments as Record<string, unknown>) ?? {});
         const picture = (value as Record<string, unknown> | null)?.[PICTURE] as { data: string; mediaType: string } | undefined;
         if (picture)
-          return { result: { resultType: "complete", content: [{ type: "image", data: picture.data, mimeType: picture.mediaType }, { type: "text", text: `The page at ${String((value as { url?: string }).url ?? "")}` }] } };
+          return { result: { resultType: "complete", content: [{ type: "image", data: picture.data, mimeType: picture.mediaType }, { type: "text", text: String((value as { caption?: string }).caption ?? "") }] } };
         const failed = !!value && typeof value === "object" && "error" in value;
         return { result: { resultType: "complete", content: [{ type: "text", text: JSON.stringify(value, null, 1) }], ...(failed ? { isError: true } : {}) } };
       } catch (e) {

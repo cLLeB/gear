@@ -17,8 +17,8 @@ describe("Gear's IDE tools for agents", () => {
 
   it("lists its tools and runs them", async () => {
     const list = (await answerMcp({ method: "tools/list" }, "C:/w")) as { result: { tools: { name: string; inputSchema: unknown }[] } };
-    expect(list.result.tools.map((t) => t.name)).toEqual(["editor_selection", "open_editors", "terminal_output", "debug_state", "debug_evaluate", "open_file"]);
-    expect(list.result.tools[5].inputSchema).toMatchObject({ type: "object", properties: { path: { type: "string" } } });
+    expect(list.result.tools.map((t) => t.name)).toEqual(["editor_selection", "open_editors", "terminal_output", "debug_state", "debug_evaluate", "android_devices", "android_screenshot", "android_logcat", "open_file"]);
+    expect(list.result.tools[8].inputSchema).toMatchObject({ type: "object", properties: { path: { type: "string" } } });
     const sel = (await answerMcp({ method: "tools/call", params: { name: "editor_selection", arguments: {} } }, "C:/w")) as { result: { content: { text: string }[] } };
     expect(sel.result.content[0].text).toContain("No file is open");
   });
