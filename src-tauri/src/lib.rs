@@ -205,6 +205,7 @@ pub fn run() {
         })
         .manage(pty::PtyState::default())
         .manage(modules::acp::AgentProcesses::default())
+        .manage(modules::ide_link::IdeLink::default())
         .manage(modules::voice::VoiceState::default())
         .manage(control_state)
         .manage(chronicle::ChronicleState::default())
@@ -339,6 +340,9 @@ pub fn run() {
             modules::voice::voice_system_stop,
             modules::voice::voice_open_settings,
             modules::acp::acp_start,
+            modules::ide_link::ide_link_start,
+            modules::ide_link::ide_link_send,
+            modules::ide_link::ide_link_broadcast,
             modules::acp::acp_send,
             modules::acp::acp_stop,
             modules::acp::acp_reap,
@@ -430,6 +434,9 @@ pub fn run() {
                 }
                 if let Some(state) = app.try_state::<dap::DapState>() {
                     state.kill_all();
+                }
+                if let Some(state) = app.try_state::<modules::ide_link::IdeLink>() {
+                    modules::ide_link::shutdown(&state);
                 }
             }
         });

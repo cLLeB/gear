@@ -16,6 +16,7 @@ pub mod heapsnap;
 pub mod history;
 pub mod hooks;
 pub mod hotkey;
+pub mod ide_link;
 pub mod keepawake;
 pub mod logview;
 pub mod lsp;

@@ -221,6 +221,7 @@ import { goToLinePrompt, goToSymbolCmd } from "@/modules/editor/lib/textTools/co
 import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
 import { InlineEditOverlay } from "@/modules/ai/inline/InlineEditOverlay";
 import { AcpNotificationsBridge } from "@/modules/ai/acp/AcpNotificationsBridge";
+import { IdeLinkBridge } from "@/modules/ai/acp/IdeLinkBridge";
 import { openInlineEdit } from "@/modules/ai/inline/inlineEdit";
 import { refreshCatalog } from "@/modules/ai/catalog/refresh";
 import { CompareRunsDialog } from "@/modules/ai/components/CompareRunsDialog";
@@ -3008,6 +3009,7 @@ export default function App() {
 					/>
 					<Toaster position="bottom-right" />
 
+					<IdeLinkBridge root={explorerRoot ?? null} />
 					{hasComposer ? (
 						<>
 							<AgentRunBridge

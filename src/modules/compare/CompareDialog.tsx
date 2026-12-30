@@ -24,6 +24,10 @@ export interface CompareRequest {
   languageHint?: string;
   /** Show `modified` alone (a read-only text viewer) instead of a diff. */
   viewOnly?: boolean;
+  /** A change to decide on (an agent's proposed edit): Accept and Reject buttons. */
+  decide?: { accept: () => void; reject: () => void; acceptLabel?: string };
+  /** Called when the dialog closes without Accept or Reject. */
+  onClose?: () => void;
 }
 
 /** Read-only viewer for generated text (hex dumps, reports). */
@@ -65,13 +69,46 @@ export function CompareDialog() {
   if (!request) return null;
   const same = request.original === request.modified;
   return (
-    <Dialog open onOpenChange={(open) => !open && useCompareStore.setState({ request: null })}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (open) return;
+        useCompareStore.setState({ request: null });
+        request.onClose?.();
+      }}
+    >
       <DialogContent className="flex h-[min(80vh,900px)] w-[min(1100px,calc(100vw-32px))] max-w-none flex-col gap-2 p-3 sm:max-w-none">
         <DialogTitle className="text-sm">{request.title}</DialogTitle>
         <div className={request.viewOnly ? "hidden" : "flex items-center gap-3 text-[11.5px] text-muted-foreground"}>
           <span className="rounded-sm bg-red-500/15 px-1.5 py-0.5">− {request.originalLabel}</span>
           <span className="rounded-sm bg-green-500/15 px-1.5 py-0.5">+ {request.modifiedLabel}</span>
           {same ? <span>Identical</span> : null}
+          {request.decide ? (
+            <span className="ml-auto flex gap-1.5">
+              <button
+                type="button"
+                data-compare-reject
+                className="rounded-md border border-border/70 px-2.5 py-1 text-[12px] font-medium text-foreground hover:bg-muted"
+                onClick={() => {
+                  useCompareStore.setState({ request: null });
+                  request.decide?.reject();
+                }}
+              >
+                Reject
+              </button>
+              <button
+                type="button"
+                data-compare-accept
+                className="rounded-md bg-primary px-2.5 py-1 text-[12px] font-medium text-primary-foreground hover:bg-primary/90"
+                onClick={() => {
+                  useCompareStore.setState({ request: null });
+                  request.decide?.accept();
+                }}
+              >
+                {request.decide.acceptLabel ?? "Accept"}
+              </button>
+            </span>
+          ) : null}
         </div>
         <div className="min-h-0 flex-1 overflow-hidden rounded-md border">
           <CodeMirror

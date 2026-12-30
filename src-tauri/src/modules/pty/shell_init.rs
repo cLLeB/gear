@@ -112,6 +112,11 @@ fn apply_common(
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
     cmd.env("GEAR_TERMINAL", "1");
+    // Claude Code started here links to Gear as its IDE.
+    if let Some(port) = crate::modules::ide_link::terminal_port() {
+        cmd.env("CLAUDE_CODE_SSE_PORT", port.to_string());
+        cmd.env("ENABLE_IDE_INTEGRATION", "true");
+    }
     if blocks {
         cmd.env("GEAR_BLOCKS", "1");
     }
