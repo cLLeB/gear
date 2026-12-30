@@ -51,8 +51,14 @@ export function editTargets(update: { kind?: string | null; content?: unknown[] 
   }
   if (update.kind === "edit" || update.kind === "delete" || update.kind === "move")
     for (const l of update.locations ?? []) if (l.path && !out.has(l.path)) out.set(l.path, { path: l.path });
-  return [...out.values()];
+  return [...out.values()].filter((t) => !agentOwn(t.path));
 }
+
+/**
+ * Files the agent keeps for itself (Claude Code's plans, memory and to-dos
+ * under ~/.claude): not changes to the project, and never to be undone.
+ */
+export const agentOwn = (path: string) => /[\\/]\.claude[\\/](?:plans|projects|todos|memory|tasks|shell-snapshots)[\\/]/i.test(path);
 
 /**
  * The file's content from before the edit. The snapshot is read when the tool

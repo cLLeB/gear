@@ -30,6 +30,10 @@ describe("edits the agent makes with its own tools", () => {
       { path: "/w/b.py" },
     ]);
     expect(editTargets({ kind: "read", locations: [{ path: "/w/a.py" }] })).toEqual([]);
+    // Claude Code's own plans and memory are no change to the project.
+    expect(editTargets({ kind: "edit", content: [{ type: "diff", path: "C:\\Users\\me\\.claude\\plans\\p.md", oldText: null, newText: "# Plan" }] })).toEqual([]);
+    expect(editTargets({ kind: "edit", locations: [{ path: "/home/me/.claude/projects/x/memory/a.md" }] })).toEqual([]);
+    expect(editTargets({ kind: "edit", locations: [{ path: "/w/.claude/settings.json" }] })).toEqual([{ path: "/w/.claude/settings.json" }]);
   });
 
   it("recovers the original when the snapshot came after the write", () => {
