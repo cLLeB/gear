@@ -149,7 +149,7 @@ export interface ToolItem {
 
 export type Item =
   /** checkpoint: the turn this message started, to restore files to before it. */
-  | { kind: "user"; text: string; checkpoint?: number }
+  | { kind: "user"; text: string; checkpoint?: number; /** How long the agent worked on it, once it has. */ took?: number }
   | { kind: "agent"; text: string; /** The reply its last text came from. */ messageId?: string }
   | { kind: "thought"; text: string }
   | ToolItem

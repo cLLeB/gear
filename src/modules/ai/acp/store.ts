@@ -641,6 +641,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       set((s) => ({ items: [...s.items, { kind: "user", text, checkpoint }], error: null }));
       if (!(await ensureSession()) || !client || !sessionId) return;
       set({ status: "working" });
+      const begun = Date.now();
       try {
         step.reset();
         prompting = true;
@@ -650,6 +651,12 @@ export const useAcpStore = create<AcpState>((set, get) => {
         // Written while the agent was starting: it can have them now.
         for (const q of get().queued) void steer(q);
         const stop = await turn;
+        // How long it took, for the line under a long turn.
+        const took = Date.now() - begun;
+        set((s) => {
+          const at = s.items.map((x) => x.kind).lastIndexOf("user");
+          return at < 0 ? {} : { items: s.items.map((x, k) => (k === at && x.kind === "user" ? { ...x, took } : x)) };
+        });
         // Stopping takes back what it hadn't read; otherwise the turn ends only once it has.
         if (stop !== "cancelled") {
           const unsent = get().queued.filter((q) => q.steering !== "given");

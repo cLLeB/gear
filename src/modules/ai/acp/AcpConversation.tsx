@@ -43,6 +43,7 @@ import { CheckpointButton } from "../components/CheckpointButton";
 import { CheckStrip } from "../components/CheckStrip";
 import { MessageActions } from "../components/MessageActions";
 import { QueuedMessages } from "./QueuedMessages";
+import { summarizeTurn, summaryText } from "./turnSummary";
 import { BackgroundStrip } from "./BackgroundStrip";
 import { useAcpStore } from "./store";
 
@@ -491,9 +492,15 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
               const next = items[i + 1];
               const ends = it.kind !== "user" && (!next || next.kind === "user") && !(i === items.length - 1 && (status === "working" || status === "starting"));
               const said = ends ? replyBefore(items, i) : "";
+              const summary = ends ? summarizeTurn(items, i) : null;
               return (
                 <div key={i} className="group/msg contents">
                   <ItemView item={it} />
+                  {summary && (
+                    <div className="-mt-1.5 text-[10.5px] text-muted-foreground" data-acp-turn-summary>
+                      {summaryText(summary)}
+                    </div>
+                  )}
                   {said && (
                     <div className="group/msg -mt-2">
                       <MessageActions id={`acp-${i}`} text={said} speak pinned={!next} />
