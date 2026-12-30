@@ -26,6 +26,13 @@ export interface ToolCallFields {
   content?: ToolCallContent[] | null;
   locations?: { path: string; line?: number | null }[] | null;
   rawInput?: unknown;
+  /** A command's output as it runs, and how it ended (the agent's terminal_output extension). */
+  _meta?: {
+    terminal_output_delta?: { data?: string } | null;
+    terminal_output?: { data?: string } | null;
+    terminal_exit?: { exit_code?: number | null } | null;
+    [k: string]: unknown;
+  } | null;
 }
 
 export interface PlanEntry {
@@ -134,6 +141,8 @@ export interface ToolItem {
   diffs: DiffContent[];
   text: string;
   locations: { path: string; line?: number | null }[];
+  /** How a command ended, when the agent says. */
+  exitCode?: number | null;
   /** Pictures the tool returned (a screenshot it read or took); not saved with the chat. */
   images?: { mimeType: string; data: string }[];
 }
@@ -194,9 +203,18 @@ export function applyUpdate(items: Item[], u: SessionUpdate): Item[] {
         toolKind: t.kind ?? prev?.toolKind ?? "other",
         status: t.status ?? prev?.status ?? "pending",
         diffs: t.content ? diffsOf(t.content) : (prev?.diffs ?? []),
-        text: t.content ? toolText(t.content) : (prev?.text ?? ""),
+        // A command's live terminal carries no text of its own: keep what it printed.
+        text: t.content ? toolText(t.content) || (t.content.some((c) => c.type === "terminal") ? (prev?.text ?? "") : "") : (prev?.text ?? ""),
         locations: t.locations ?? prev?.locations ?? [],
       };
+      // Printed while running, then all of it once done.
+      const out = t._meta?.terminal_output?.data;
+      const more = t._meta?.terminal_output_delta?.data;
+      if (typeof out === "string") next.text = out;
+      else if (typeof more === "string") next.text += more;
+      const exit = t._meta?.terminal_exit;
+      if (exit) next.exitCode = exit.exit_code ?? null;
+      else if (prev && "exitCode" in prev) next.exitCode = prev.exitCode;
       const images = t.content ? imagesOf(t.content) : [];
       if (images.length || prev?.images) next.images = images.length ? images : prev?.images;
       if (i < 0) return [...items, next];

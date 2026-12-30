@@ -142,16 +142,31 @@ function DiffView({ d }: { d: DiffContent }) {
   );
 }
 
-function StatusPill({ status }: { status: ToolItem["status"] }) {
+/** `printing`: it is already writing output, so it runs rather than waits. */
+function StatusPill({ status, printing }: { status: ToolItem["status"]; printing?: boolean }) {
   if (status === "in_progress" || status === "pending")
     return (
       <span className="flex shrink-0 items-center gap-1 text-[10.5px] text-sky-500">
         <HugeiconsIcon icon={Loading03Icon} size={11} className="animate-spin" />
-        {status === "pending" ? "waiting" : "running"}
+        {status === "pending" && !printing ? "waiting" : "running"}
       </span>
     );
   if (status === "failed") return <HugeiconsIcon icon={CancelCircleIcon} size={13} className="shrink-0 text-red-500" aria-label="failed" />;
   return <HugeiconsIcon icon={CheckmarkCircle02Icon} size={13} className="shrink-0 text-emerald-500" aria-label="done" />;
+}
+
+/** The newest lines of a command that is still running. */
+const TAIL_LINES = 8;
+
+function LiveTail({ text }: { text: string }) {
+  const lines = text.replace(/\s+$/, "").split(/\r?\n/);
+  const shown = lines.slice(-TAIL_LINES);
+  return (
+    <pre className="border-t border-border/40 px-2.5 py-1.5 font-mono text-[10.5px] leading-[1.5] text-muted-foreground" data-acp-live>
+      {lines.length > shown.length && <div className="opacity-60">… {lines.length - shown.length} lines above</div>}
+      {shown.join("\n")}
+    </pre>
+  );
 }
 
 /** A picture a tool returned; click for full size. */
@@ -183,6 +198,7 @@ function ToolOutput({ title, text }: { title: string; text: string }) {
 
 function ToolView({ t }: { t: ToolItem }) {
   const pictures = t.images ?? [];
+  const running = t.status === "pending" || t.status === "in_progress";
   const hasBody = t.diffs.length > 0 || !!t.text || t.locations.length > 0 || pictures.length > 0;
   const [open, setOpen] = useState(t.diffs.length > 0);
   const first = t.diffs[0];
@@ -195,9 +211,11 @@ function ToolView({ t }: { t: ToolItem }) {
         <span className="min-w-0 flex-1 truncate text-[12px] font-medium">{t.title}</span>
         {!open && pictures[0] && <img src={`data:${pictures[0].mimeType};base64,${pictures[0].data}`} alt="" className="h-5 max-w-12 shrink-0 rounded border border-border/60 object-cover" data-acp-thumb />}
         {first && <DiffStat d={first} />}
-        <StatusPill status={t.status} />
+        {t.exitCode != null && t.exitCode !== 0 && <span className="shrink-0 font-mono text-[10px] text-red-500">exit {t.exitCode}</span>}
+        <StatusPill status={t.status} printing={!!t.text} />
         {hasBody && <HugeiconsIcon icon={open ? ArrowDown01Icon : ArrowRight01Icon} size={12} className="shrink-0 text-muted-foreground" />}
       </button>
+      {!open && running && t.text && <LiveTail text={t.text} />}
       {open && hasBody && (
         <div className="space-y-1.5 border-t border-border/40 px-2.5 py-2">
           {t.locations.length > 0 && (

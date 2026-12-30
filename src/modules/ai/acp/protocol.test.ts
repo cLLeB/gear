@@ -7,6 +7,14 @@ const { sliceLines } = await import("./client");
 const fold = (updates: SessionUpdate[], start: Item[] = []) => updates.reduce(applyUpdate, start);
 
 describe("ACP conversation reducer", () => {
+  it("streams a command's output into its card and keeps how it ended", () => {
+    const id = "t9";
+    const live = (data: string) => ({ sessionUpdate: "tool_call_update", toolCallId: id, _meta: { terminal_output_delta: { terminal_id: id, data } } }) as SessionUpdate;
+    let items = fold([{ sessionUpdate: "tool_call", toolCallId: id, title: "npm test", kind: "execute", status: "pending", content: [{ type: "terminal", terminalId: id }] }, live("line1\n"), live("line2\n")]);
+    expect(items[0]).toMatchObject({ text: "line1\nline2\n", status: "pending" });
+    items = fold([{ sessionUpdate: "tool_call_update", toolCallId: id, _meta: { terminal_output: { terminal_id: id, data: "line1\nline2" } } } as SessionUpdate, { sessionUpdate: "tool_call_update", toolCallId: id, status: "failed", _meta: { terminal_exit: { terminal_id: id, exit_code: 2 } } } as SessionUpdate], items);
+    expect(items[0]).toMatchObject({ text: "line1\nline2", status: "failed", exitCode: 2 });
+  });
   it("keeps the picture a tool returned through its later updates", () => {
     const shot = { type: "content", content: { type: "image", data: "iVBORw0", mimeType: "image/png" } };
     const items = fold([

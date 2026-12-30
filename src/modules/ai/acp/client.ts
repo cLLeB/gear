@@ -87,7 +87,8 @@ export class AcpClient {
     await invoke("acp_start", { id: this.id, program: this.def.launch.program, args, cwd, env: null, onOutput: channel });
     this.info = await this.request<InitializeResult>("initialize", {
       protocolVersion: PROTOCOL_VERSION,
-      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false },
+      // terminal_output_delta: a command's output streams in while it runs.
+      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false, _meta: { terminal_output_delta: true } },
       clientInfo: { name: "gear", title: "Gear", version: "1" },
     });
     return this.info;
