@@ -23,7 +23,7 @@ import {
   TerminalIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type ComponentProps, useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useMemo, useState } from "react";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { AiMessageResponse } from "../components/AiChat";
 import { app } from "@/app/appBridge";
@@ -32,7 +32,7 @@ import { useChatStore } from "../store/chatStore";
 import { ContinueLater } from "../components/ContinueLater";
 import { ErrorCard, PanelEmptyState, UserBubble, WorkingDots } from "../components/panelParts";
 import { agentDef, type AgentId, type Availability, detectAgents } from "./agents";
-import type { DiffContent, Item, ToolItem } from "./protocol";
+import { type DiffContent, type Item, subagentSteps, type ToolItem } from "./protocol";
 import { openTextViewer } from "@/modules/compare/CompareDialog";
 import { ViewingBanner } from "./AgentHistoryPicker";
 import { splitAttachments, splitContextNote, unfence } from "./messageParts";
@@ -199,26 +199,40 @@ function ToolOutput({ title, text }: { title: string; text: string }) {
   );
 }
 
-function ToolView({ t }: { t: ToolItem }) {
+/** The steps of each subagent, by its Task step (see subagentSteps). */
+type Steps = Map<string, ToolItem[]>;
+
+/** A step the agent took. A Task step holds the steps of the subagent it started. */
+function ToolView({ t, steps }: { t: ToolItem; steps: Steps }) {
   const pictures = t.images ?? [];
   const running = t.status === "pending" || t.status === "in_progress";
-  const hasBody = t.diffs.length > 0 || !!t.text || t.locations.length > 0 || pictures.length > 0;
+  const own = steps.get(t.id) ?? [];
+  const latest = own[own.length - 1];
+  const hasBody = t.diffs.length > 0 || !!t.text || t.locations.length > 0 || pictures.length > 0 || own.length > 0 || !!t.report;
   const [open, setOpen] = useState(t.diffs.length > 0);
   const first = t.diffs[0];
   return (
-    <div className={cn("overflow-hidden rounded-xl border bg-card/60", t.status === "failed" ? "border-red-500/40" : "border-border/60")} data-acp-tool={t.toolKind}>
+    <div className={cn("overflow-hidden rounded-xl border bg-card/60", t.status === "failed" ? "border-red-500/40" : "border-border/60")} data-acp-tool={t.toolKind} data-acp-subagent={own.length ? own.length : undefined}>
       <button type="button" className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-muted/40" onClick={() => hasBody && setOpen(!open)} aria-expanded={hasBody ? open : undefined}>
         <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
           <HugeiconsIcon icon={TOOL_ICON[t.toolKind] ?? AiMagicIcon} size={12} />
         </span>
         <span className="min-w-0 flex-1 truncate text-[12px] font-medium">{t.title}</span>
+        {own.length > 0 && <span className="shrink-0 text-[10.5px] text-muted-foreground">{own.length === 1 ? "1 step" : `${own.length} steps`}</span>}
         {!open && pictures[0] && <img src={`data:${pictures[0].mimeType};base64,${pictures[0].data}`} alt="" className="h-5 max-w-12 shrink-0 rounded border border-border/60 object-cover" data-acp-thumb />}
         {first && <DiffStat d={first} />}
         {t.exitCode != null && t.exitCode !== 0 && <span className="shrink-0 font-mono text-[10px] text-red-500">exit {t.exitCode}</span>}
-        <StatusPill status={t.status} printing={!!t.text} />
+        <StatusPill status={t.status} printing={!!t.text || own.length > 0} />
         {hasBody && <HugeiconsIcon icon={open ? ArrowDown01Icon : ArrowRight01Icon} size={12} className="shrink-0 text-muted-foreground" />}
       </button>
       {!open && running && t.text && <LiveTail text={t.text} />}
+      {/* What the subagent is doing now. */}
+      {!open && running && latest && (
+        <div className="flex items-center gap-1.5 border-t border-border/40 px-2.5 py-1 text-[11px] text-muted-foreground" data-acp-subagent-now>
+          <HugeiconsIcon icon={TOOL_ICON[latest.toolKind] ?? AiMagicIcon} size={11} className="shrink-0" />
+          <span className="min-w-0 truncate">{latest.title}</span>
+        </div>
+      )}
       {open && hasBody && (
         <div className="space-y-1.5 border-t border-border/40 px-2.5 py-2">
           {t.locations.length > 0 && (
@@ -231,13 +245,26 @@ function ToolView({ t }: { t: ToolItem }) {
               ))}
             </div>
           )}
+          {own.length > 0 && (
+            <div className="space-y-1 border-l-2 border-border/60 pl-2" data-acp-subagent-steps>
+              {own.map((x) => (
+                <ToolView key={x.id} t={x} steps={steps} />
+              ))}
+            </div>
+          )}
           {t.diffs.map((d, i) => (
             <DiffView key={i} d={d} />
           ))}
           {pictures.map((p, i) => (
             <Picture key={i} src={`data:${p.mimeType};base64,${p.data}`} />
           ))}
-          {t.text && <ToolOutput title={t.title} text={unfence(t.text)} />}
+          {t.report ? (
+            <div className="rounded-lg bg-muted/50 px-2.5 py-2 text-[12px] leading-relaxed [&_pre]:text-[11px]" data-acp-subagent-report>
+              <AiMessageResponse>{t.report}</AiMessageResponse>
+            </div>
+          ) : (
+            t.text && <ToolOutput title={t.title} text={unfence(t.text)} />
+          )}
         </div>
       )}
     </div>
@@ -351,7 +378,7 @@ function UserItem({ item, index }: { item: Extract<Item, { kind: "user" }>; inde
   );
 }
 
-function ItemView({ item, index }: { item: Item; index: number }) {
+function ItemView({ item, index, steps }: { item: Item; index: number; steps: Steps }) {
   switch (item.kind) {
     case "user":
       return <UserItem item={item} index={index} />;
@@ -364,7 +391,7 @@ function ItemView({ item, index }: { item: Item; index: number }) {
     case "thought":
       return <ThoughtView text={item.text} />;
     case "tool":
-      return <ToolView t={item} />;
+      return <ToolView t={item} steps={steps} />;
     case "plan":
       return <PlanView entries={item.entries} />;
     case "status":
@@ -509,6 +536,7 @@ function EmptyState({ agent }: { agent: AgentId }) {
 /** The AI panel's body while an ACP agent is the engine. */
 export function AcpConversation({ agent }: { agent: AgentId }) {
   const items = useAcpStore((s) => s.items);
+  const steps = useMemo(() => subagentSteps(items), [items]);
   const status = useAcpStore((s) => s.status);
   const error = useAcpStore((s) => s.error);
   const autonomous = useAcpStore((s) => s.autonomous);
@@ -535,7 +563,8 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
               const summary = ends ? summarizeTurn(items, i) : null;
               return (
                 <div key={i} className="group/msg contents">
-                  <ItemView item={it} index={i} />
+                  {/* A subagent's step shows inside its Task step. */}
+                  {!(it.kind === "tool" && it.parent && steps.has(it.parent)) && <ItemView item={it} index={i} steps={steps} />}
                   {summary && (
                     <div className="-mt-1.5 text-[10.5px] text-muted-foreground" data-acp-turn-summary>
                       {summaryText(summary)}

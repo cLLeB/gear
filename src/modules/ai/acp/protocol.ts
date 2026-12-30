@@ -145,6 +145,21 @@ export interface ToolItem {
   exitCode?: number | null;
   /** Pictures the tool returned (a screenshot it read or took); not saved with the chat. */
   images?: { mimeType: string; data: string }[];
+  /** A subagent's step: the id of the Task step that started that subagent. */
+  parent?: string;
+  /** A Task step's subagent's report to Claude. */
+  report?: string;
+}
+
+/** Claude Code's notes on a tool call: the tool's name, and the Task step of the subagent that called it. */
+const claudeMeta = (t: ToolCallFields) => (t._meta?.claudeCode ?? null) as { toolName?: unknown; parentToolUseId?: unknown } | null;
+
+/** The steps of each subagent, by the id of the Task step that started it (in order). */
+export function subagentSteps(items: Item[]): Map<string, ToolItem[]> {
+  const ids = new Set(items.flatMap((x) => (x.kind === "tool" ? [x.id] : [])));
+  const steps = new Map<string, ToolItem[]>();
+  for (const x of items) if (x.kind === "tool" && x.parent && ids.has(x.parent)) steps.set(x.parent, [...(steps.get(x.parent) ?? []), x]);
+  return steps;
 }
 
 export type Item =
@@ -202,6 +217,15 @@ export function applyUpdate(items: Item[], u: SessionUpdate): Item[] {
     case "tool_call":
     case "tool_call_update": {
       const t = u as ToolCallFields;
+      // How a subagent hands its report back: it goes on the Task step, whose own
+      // output only says where the report went.
+      if (claudeMeta(t)?.toolName === "SubagentHandback") {
+        const report = (t.rawInput as { message?: unknown } | null | undefined)?.message;
+        const parent = claudeMeta(t)?.parentToolUseId;
+        const k = items.findIndex((x) => x.kind === "tool" && x.id === parent);
+        if (typeof report !== "string" || !report.trim() || k < 0) return items;
+        return items.map((x, j) => (j === k ? { ...(x as ToolItem), report: report.trim() } : x));
+      }
       const i = items.findIndex((x) => x.kind === "tool" && x.id === t.toolCallId);
       const prev = i >= 0 ? (items[i] as ToolItem) : null;
       const next: ToolItem = {
@@ -225,6 +249,10 @@ export function applyUpdate(items: Item[], u: SessionUpdate): Item[] {
       else if (prev && "exitCode" in prev) next.exitCode = prev.exitCode;
       const images = t.content ? imagesOf(t.content) : [];
       if (images.length || prev?.images) next.images = images.length ? images : prev?.images;
+      const parent = claudeMeta(t)?.parentToolUseId;
+      if (typeof parent === "string" && parent) next.parent = parent;
+      else if (prev?.parent) next.parent = prev.parent;
+      if (prev?.report) next.report = prev.report;
       if (i < 0) return [...items, next];
       return [...items.slice(0, i), next, ...items.slice(i + 1)];
     }

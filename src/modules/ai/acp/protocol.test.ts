@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyUpdate, autoAnswer, formContent, formFields, isAuthError, type Item, lastAgentText, placeCursor, type SessionUpdate, suggestedPrompt } from "./protocol";
+import { applyUpdate, autoAnswer, formContent, formFields, isAuthError, type Item, lastAgentText, placeCursor, type SessionUpdate, subagentSteps, suggestedPrompt } from "./protocol";
 
 // A big module: loaded before the tests, whose time is limited.
 const { sliceLines } = await import("./client");
@@ -177,5 +177,30 @@ describe("the next message the agent suggests", () => {
     expect(suggestedPrompt(update())).toBe("");
     expect(suggestedPrompt({})).toBe("");
     expect(suggestedPrompt(update("first line\nsecond line"))).toBe("");
+  });
+});
+
+describe("subagents' steps", () => {
+  const call = (toolCallId: string, title: string, toolName: string, parent?: string) =>
+    ({ sessionUpdate: "tool_call", toolCallId, title, status: "pending", _meta: { claudeCode: { toolName, ...(parent ? { parentToolUseId: parent } : {}) } } }) as SessionUpdate;
+  it("belong to the Task step that started the subagent", () => {
+    let items: Item[] = [];
+    for (const u of [call("t1", "Task", "Agent"), call("t2", "Task", "Agent"), call("r1", "Read notes.txt", "Read", "t1"), call("g1", "Find *", "Glob", "t2"), call("r2", "Read a.py", "Read", "t1")]) items = applyUpdate(items, u);
+    // An update without Claude Code's notes keeps the step where it was.
+    items = applyUpdate(items, { sessionUpdate: "tool_call_update", toolCallId: "r1", status: "completed" } as SessionUpdate);
+    const steps = subagentSteps(items);
+    expect(steps.get("t1")?.map((x) => x.id)).toEqual(["r1", "r2"]);
+    expect(steps.get("t2")?.map((x) => x.id)).toEqual(["g1"]);
+    expect(items.find((x) => x.kind === "tool" && x.id === "r1")).toMatchObject({ parent: "t1", status: "completed" });
+  });
+  it("put the handback's report on the Task step, and leave out steps whose Task step isn't there", () => {
+    let items: Item[] = [];
+    const handback = { ...call("h1", "SubagentHandback", "SubagentHandback", "t1"), rawInput: { message: " notes.txt says hello " } } as SessionUpdate;
+    for (const u of [call("t1", "Task", "Agent"), handback, call("x1", "Read b.py", "Read", "gone")]) items = applyUpdate(items, u);
+    expect(items.map((x) => (x.kind === "tool" ? x.id : x.kind))).toEqual(["t1", "x1"]);
+    // The report stays on the Task step when it ends.
+    items = applyUpdate(items, { sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed", content: [{ type: "content", content: { type: "text", text: "delivered as a message" } }] } as SessionUpdate);
+    expect(items[0]).toMatchObject({ report: "notes.txt says hello", text: "delivered as a message" });
+    expect([...subagentSteps(items).keys()]).toEqual([]);
   });
 });
