@@ -12,6 +12,8 @@ import { leafHasForegroundProcess, leafIds } from "@/modules/terminal";
 import { flushScrollbackBeforeQuit, startScrollbackAutosave } from "@/modules/terminal/features/scrollbackPersist";
 import { flushChatsBeforeQuit } from "@/modules/ai/store/chatStore";
 import { flushHistory } from "@/modules/ai/acp/history";
+import { useAcpStore } from "@/modules/ai/acp/store";
+import { engineLabel } from "@/modules/ai/acp/EngineSwitcher";
 
 /** Every AI chat (Gear AI and agents) on disk before the window goes away. */
 async function flushChats(): Promise<void> {
@@ -44,10 +46,27 @@ function forceCloseWindow(): void {
 export type AppCloseBlocker = {
 	dirtyEditors: number;
 	busyTerminal: boolean;
+	/** The agent working in the AI panel (Claude Code…), which quitting stops. */
+	busyAgent?: string | null;
 };
+
+/** The agent working in the AI panel right now, by name. */
+function workingAgent(): string | null {
+	const s = useAcpStore.getState();
+	return s.engine !== "gear" && (s.status === "working" || s.status === "starting") ? engineLabel(s.engine) : null;
+}
 
 /** Human-readable reason the quit was held, for the confirm dialog. */
 export function appCloseMessage(blocker: AppCloseBlocker): string {
+	if (blocker.busyAgent) {
+		const also = [
+			blocker.busyTerminal && "end a terminal's running process",
+			blocker.dirtyEditors > 0 && `discard the unsaved changes in ${blocker.dirtyEditors === 1 ? "1 file" : `${blocker.dirtyEditors} files`}`,
+		]
+			.filter(Boolean)
+			.join(" and ");
+		return `${blocker.busyAgent} is still working. Quitting will stop it${also ? `, ${also}` : ""}.`;
+	}
 	const dirty =
 		blocker.dirtyEditors === 1
 			? "1 file has unsaved changes"
@@ -78,8 +97,9 @@ export function useAppCloseGuard(tabsRef: RefObject<Tab[]>) {
 				const dirtyEditors = tabsRef.current.filter(
 					(t) => t.kind === "editor" && t.dirty,
 				).length;
-				if (dirtyEditors > 0 || busyTerminal) {
-					setPendingAppClose({ dirtyEditors, busyTerminal });
+				const busyAgent = workingAgent();
+				if (dirtyEditors > 0 || busyTerminal || busyAgent) {
+					setPendingAppClose({ dirtyEditors, busyTerminal, busyAgent });
 				} else {
 					forceClose.current = true;
 					await Promise.allSettled([flushScrollbackBeforeQuit(tabsRef.current), flushChats()]);
@@ -99,6 +119,8 @@ export function useAppCloseGuard(tabsRef: RefObject<Tab[]>) {
 	const confirmAppClose = useCallback(() => {
 		setPendingAppClose(null);
 		forceClose.current = true;
+		// The reopened chat says why it stopped.
+		useAcpStore.getState().noteQuit();
 		void Promise.allSettled([flushScrollbackBeforeQuit(tabsRef.current), flushChats()]).finally(forceCloseWindow);
 	}, [tabsRef]);
 

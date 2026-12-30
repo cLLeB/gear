@@ -171,6 +171,8 @@ interface AcpState {
   background: BackgroundTask[];
   /** Forget the background commands that have ended. */
   clearBackground: () => void;
+  /** Gear is quitting while the agent works: the saved chat says so. */
+  noteQuit: () => void;
   /** Next mode in the agent's list (Shift+Tab, as in Claude Code). */
   cycleMode: () => void;
   reset: () => Promise<void>;
@@ -677,6 +679,12 @@ export const useAcpStore = create<AcpState>((set, get) => {
     autonomous: false,
     background: [],
     clearBackground: () => set((s) => ({ background: s.background.filter((b) => b.exit === null) })),
+    noteQuit: () => {
+      if (get().status !== "working" && get().status !== "starting") return;
+      const name = agentDef(get().engine as AgentId).name;
+      set((s) => ({ items: [...s.items, { kind: "notice", tone: "info", text: `Gear was closed while ${name} was working, so it stopped here. Send a message to carry on.` }] }));
+      persist();
+    },
     sendQueuedNow: (id) => {
       const q = get().queued.find((x) => x.id === id);
       if (!q) return;
