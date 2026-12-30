@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyUpdate, autoAnswer, isAuthError, type Item, lastAgentText, type SessionUpdate } from "./protocol";
+import { applyUpdate, autoAnswer, isAuthError, type Item, lastAgentText, placeCursor, type SessionUpdate } from "./protocol";
 
 // A big module: loaded before the tests, whose time is limited.
 const { sliceLines } = await import("./client");
@@ -105,5 +105,35 @@ describe("ACP file reads", () => {
     expect(sliceLines(text, 2, 2)).toBe("b\nc");
     expect(sliceLines(text, 3)).toBe("c\nd");
     expect(sliceLines(text, null, 1)).toBe("a");
+  });
+});
+
+describe("cursors to fork at", () => {
+  const items: Item[] = [
+    { kind: "user", text: "one" },
+    { kind: "agent", text: "a", messageId: "m1" },
+    { kind: "tool", id: "t1", title: "Read", toolKind: "read", status: "completed", diffs: [], text: "", locations: [] },
+    { kind: "user", text: "two" },
+  ];
+  const fork = { capabilities: { fork: {} } };
+
+  it("go to the message after what the agent last reported", () => {
+    const out = placeCursor(items, { ...fork, cursorId: "before:u2", anchor: { type: "tool_call", toolCallId: "t1", position: "after" } }, "s1");
+    expect(out[3]).toEqual({ kind: "user", text: "two", cursor: { sessionId: "s1", id: "before:u2" } });
+    const byMessage = placeCursor(items, { ...fork, cursorId: "before:u2", anchor: { type: "agent_message", messageId: "m1", position: "after" } }, "s1");
+    expect(byMessage[3]).toMatchObject({ cursor: { id: "before:u2" } });
+    // One cursor per message.
+    expect(placeCursor(out, { ...fork, cursorId: "before:x", anchor: { type: "tool_call", toolCallId: "t1", position: "after" } }, "s1")).toBe(out);
+  });
+
+  it("let go of end cursors and ones Gear can't place", () => {
+    expect(placeCursor(items, { ...fork, cursorId: "after:e1", anchor: { type: "tool_call", toolCallId: "t1", position: "after" } }, "s1")).toBe(items);
+    expect(placeCursor(items, { ...fork, cursorId: "before:u2", anchor: { type: "tool_call", toolCallId: "nope", position: "after" } }, "s1")).toBe(items);
+    expect(placeCursor(items, { cursorId: "before:u2", anchor: { type: "tool_call", toolCallId: "t1", position: "after" } }, "s1")).toBe(items);
+  });
+
+  it("keep the id of a thought", () => {
+    const out = applyUpdate([], { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "hm" }, messageId: "th1" } as SessionUpdate);
+    expect(out[0]).toEqual({ kind: "thought", text: "hm", messageId: "th1" });
   });
 });

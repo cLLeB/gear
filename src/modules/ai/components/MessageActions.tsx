@@ -2,7 +2,7 @@
 
 import { ArrowReloadHorizontalIcon, Copy01Icon, GitBranchIcon, PencilEdit02Icon, StopCircleIcon, Tick02Icon, VolumeHighIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type ComponentProps, useEffect, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { canSpeak, stopSpeaking, toggleSpeech, useSpeech } from "@/modules/voice/speak";
@@ -52,7 +52,7 @@ export function MessageActions({ id, text, speak, onRetry, onEdit, editLabel = "
 }
 
 /** A sent message being rewritten in place. */
-export function EditMessage({ initial, onSave, onCancel }: { initial: string; onSave: (text: string) => void; onCancel: () => void }) {
+export function EditMessage({ initial, onSave, onCancel, footer }: { initial: string; onSave: (text: string) => void; onCancel: () => void; /** More choices, above the buttons. */ footer?: ReactNode }) {
   const [text, setText] = useState(initial);
   const save = () => text.trim() && onSave(text.trim());
   return (
@@ -72,6 +72,7 @@ export function EditMessage({ initial, onSave, onCancel }: { initial: string; on
         className="w-full resize-none bg-transparent text-[12.5px] leading-relaxed outline-none"
         aria-label="Edit your message"
       />
+      {footer}
       <div className="flex items-center gap-1.5">
         <span className="min-w-0 flex-1 text-[10.5px] text-muted-foreground">Replaces this message and everything after it.</span>
         <Button type="button" size="sm" variant="ghost" className="h-6 rounded-lg text-[11px]" onClick={onCancel}>

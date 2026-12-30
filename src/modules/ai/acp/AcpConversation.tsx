@@ -41,7 +41,8 @@ import { AGENT_GOAL } from "../lib/goal";
 import { ChangesBar } from "./ChangesBar";
 import { CheckpointButton } from "../components/CheckpointButton";
 import { CheckStrip } from "../components/CheckStrip";
-import { MessageActions } from "../components/MessageActions";
+import { EditMessage, MessageActions } from "../components/MessageActions";
+import { filesSince, hasChangesSince, useCheckpoints } from "../lib/checkpoints";
 import { QueuedMessages } from "./QueuedMessages";
 import { summarizeTurn, summaryText } from "./turnSummary";
 import { BackgroundStrip } from "./BackgroundStrip";
@@ -282,39 +283,77 @@ function PlanView({ entries }: { entries: Extract<Item, { kind: "plan" }>["entri
   );
 }
 
-function ItemView({ item }: { item: Item }) {
+/** A message the user sent; "Edit and resend" forks the agent's conversation from just before it. */
+function UserItem({ item, index }: { item: Extract<Item, { kind: "user" }>; index: number }) {
+  const [editing, setEditing] = useState(false);
+  const [restore, setRestore] = useState(true);
+  useCheckpoints((s) => s.version);
+  // The first message has nothing before it to keep; any other needs the agent's cursor.
+  const canFork = useAcpStore((s) => !s.viewing && s.status !== "working" && s.status !== "starting" && (!!item.cursor || !s.items.slice(0, index).some((x) => x.kind === "user")));
+  const { attachments, rest: typed } = splitAttachments(item.text);
+  const { context, rest } = splitContextNote(typed);
+  const chip = "inline-flex items-center gap-1 rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-[10.5px] text-muted-foreground";
+  const chips =
+    context || attachments.length ? (
+      <div className="flex flex-wrap justify-end gap-1">
+        {context && (
+          <span className={chip} title="Sent along as context">
+            <HugeiconsIcon icon={File01Icon} size={11} />
+            {context}
+          </span>
+        )}
+        {attachments.map((a, i) => (
+          <button key={i} type="button" className={cn(chip, "hover:bg-muted hover:text-foreground")} title="Attached: click to view" onClick={() => openTextViewer(a.name, a.text)}>
+            <HugeiconsIcon icon={Attachment01Icon} size={11} />
+            {a.name}
+          </button>
+        ))}
+      </div>
+    ) : null;
+  if (editing) {
+    const files = item.checkpoint !== undefined && hasChangesSince(item.checkpoint) ? filesSince(item.checkpoint).length : 0;
+    return (
+      <EditMessage
+        initial={rest}
+        onCancel={() => setEditing(false)}
+        footer={
+          files > 0 ? (
+            <label className="flex items-center gap-1.5 text-[10.5px] text-muted-foreground" data-acp-edit-restore>
+              <input type="checkbox" checked={restore} onChange={(e) => setRestore(e.target.checked)} className="size-3 accent-primary" />
+              Also put back the {files === 1 ? "file" : `${files} files`} changed since (Rewind keeps the current versions)
+            </label>
+          ) : null
+        }
+        onSave={(next) => {
+          setEditing(false);
+          // Attachments and context around the typed words stay.
+          const at = item.text.lastIndexOf(rest);
+          const full = at < 0 ? next : item.text.slice(0, at) + next + item.text.slice(at + rest.length);
+          void useAcpStore
+            .getState()
+            .resendFrom(index, full, files > 0 && restore)
+            .then((ok) => {
+              if (!ok) useChatStore.getState().focusInput(next);
+            });
+        }}
+      />
+    );
+  }
+  return (
+    <div className="group/msg flex flex-col items-end gap-0.5 self-end" data-acp-user>
+      {rest ? <UserBubble chips={chips}>{rest}</UserBubble> : <div className="ml-10 flex justify-end">{chips}</div>}
+      <div className="flex items-center gap-1">
+        <CheckpointButton checkpoint={item.checkpoint} />
+        <MessageActions id={`u-${item.checkpoint ?? item.text.length}`} text={rest} editLabel={canFork ? "Edit and resend" : "Write this again"} onEdit={rest ? () => (canFork ? setEditing(true) : useChatStore.getState().focusInput(rest)) : undefined} />
+      </div>
+    </div>
+  );
+}
+
+function ItemView({ item, index }: { item: Item; index: number }) {
   switch (item.kind) {
-    case "user": {
-      const { attachments, rest: typed } = splitAttachments(item.text);
-      const { context, rest } = splitContextNote(typed);
-      const chip = "inline-flex items-center gap-1 rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-[10.5px] text-muted-foreground";
-      const chips =
-        context || attachments.length ? (
-          <div className="flex flex-wrap justify-end gap-1">
-            {context && (
-              <span className={chip} title="Sent along as context">
-                <HugeiconsIcon icon={File01Icon} size={11} />
-                {context}
-              </span>
-            )}
-            {attachments.map((a, i) => (
-              <button key={i} type="button" className={cn(chip, "hover:bg-muted hover:text-foreground")} title="Attached: click to view" onClick={() => openTextViewer(a.name, a.text)}>
-                <HugeiconsIcon icon={Attachment01Icon} size={11} />
-                {a.name}
-              </button>
-            ))}
-          </div>
-        ) : null;
-      return (
-        <div className="group/msg flex flex-col items-end gap-0.5 self-end" data-acp-user>
-          {rest ? <UserBubble chips={chips}>{rest}</UserBubble> : <div className="ml-10 flex justify-end">{chips}</div>}
-          <div className="flex items-center gap-1">
-            <CheckpointButton checkpoint={item.checkpoint} />
-            <MessageActions id={`u-${item.checkpoint ?? item.text.length}`} text={rest} editLabel="Write this again" onEdit={rest ? () => useChatStore.getState().focusInput(rest) : undefined} />
-          </div>
-        </div>
-      );
-    }
+    case "user":
+      return <UserItem item={item} index={index} />;
     case "agent":
       return (
         <div className="text-[13px] leading-relaxed [&_pre]:text-[11.5px]" data-acp-agent>
@@ -495,7 +534,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
               const summary = ends ? summarizeTurn(items, i) : null;
               return (
                 <div key={i} className="group/msg contents">
-                  <ItemView item={it} />
+                  <ItemView item={it} index={i} />
                   {summary && (
                     <div className="-mt-1.5 text-[10.5px] text-muted-foreground" data-acp-turn-summary>
                       {summaryText(summary)}

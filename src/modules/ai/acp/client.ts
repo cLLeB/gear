@@ -91,7 +91,8 @@ export class AcpClient {
     this.info = await this.request<InitializeResult>("initialize", {
       protocolVersion: PROTOCOL_VERSION,
       // terminal_output_delta: a command's output streams in while it runs.
-      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false, _meta: { terminal_output_delta: true } },
+      // session.cursors: where the conversation can be forked, to send a message again differently.
+      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false, session: { cursors: {} }, _meta: { terminal_output_delta: true } },
       clientInfo: { name: "gear", title: "Gear", version: "1" },
     });
     return this.info;
@@ -118,6 +119,11 @@ export class AcpClient {
     return this.mcpServers(cwd).then((mcpServers) =>
       this.request<Partial<NewSessionResult> | null>("session/load", { sessionId, cwd, mcpServers, ...extra(cwd) }),
     );
+  }
+
+  /** A new session holding `sessionId`'s conversation up to its cursor `cursorId`. */
+  forkSession(sessionId: string, cwd: string, cursorId: string): Promise<NewSessionResult> {
+    return this.mcpServers(cwd).then((mcpServers) => this.request<NewSessionResult>("session/fork", { sessionId, cwd, cursorId, mcpServers, ...extra(cwd) }));
   }
 
   authenticate(methodId: string): Promise<unknown> {

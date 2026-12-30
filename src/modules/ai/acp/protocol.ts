@@ -149,9 +149,17 @@ export interface ToolItem {
 
 export type Item =
   /** checkpoint: the turn this message started, to restore files to before it. */
-  | { kind: "user"; text: string; checkpoint?: number; /** How long the agent worked on it, once it has. */ took?: number }
+  | {
+      kind: "user";
+      text: string;
+      checkpoint?: number;
+      /** How long the agent worked on it, once it has. */
+      took?: number;
+      /** Where the conversation can be forked to send this message differently: the agent's cursor before it, in the session that announced it. */
+      cursor?: MessageCursor;
+    }
   | { kind: "agent"; text: string; /** The reply its last text came from. */ messageId?: string }
-  | { kind: "thought"; text: string }
+  | { kind: "thought"; text: string; messageId?: string }
   | ToolItem
   | { kind: "plan"; entries: PlanEntry[] }
   | { kind: "notice"; text: string; tone: "info" | "error" }
@@ -187,9 +195,9 @@ export function applyUpdate(items: Item[], u: SessionUpdate): Item[] {
       if (last && last.kind === kind) {
         // Two replies in a row are two paragraphs, not one run-on line.
         const next = kind === "agent" && id && (last as { messageId?: string }).messageId && id !== (last as { messageId?: string }).messageId;
-        return [...items.slice(0, -1), { ...last, text: last.text + (next ? "\n\n" : "") + text, ...(kind === "agent" && id ? { messageId: id } : {}) } as Item];
+        return [...items.slice(0, -1), { ...last, text: last.text + (next ? "\n\n" : "") + text, ...(kind !== "user" && id ? { messageId: id } : {}) } as Item];
       }
-      return [...items, { kind, text, ...(kind === "agent" && id ? { messageId: id } : {}) } as Item];
+      return [...items, { kind, text, ...(kind !== "user" && id ? { messageId: id } : {}) } as Item];
     }
     case "tool_call":
     case "tool_call_update": {
@@ -229,6 +237,36 @@ export function applyUpdate(items: Item[], u: SessionUpdate): Item[] {
     default:
       return items;
   }
+}
+
+export interface MessageCursor {
+  sessionId: string;
+  id: string;
+}
+
+type Anchor = { type?: string; messageId?: string; toolCallId?: string; position?: string };
+
+const isAnchor = (x: Item, a: Anchor) =>
+  a.type === "tool_call" ? x.kind === "tool" && x.id === a.toolCallId : (a.type === "agent_message" && x.kind === "agent") || (a.type === "agent_thought" && x.kind === "thought") ? x.messageId === a.messageId : false;
+
+/**
+ * Gives a user message the cursor the agent announced before it (a
+ * cursor_update with the fork capability). v1 doesn't echo the prompt, so the
+ * agent places the cursor after the last thing it reported: it belongs to the
+ * first message after that. Cursors that end the conversation ("after:") and
+ * ones Gear can't place are let go.
+ */
+export function placeCursor(items: Item[], u: { cursorId?: unknown; anchor?: unknown; capabilities?: unknown }, sessionId: string): Item[] {
+  const id = typeof u.cursorId === "string" ? u.cursorId : "";
+  const anchor = (u.anchor ?? {}) as Anchor;
+  if (!id.startsWith("before:") || !(u.capabilities as { fork?: unknown } | null)?.fork || anchor.position !== "after") return items;
+  let at = items.length - 1;
+  while (at >= 0 && !isAnchor(items[at], anchor)) at--;
+  if (at < 0) return items;
+  const k = items.findIndex((x, i) => i > at && x.kind === "user");
+  const target = items[k];
+  if (!target || target.kind !== "user" || target.cursor) return items;
+  return items.map((x, i) => (i === k ? { ...target, cursor: { sessionId, id } } : x));
 }
 
 /** The plain text of the agent's replies after the last user message (for one-shot helpers). */

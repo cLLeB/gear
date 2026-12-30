@@ -13,8 +13,8 @@ import { AcpClient, sliceLines } from "./client";
 import { loadHistory, mergeHistory, type SavedConversation, saveHistory, storableChanges, titleFor, upsert } from "./history";
 import { aiEditRestored, aiWrote, forgetAiEdit, onAiEditSettled, settleAiEdit, settledThisTurn } from "../lib/aiEdits";
 import { showPlace, useFollow } from "../lib/follow";
-import { claim, noteBefore, pathKey, startTurn } from "../lib/checkpoints";
-import { type AgentUsage, applyUpdate, type AuthMethod, autoAnswer, choicesOf, type ConfigOption, isAuthError, type Item, lastAgentText, type PermissionOutcome, type PermissionRequest, type QuotaMeter, quotaMeters } from "./protocol";
+import { claim, filesSince, hasChangesSince, noteBefore, pathKey, restoreTo, startTurn } from "../lib/checkpoints";
+import { type AgentUsage, applyUpdate, type AuthMethod, autoAnswer, choicesOf, type ConfigOption, isAuthError, type Item, lastAgentText, type MessageCursor, type PermissionOutcome, placeCursor, type PermissionRequest, type QuotaMeter, quotaMeters } from "./protocol";
 import { stepTracker } from "./steering";
 import { statusRows } from "./describe";
 import { type BackgroundTask, readOutput, startedTask } from "./background";
@@ -152,6 +152,13 @@ interface AcpState {
   account: string | null;
   setEngine: (e: EngineId) => void;
   send: (text: string, images?: { mimeType: string; data: string }[]) => Promise<void>;
+  /**
+   * Send the message at `index` again as `text`: the agent forgets it and
+   * everything after (its conversation is forked from just before it), and
+   * `restoreFiles` also puts the files it changed since back. False when the
+   * agent can't (the caller falls back to writing it again at the end).
+   */
+  resendFrom: (index: number, text: string, restoreFiles: boolean) => Promise<boolean>;
   cancel: () => void;
   answer: (id: number, outcome: PermissionOutcome) => void;
   signIn: (methodId: string) => Promise<void>;
@@ -213,6 +220,8 @@ let conversationStarted = 0;
 // transcript is already on screen, so those updates are dropped.
 let replaying = false;
 let resumed = false;
+// The edited message's place in the conversation, for the message sent instead of it.
+let inheritedCursor: MessageCursor | undefined;
 // A prompt Gear sent is running; updates outside one are a turn the agent began itself.
 let prompting = false;
 // Ends a turn the agent began itself if its end never comes.
@@ -345,6 +354,7 @@ export const useAcpStore = create<AcpState>((set, get) => {
       }
       if (step.begins(update)) showRead();
       set((s) => ({ items: applyUpdate(s.items, update) }));
+      if (update.sessionUpdate === "cursor_update") set((s) => ({ items: placeCursor(s.items, update as { cursorId?: unknown }, sid) }));
       if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") trackToolCall(update as Parameters<typeof trackToolCall>[0]);
       const started = update.sessionUpdate === "tool_call_update" ? startedTask(update) : null;
       if (started && !get().background.some((b) => b.id === started.id)) {
@@ -638,7 +648,10 @@ export const useAcpStore = create<AcpState>((set, get) => {
         }
       }
       const checkpoint = startTurn();
-      set((s) => ({ items: [...s.items, { kind: "user", text, checkpoint }], error: null }));
+      // Sent instead of an earlier message: it can be edited again from the same place.
+      const cursor = inheritedCursor;
+      inheritedCursor = undefined;
+      set((s) => ({ items: [...s.items, { kind: "user", text, checkpoint, ...(cursor ? { cursor } : {}) }], error: null }));
       if (!(await ensureSession()) || !client || !sessionId) return;
       set({ status: "working" });
       const begun = Date.now();
@@ -680,6 +693,42 @@ export const useAcpStore = create<AcpState>((set, get) => {
         set((s) => ({ queued: s.queued.filter((q) => q.id !== next.id) }));
         setTimeout(() => void get().send(next.text, next.images), 0);
       }
+    },
+    resendFrom: async (index, text, restoreFiles) => {
+      const s = get();
+      const item = s.items[index];
+      if (item?.kind !== "user" || s.viewing || s.status === "working" || s.status === "starting" || !client?.alive || !sessionId) return false;
+      // The first message has nothing before it to keep: a new session.
+      const first = !s.items.slice(0, index).some((x) => x.kind === "user");
+      if (!first && !item.cursor) return false;
+      const c = client;
+      set({ status: "starting", error: null });
+      let next: Awaited<ReturnType<AcpClient["newSession"]>>;
+      try {
+        const cwd = sessionCwd ?? cwdNow() ?? ".";
+        next = item.cursor && !first ? await c.forkSession(item.cursor.sessionId, cwd, item.cursor.id) : await c.newSession(cwd);
+      } catch (e) {
+        set({ status: "idle", error: null });
+        const { toast } = await import("sonner");
+        toast.error(`${agentDef(s.engine as AgentId).name} couldn't go back to that message`, { description: e instanceof Error ? e.message : String(e) });
+        return false;
+      }
+      if (restoreFiles && item.checkpoint !== undefined && hasChangesSince(item.checkpoint)) {
+        const files = filesSince(item.checkpoint);
+        await restoreTo(item.checkpoint);
+        for (const f of files) {
+          baselines.delete(f.path);
+          if (f.content === null) set((x) => ({ changes: x.changes.filter((ch) => ch.path !== f.path || ch.original !== null) }));
+          else get().settleChange(f.path, f.content);
+        }
+      }
+      sessionId = next.sessionId;
+      if (next.modes) set({ modes: next.modes.availableModes.map((m) => ({ id: m.id, name: m.name })), modeId: next.modes.currentModeId });
+      if (next.configOptions) setOptions(next.configOptions);
+      inheritedCursor = first ? undefined : item.cursor;
+      set({ status: "idle", items: s.items.slice(0, index), usage: null });
+      await get().send(text);
+      return true;
     },
     queued: [],
     commands: known("commands", savedEngine()),
