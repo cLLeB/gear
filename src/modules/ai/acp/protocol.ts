@@ -172,6 +172,8 @@ export type Item =
       took?: number;
       /** Where the conversation can be forked to send this message differently: the agent's cursor before it, in the session that announced it. */
       cursor?: MessageCursor;
+      /** Written in another client of the session: claude.ai or the Claude app, over Remote Control. */
+      remote?: boolean;
     }
   | { kind: "agent"; text: string; /** The reply its last text came from. */ messageId?: string }
   | { kind: "thought"; text: string; messageId?: string }

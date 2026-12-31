@@ -200,6 +200,35 @@ describe("a message written while the agent works", () => {
     expect([st().viewing, st().history.find((h) => h.id === id)?.inTerminal]).toEqual([null, undefined]);
   });
 
+  it("connects Remote Control between turns, with its link kept out of the chat", async () => {
+    void st().send("start");
+    await settle();
+    // Claude Code takes it only between turns: asked now, it waits.
+    await st().remoteControl(true);
+    expect([st().remote, agent.prompts]).toEqual(["soon", ["start"]]);
+    agent.end.shift()?.("end_turn");
+    await settle();
+    expect(agent.prompts).toEqual(["start", "/remote-control"]);
+    say("Remote Control is active. Continue this session from claude.ai/code or the Claude mobile app:");
+    say("https://claude.ai/code/session_1");
+    agent.end.shift()?.("end_turn");
+    await settle();
+    expect([st().remote, talk(), st().status]).toEqual(["https://claude.ai/code/session_1", ["start"], "idle"]);
+    // A message written on the phone, and the work it starts.
+    agent.emit({ sessionUpdate: "user_message_chunk", content: { type: "text", text: "from the phone" }, messageId: "p" });
+    say("on it", "q");
+    expect([st().status, st().autonomous, talk(), st().items.find((i) => i.kind === "user" && i.text === "from the phone")]).toEqual(["working", true, ["start", "from the phone", "on it"], { kind: "user", text: "from the phone", remote: true }]);
+    agent.emit({ sessionUpdate: "usage_update", used: 1, size: 2, cost: { amount: 0, currency: "USD" } });
+    await settle();
+    expect(st().status).toBe("idle");
+    void st().remoteControl(false);
+    await settle();
+    say("Remote Control is off. Run /remote-control to reconnect.");
+    agent.end.shift()?.("end_turn");
+    await settle();
+    expect([agent.prompts.slice(-1), st().remote, talk()]).toEqual([["/remote-control off"], null, ["start", "from the phone", "on it"]]);
+  });
+
   it("goes back to the project when the copy is turned off before the first message", async () => {
     copies.deleted = [];
     await st().ownCopy(true);

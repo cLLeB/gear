@@ -51,6 +51,7 @@ import { runLabel, type StepRun, stepRuns } from "./stepRuns";
 import { BackgroundStrip } from "./BackgroundStrip";
 import { PlanStrip } from "./PlanStrip";
 import { AgentCopyBar, OwnCopySwitch } from "./OwnCopy";
+import { RemoteStrip } from "./RemoteStrip";
 import { Questions } from "./QuestionCard";
 import { useAcpStore } from "./store";
 
@@ -377,6 +378,11 @@ function UserItem({ item, index }: { item: Extract<Item, { kind: "user" }>; inde
   return (
     <div className="group/msg flex flex-col items-end gap-0.5 self-end" data-acp-user>
       {rest ? <UserBubble chips={chips}>{rest}</UserBubble> : <div className="ml-10 flex justify-end">{chips}</div>}
+      {item.remote && (
+        <span className="text-[10.5px] text-muted-foreground" data-acp-remote-message>
+          From your phone or claude.ai
+        </span>
+      )}
       <div className="flex items-center gap-1">
         <CheckpointButton checkpoint={item.checkpoint} />
         <MessageActions id={`u-${item.checkpoint ?? item.text.length}`} text={rest} editLabel={canFork ? "Edit and resend" : "Write this again"} onEdit={rest ? () => (canFork ? setEditing(true) : useChatStore.getState().focusInput(rest)) : undefined} />
@@ -667,6 +673,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
         </Conversation>
       )}
       <AgentCopyBar />
+      <RemoteStrip />
       <BackgroundStrip />
       <PlanStrip />
       <QueuedMessages />

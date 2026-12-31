@@ -1,4 +1,4 @@
-import { Add01Icon, ArrowDown01Icon, Delete02Icon, Loading03Icon, Search01Icon, StopIcon, TerminalIcon } from "@hugeicons/core-free-icons";
+import { Add01Icon, ArrowDown01Icon, Delete02Icon, Loading03Icon, Search01Icon, SmartPhone01Icon, StopIcon, TerminalIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { agentDef } from "./agents";
@@ -34,6 +34,8 @@ export function AgentHistoryPicker() {
   const others = useAcpStore((s) => s.others);
   const engine = useAcpStore((s) => s.engine);
   const toTerminal = useAcpStore((s) => s.toTerminal);
+  const remote = useAcpStore((s) => s.remote);
+  const remoteControl = useAcpStore((s) => s.remoteControl);
   const said = viewing ? !!history.find((c) => c.id === viewing)?.sessionId : items.some((i) => i.kind === "user");
   const resumable = engine !== "gear" && !!agentDef(engine).resume && said;
   const waiting = others.some((o) => o.state === "waiting");
@@ -65,6 +67,12 @@ export function AgentHistoryPicker() {
           <DropdownMenuItem onSelect={() => void toTerminal()} className="gap-2 text-[12px]" data-ai-to-terminal>
             <HugeiconsIcon icon={TerminalIcon} size={13} />
             Continue in the terminal
+          </DropdownMenuItem>
+        )}
+        {engine === "claude" && !viewing && (
+          <DropdownMenuItem onSelect={() => void remoteControl(!remote)} className="gap-2 text-[12px]" data-ai-remote>
+            <HugeiconsIcon icon={SmartPhone01Icon} size={13} />
+            {remote ? "Stop carrying it on from your phone" : "Continue on your phone"}
           </DropdownMenuItem>
         )}
         {history.length > 0 && <DropdownMenuSeparator />}

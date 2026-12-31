@@ -504,6 +504,15 @@ export function createCommandPaletteActions(
       deferRun: true,
     },
     {
+      id: "ai.chatToPhone",
+      label: "Continue this Claude Code chat on your phone",
+      group: "AI",
+      keywords: ["claude", "remote control", "mobile", "phone", "app", "claude.ai", "qr"],
+      icon: SparklesIcon,
+      run: () => void import("@/modules/ai/acp/store").then((m) => m.useAcpStore.getState().remoteControl(true)),
+      deferRun: true,
+    },
+    {
       id: "ai.chatToTerminal",
       label: "Continue this Claude Code chat in the terminal",
       group: "AI",

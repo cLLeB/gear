@@ -404,6 +404,15 @@ export function AiComposerProvider({ children }: ProviderProps) {
     const aside = engine !== "gear" && !fetched ? parallelTask(commandSource, useAcpStore.getState().commands) : null;
     if (aside === "") return void toast.info("Usage: /parallel <task>", { description: "It starts in a new chat with its own copy of the project, and you stay in this one." });
     if (aside !== null) effectiveText = aside;
+    // "/remote-control [name|off]": Gear shows the link as a code to scan, and when it's on.
+    const remote = engine === "claude" && !fetched ? /^\/remote-control(?:\s+([\s\S]*))?$/i.exec(commandSource.trim()) : null;
+    if (remote) {
+      setValue("");
+      setPickedCommands([]);
+      const arg = remote[1]?.trim() ?? "";
+      void useAcpStore.getState().remoteControl(arg.toLowerCase() !== "off", arg && arg.toLowerCase() !== "off" ? arg : undefined);
+      return;
+    }
     // "/btw <question>": answered beside the chat, from a copy of its conversation.
     const side = engine !== "gear" && !fetched && aside === null ? sideQuestion(commandSource, useAcpStore.getState().commands) : null;
     if (side === "") return void toast.info("Usage: /btw <question>", { description: "It's answered beside the chat and isn't added to it." });

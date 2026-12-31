@@ -217,6 +217,10 @@ interface AcpState {
   askOnTheSide: (question: string) => Promise<void>;
   /** Carry on the chat on screen in a terminal, with the agent's own command; Gear lets go of its session. */
   toTerminal: () => Promise<void>;
+  /** The link to the chat on claude.ai and in the Claude app while Remote Control is on; "soon" while it waits for the turn to end. */
+  remote: string | "soon" | null;
+  /** Let the chat be carried on from claude.ai/code and the Claude app (Claude Code's Remote Control), or stop that. */
+  remoteControl: (on: boolean, name?: string) => Promise<void>;
   /** The id of the chat on screen, once it has one. */
   shownId: () => string | null;
   /** Stop the agent in one of those. */
@@ -244,7 +248,7 @@ interface AcpState {
 
 // What each chat holds. The store shows one chat at a time; a chat left while
 // its agent works keeps running on its own, holding these itself.
-const CHAT_KEYS = ["engine", "status", "items", "error", "authMethods", "permissions", "questions", "suggestion", "modes", "modeId", "configOptions", "usage", "commands", "queued", "steers", "autonomous", "background", "viewing", "changes", "copy"] as const;
+const CHAT_KEYS = ["engine", "status", "items", "error", "authMethods", "permissions", "questions", "suggestion", "modes", "modeId", "configOptions", "usage", "commands", "queued", "steers", "autonomous", "background", "viewing", "changes", "copy", "remote"] as const;
 type ChatSlice = Pick<AcpState, (typeof CHAT_KEYS)[number]>;
 const chatKeys = new Set<string>(CHAT_KEYS);
 
@@ -274,6 +278,7 @@ function freshSlice(engine: EngineId, before?: ChatSlice): ChatSlice {
     viewing: null,
     changes: [],
     copy: null,
+    remote: null,
   };
 }
 
@@ -286,7 +291,7 @@ function rememberEngine(engine: EngineId) {
 }
 
 /** The actions on one chat; the store's own act on the chat shown. */
-type ChatActions = Pick<AcpState, "send" | "resendFrom" | "cancel" | "answer" | "answerQuestion" | "signIn" | "setMode" | "cycleMode" | "setConfigOption" | "unqueue" | "sendQueuedNow" | "clearBackground" | "noteQuit" | "reset" | "undoChange" | "undoAllChanges" | "settleChange" | "keepChanges" | "ownCopy" | "copyMoved" | "askOnTheSide">;
+type ChatActions = Pick<AcpState, "send" | "resendFrom" | "cancel" | "answer" | "answerQuestion" | "signIn" | "setMode" | "cycleMode" | "setConfigOption" | "unqueue" | "sendQueuedNow" | "clearBackground" | "noteQuit" | "reset" | "undoChange" | "undoAllChanges" | "settleChange" | "keepChanges" | "ownCopy" | "copyMoved" | "askOnTheSide" | "remoteControl">;
 
 interface Chat extends ChatActions {
   warmUp: () => void;
@@ -420,6 +425,10 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
     let backgroundPoll: ReturnType<typeof setInterval> | undefined;
     // The name the agent gave the conversation, if it names them.
     let agentTitle: string | null = null;
+    // The reply to a command Gear sends the agent itself, kept out of the chat while it comes.
+    let capture: string | null = null;
+    // Remote Control asked for while a turn ran: turned on or off once it ends.
+    let remoteWanted: { on: boolean; name?: string } | null = null;
     // Questions asked on the side: sessions forked from this one, by their id.
     const sides = new Map<string, (update: Parameters<typeof applyUpdate>[1]) => void>();
     const step = stepTracker();
@@ -544,6 +553,19 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
         sides.get(sid)?.(update);
         if (replaying && replayed && sid === sessionId) replayed = applyUpdate(replayed, update);
         if (replaying || sid !== sessionId) return;
+        if (capture !== null) {
+          if (update.sessionUpdate === "agent_message_chunk") {
+            const c = (update as { content?: { type?: string; text?: string } }).content;
+            if (c?.type === "text") capture += c.text ?? "";
+          }
+          if (update.sessionUpdate === "agent_message_chunk" || update.sessionUpdate === "user_message_chunk" || update.sessionUpdate === "cursor_update") return;
+        }
+        // A message written on claude.ai or in the Claude app: its turn is work, like one Gear asked for.
+        const fromElsewhere = !prompting && update.sessionUpdate === "user_message_chunk";
+        if (fromElsewhere && get().status === "idle") {
+          step.reset();
+          set({ status: "working", autonomous: true });
+        }
         // Claude Code wakes up by itself when a command it left running in the
         // background finishes. Show that turn as work, like one Gear asked for.
         if (!prompting && get().status === "idle" && /^(agent_message_chunk|agent_thought_chunk|tool_call)$/.test(update.sessionUpdate)) {
@@ -557,7 +579,14 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
           if (update.sessionUpdate === "usage_update" && (update as { cost?: unknown }).cost) setTimeout(() => endAutonomous(), 0);
         }
         if (step.begins(update)) showRead();
-        set((s) => ({ items: applyUpdate(s.items, update) }));
+        if (fromElsewhere)
+          // Its own message, not more of the one Gear sent before it.
+          set((s) => {
+            const last = s.items[s.items.length - 1];
+            if (last?.kind === "user" && last.remote) return { items: applyUpdate(s.items, update) };
+            return { items: [...s.items, ...applyUpdate([], update).map((x) => (x.kind === "user" ? { ...x, remote: true } : x))] };
+          });
+        else set((s) => ({ items: applyUpdate(s.items, update) }));
         if (update.sessionUpdate === "cursor_update") set((s) => ({ items: placeCursor(s.items, update as { cursorId?: unknown }, sid) }));
         if (update.sessionUpdate === "prompt_suggestions_update") set({ suggestion: suggestedPrompt(update as { suggestions?: unknown }) });
         if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") trackToolCall(update as Parameters<typeof trackToolCall>[0]);
@@ -830,7 +859,7 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
       if (next) {
         set((s) => ({ queued: s.queued.filter((q) => q.id !== next.id) }));
         setTimeout(() => void get().send(next.text, next.images), 0);
-      }
+      } else remoteAfterTurn();
       setTimeout(settleAway, 0);
     };
 
@@ -841,7 +870,17 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
       client = null;
       sessionId = null;
       sessionCwd = null;
+      remoteWanted = null;
+      if (get().remote) set({ remote: null });
       if (c) await c.stop();
+    };
+
+    /** Remote Control asked for while the agent worked: now that it's done. */
+    const remoteAfterTurn = () => {
+      const want = remoteWanted;
+      if (!want || get().status !== "idle" || get().autonomous) return;
+      remoteWanted = null;
+      void actions.remoteControl(want.on, want.name);
     };
 
     const busy = () => {
@@ -1064,6 +1103,42 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
         set({ copy: { ...copy, base } });
         persist();
       },
+      remoteControl: async (on, name) => {
+        const s = get();
+        const def = agentDef(s.engine as AgentId);
+        const { toast } = await import("sonner");
+        if (s.engine !== "claude") return void toast.info(`${def.name} has no Remote Control.`);
+        if (s.viewing) return void toast.info("Write in this chat first", { description: "Remote Control connects the chat that is running." });
+        if (on === (s.remote !== null && s.remote !== "soon") && !name) {
+          remoteWanted = null;
+          return;
+        }
+        // Claude Code takes it only between turns.
+        if (s.status === "working" || s.status === "starting" || s.autonomous) {
+          remoteWanted = { on, name };
+          set({ remote: on ? "soon" : s.remote === "soon" ? null : s.remote });
+          return;
+        }
+        if (s.remote === "soon") set({ remote: null });
+        if (!(await ensureSession()) || !client || !sessionId) return;
+        const c = client;
+        capture = "";
+        prompting = true;
+        let reply = "";
+        try {
+          await c.prompt(sessionId, [{ type: "text", text: on ? `/remote-control${name ? ` ${name}` : ""}` : "/remote-control off" }]);
+          reply = capture ?? "";
+        } catch (e) {
+          reply = e instanceof Error ? e.message : String(e);
+        } finally {
+          capture = null;
+          prompting = false;
+        }
+        const url = /https:\/\/\S+/.exec(reply)?.[0]?.replace(/[).,]+$/, "");
+        if (on && url) set({ remote: url });
+        else if (!on && /\boff\b/i.test(reply)) set({ remote: null });
+        else toast.error(on ? "Remote Control didn't start" : "Remote Control didn't stop", { description: reply.trim() || `${def.name} didn't answer.` });
+      },
       askOnTheSide: async (question) => {
         if (warming) await warming;
         const s = get();
@@ -1199,7 +1274,7 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
       if (next) {
         set((s) => ({ queued: s.queued.filter((q) => q.id !== next.id) }));
         setTimeout(() => void actions.send(next.text, next.images), 0);
-      }
+      } else remoteAfterTurn();
     };
 
     Object.assign(chat, actions, {
@@ -1257,6 +1332,7 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
     ownCopy: (yes) => on().ownCopy(yes),
     copyMoved: (base) => on().copyMoved(base),
     askOnTheSide: (question) => on().askOnTheSide(question),
+    remoteControl: (yes, name) => on().remoteControl(yes, name),
     shownId: () => storeGet().viewing ?? front.id(),
     toTerminal: async () => {
       const { engine, viewing } = storeGet();
