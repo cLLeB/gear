@@ -859,6 +859,9 @@ function deliverPtyBytes(leafId: number, bytes: Uint8Array): void {
 
 const SPAWN_RETRY_DELAY_MS = 250;
 
+/** pty_open's refusal of a folder that isn't there (deleted, or a drive not mounted). */
+const CWD_GONE = /cwd not accessible|cwd is not a directory/;
+
 async function openPtyWithRetry(
   leafId: number,
   s: Session,
@@ -867,6 +870,17 @@ async function openPtyWithRetry(
   try {
     return await openPtyForSession(leafId, s, cwd);
   } catch (e) {
+    // A tab restored in a folder that has since gone: start where a new
+    // terminal would rather than failing on every retry. Said in a toast:
+    // ConPTY's first paint clears anything written into the pane first.
+    if (cwd && CWD_GONE.test(String(e)) && !s.disposed) {
+      const pty = await openPtyForSession(leafId, s, undefined);
+      toast.info(`${cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd} isn't there any more`, {
+        id: `gone:${cwd}`,
+        description: `A terminal that was in ${cwd} started in the default folder.`,
+      });
+      return pty;
+    }
     console.error("[gear] openPty failed, retrying once:", e);
     await new Promise((r) => setTimeout(r, SPAWN_RETRY_DELAY_MS));
     if (s.disposed) throw e;
