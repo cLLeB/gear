@@ -85,6 +85,13 @@ export interface Capabilities {
 /** Adapters that always send `initialized` before launch and want breakpoints first. */
 const EARLY_INITIALIZED = new Set(["gdb"]);
 
+/** Why the program stopped, said once: adapters often send "Paused on breakpoint" as the text of reason "breakpoint". */
+export function pausedText(reason: string | null | undefined, description: string | null | undefined): string {
+  const said = description?.trim();
+  if (said && /^paused\b/i.test(said)) return said;
+  return `Paused${reason ? ` on ${reason}` : ""}${said && said.toLowerCase() !== reason?.toLowerCase() ? ` — ${said}` : ""}`;
+}
+
 export class DebugSession {
   caps: Capabilities = {};
   /** Incremented synchronously per `stopped` event, to order replies against events. */

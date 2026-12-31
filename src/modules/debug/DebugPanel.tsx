@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { app } from "@/app/appBridge";
 import { cn } from "@/lib/utils";
-import type { StackFrame, Variable } from "./debugSession";
+import { pausedText, type StackFrame, type Variable } from "./debugSession";
 import {
   activeEntry,
   clearConsole,
@@ -301,7 +301,7 @@ export function DebugPanel() {
   const status = useMemo(() => {
     if (starting) return "Starting…";
     if (!entry) return "Not debugging";
-    if (entry.state.status === "stopped") return `Paused${entry.state.stopReason ? ` on ${entry.state.stopReason}` : ""}${entry.state.stopDescription ? ` — ${entry.state.stopDescription}` : ""}`;
+    if (entry.state.status === "stopped") return pausedText(entry.state.stopReason, entry.state.stopDescription);
     if (entry.state.status === "running") return "Running";
     if (entry.state.status === "starting") return "Starting…";
     return "Ended";
