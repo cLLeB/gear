@@ -31,9 +31,10 @@ export function lineStats(original: string, proposed: string): { added: number; 
   for (const c of presentableDiff(original, proposed)) {
     const insertedText = proposed.slice(c.fromB, c.toB);
     const deletedText = original.slice(c.fromA, c.toA);
-    // Whole lines inserted between existing ones touch nothing in the original.
-    const pureInsert = c.fromA === c.toA && isLineStart(original, c.fromA) && insertedText.endsWith("\n");
-    const pureDelete = c.fromB === c.toB && isLineStart(proposed, c.fromB) && deletedText.endsWith("\n");
+    // Whole lines inserted between existing ones touch nothing in the original;
+    // an empty file has no line to touch (a new file is only added lines).
+    const pureInsert = (c.fromA === c.toA && isLineStart(original, c.fromA) && insertedText.endsWith("\n")) || original === "";
+    const pureDelete = (c.fromB === c.toB && isLineStart(proposed, c.fromB) && deletedText.endsWith("\n")) || proposed === "";
     if (!pureInsert) for (let l = lineA(c.fromA); l <= lineA(Math.max(c.fromA, c.toA - 1)); l++) removed.add(l);
     if (!pureDelete) for (let l = lineB(c.fromB); l <= lineB(Math.max(c.fromB, c.toB - 1)); l++) added.add(l);
   }

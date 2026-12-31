@@ -20,5 +20,13 @@ describe("lineStats", () => {
 
   it("handles a new file", () => {
     expect(lineStats("", "a\nb\n")).toEqual({ added: 2, removed: 0 });
+    // Without a newline at the end, as agents often write them.
+    expect(lineStats("", "hi")).toEqual({ added: 1, removed: 0 });
+    expect(lineStats("", "a\nb")).toEqual({ added: 2, removed: 0 });
+  });
+
+  it("handles a file emptied", () => {
+    expect(lineStats("a\nb", "")).toEqual({ added: 0, removed: 2 });
+    expect(lineStats("a\n", "")).toEqual({ added: 0, removed: 1 });
   });
 });
