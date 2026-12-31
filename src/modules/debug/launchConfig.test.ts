@@ -48,6 +48,9 @@ describe("launch.json", () => {
     expect(cpp.args.MIMode).toBeUndefined();
     const node = resolveConfig({ name: "N", type: "node", request: "launch", program: "${file}", preLaunchCommand: "npm run build" }, { ...ctx, file: "/w/proj/a.js" });
     expect(node).toMatchObject({ adapter: "node", args: { type: "pwa-node", program: "/w/proj/a.js", console: "internalConsole" }, preLaunch: "npm run build" });
+    // Source maps of the project only, as VS Code has it, unless the configuration says otherwise.
+    expect(node.args.resolveSourceMapLocations).toEqual(["/w/proj/**", "!**/node_modules/**"]);
+    expect(resolveConfig({ name: "N", type: "node", request: "launch", resolveSourceMapLocations: null }, ctx).args.resolveSourceMapLocations).toBeNull();
     expect(() => resolveConfig({ name: "X", type: "coreclr", request: "launch" }, ctx)).toThrow(/Unsupported/);
   });
 });

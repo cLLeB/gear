@@ -142,6 +142,11 @@ export function resolveConfig(cfg: LaunchConfig, ctx: VarContext, available?: (k
   if (adapter === "node") {
     args.type = c.type === "node" || c.type === "node-terminal" ? "pwa-node" : c.type;
     args.console ??= "internalConsole";
+    // VS Code's defaults: source maps of the project only, not of npm's or the packages' files.
+    const root = ctx.workspaceFolder.replace(/[\\/]+$/, "");
+    // Only when not set at all: null is VS Code's "anywhere".
+    if (!("resolveSourceMapLocations" in args)) args.resolveSourceMapLocations = [`${root}/**`, "!**/node_modules/**"];
+    if (!("outFiles" in args)) args.outFiles = [`${root}/**/*.(m|c|)js`, "!**/node_modules/**"];
   }
   if (adapter === "go") args.mode ??= request === "launch" ? "debug" : "local";
   if ((adapter === "lldb" || adapter === "gdb") && c.type === "cppdbg") {
