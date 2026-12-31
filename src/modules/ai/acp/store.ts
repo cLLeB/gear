@@ -207,6 +207,8 @@ interface AcpState {
   others: OtherChat[];
   /** Stop the agent in one of those. */
   stopOther: (id: string) => void;
+  /** Start the agent for an empty chat on screen, so the first message doesn't wait for it. */
+  warmUp: () => void;
   /** Counts the times another chat was put on screen (its status changing then is no news). */
   shownChats: number;
   /** Rename or pin a saved conversation. */
@@ -271,6 +273,7 @@ function rememberEngine(engine: EngineId) {
 type ChatActions = Pick<AcpState, "send" | "resendFrom" | "cancel" | "answer" | "answerQuestion" | "signIn" | "setMode" | "cycleMode" | "setConfigOption" | "unqueue" | "sendQueuedNow" | "clearBackground" | "noteQuit" | "reset" | "undoChange" | "undoAllChanges" | "settleChange" | "keepChanges">;
 
 interface Chat extends ChatActions {
+  warmUp: () => void;
   /** Its state while another chat is shown. */
   slice: ChatSlice;
   /** Its place in the history, once something was said. */
@@ -638,16 +641,28 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
       }
     };
 
-    /** Starts the agent and a session in the current workspace when needed. */
-    const ensureSession = async (): Promise<boolean> => {
+    // Started ahead of the first message (see warmUp), not shown as starting.
+    let warming: Promise<boolean> | null = null;
+
+    /**
+     * Starts the agent and a session in the current workspace when needed.
+     * `quiet`: ahead of time, so nothing shows, and a failure is left for
+     * the first message to meet and explain.
+     */
+    const ensureSession = async (quiet = false): Promise<boolean> => {
       const engine = get().engine;
       if (engine === "gear") return false;
+      // Already on its way: the message waits for it rather than starting over.
+      if (warming && !quiet) {
+        set({ status: "starting", error: null });
+        await warming;
+      }
       // A resumed session keeps the folder it was started in.
       if (client?.alive && sessionId && resumed) return true;
       const cwd = cwdNow();
       if (client?.alive && sessionId && sessionCwd === cwd) return true;
       await stopClient();
-      set({ status: "starting", error: null });
+      if (!quiet) set({ status: "starting", error: null });
       const c = new AcpClient(agentDef(engine), handlers);
       client = c;
       try {
@@ -672,17 +687,26 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
           setOptions(options);
           return true;
         } catch (e) {
-          if (isAuthError(e)) {
+          if (isAuthError(e) && !quiet) {
             set({ status: "signin", authMethods: info.authMethods ?? [], error: null });
             return false;
           }
           throw e;
         }
       } catch (e) {
-        set({ status: "error", error: e instanceof Error ? e.message : String(e) });
-        await stopClient();
+        if (!quiet) set({ status: "error", error: e instanceof Error ? e.message : String(e) });
+        if (client === c) await stopClient();
         return false;
       }
+    };
+
+    /** Start the agent before the first message, so it answers without the wait. */
+    const warmUp = () => {
+      const s = get();
+      if (warming || client || s.engine === "gear" || s.viewing || s.items.length || s.status !== "idle") return;
+      warming = ensureSession(true).finally(() => {
+        warming = null;
+      });
     };
 
     /** Hand a waiting message to the running turn. It stays in the queue until the agent reads it. */
@@ -1029,6 +1053,7 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
     };
 
     Object.assign(chat, actions, {
+      warmUp,
       id: () => conversationId,
       title: () => agentTitle ?? titleFor(get().items),
       busy,
@@ -1074,6 +1099,7 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
     sendQueuedNow: (id) => on().sendQueuedNow(id),
     clearBackground: () => on().clearBackground(),
     reset: () => on().reset(),
+    warmUp: () => on().warmUp(),
     undoChange: (path) => on().undoChange(path),
     undoAllChanges: () => on().undoAllChanges(),
     settleChange: (path, content) => on().settleChange(path, content),

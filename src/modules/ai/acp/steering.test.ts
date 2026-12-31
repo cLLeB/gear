@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const agent = vi.hoisted(() => ({ emit: (_: unknown) => {}, canSteer: true, running: true, prompts: [] as string[], steered: [] as string[], end: [] as ((r: string) => void)[], cancels: 0 }));
+const agent = vi.hoisted(() => ({ emit: (_: unknown) => {}, canSteer: true, running: true, made: 0, prompts: [] as string[], steered: [] as string[], end: [] as ((r: string) => void)[], cancels: 0 }));
 
 vi.mock("./client", () => ({
   RpcError: class extends Error {},
@@ -8,6 +8,7 @@ vi.mock("./client", () => ({
   AcpClient: class {
     alive = true;
     constructor(_: unknown, h: { onUpdate: (s: string, u: unknown) => void }) {
+      agent.made++;
       agent.emit = (u) => h.onUpdate("s", u);
     }
     info = { agentCapabilities: {} };
@@ -52,12 +53,23 @@ describe("a message written while the agent works", () => {
     // Chats a test left working stop, as they would from the chat list.
     for (const o of st().others) st().stopOther(o.id);
     await settle();
-    Object.assign(agent, { canSteer: true, running: true, prompts: [], steered: [], end: [], cancels: 0 });
+    Object.assign(agent, { made: 0, canSteer: true, running: true, prompts: [], steered: [], end: [], cancels: 0 });
     useAcpStore.setState({ engine: "claude", status: "idle", items: [], queued: [] });
   });
 
   const say = (text: string, messageId?: string) => agent.emit({ sessionUpdate: "agent_message_chunk", content: { type: "text", text }, messageId });
   const talk = () => st().items.map((i) => (i as { text?: string }).text || i.kind);
+
+  it("starts the agent ahead of the first message without showing it, and the message uses it", async () => {
+    st().warmUp();
+    expect(st().status).toBe("idle");
+    void st().send("hi");
+    expect(st().status).toBe("starting");
+    await settle();
+    expect([agent.made, agent.prompts, st().status]).toEqual([1, ["hi"], "working"]);
+    st().warmUp();
+    expect(agent.made).toBe(1);
+  });
 
   it("keeps working on its own after a new chat, and comes back when opened", async () => {
     void st().send("long job");
