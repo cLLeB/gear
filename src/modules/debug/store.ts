@@ -16,7 +16,8 @@ import { currentWorkspaceEnv } from "@/modules/workspace/env";
 import { runVsTaskForDebug } from "@/modules/run/lib/vscodeTaskRunner";
 import { DapClient } from "./dapClient";
 import { DebugSession, type SessionState, type SourceBreakpoint, type StackFrame } from "./debugSession";
-import { ADAPTERS, cargoBinaryName, defaultConfigFor, envNames, parseLaunchJson, resolveConfig, withEnvFile, type AdapterKind, type LaunchConfig, type ResolvedConfig } from "./launchConfig";
+import { ADAPTERS, cargoBinaryName, defaultConfigFor, envNames, fileUrl, parseLaunchJson, resolveConfig, withEnvFile, type AdapterKind, type LaunchConfig, type ResolvedConfig, type TsDebug } from "./launchConfig";
+import { nodeStripsTypes, parseNodeVersion } from "@/modules/run/lib/typescript";
 import { parseDotenv } from "@/lib/toolkit/dotenv";
 import { freePort, stdioAdapter, tcpAdapter } from "./transports";
 
@@ -174,6 +175,47 @@ function patchEntry(id: number, patch: Partial<SessionEntry>): void {
 
 async function detect(command: string): Promise<string | null> {
   return invoke<string | null>("lsp_detect", { command }).catch(() => null);
+}
+
+const major = (v: unknown) => Number(String(v ?? "").split(".")[0]) || 0;
+
+/** The loader `node --import` takes from a tsx package folder (tsx 4 and later). */
+async function tsxLoaderIn(pkg: string): Promise<string | null> {
+  const r = await native.readFile(`${pkg}/package.json`).catch(() => null);
+  if (r?.kind !== "text") return null;
+  try {
+    const p = JSON.parse(r.content) as { version?: string; exports?: Record<string, unknown> };
+    if (major(p.version) < 4) return null;
+    const e = p.exports?.["."] as string | { import?: string; default?: string } | undefined;
+    const rel = (typeof e === "string" ? e : (e?.import ?? e?.default)) ?? "./dist/loader.mjs";
+    const path = `${pkg}/${String(rel).replace(/^\.\//, "")}`;
+    return (await exists(path)) ? fileUrl(path) : null;
+  } catch {
+    return null;
+  }
+}
+
+let nodeVersion: Promise<string> | null = null;
+
+/** The quickest way to debug a TypeScript file here: the project's tsx, the one npx keeps, Node's own type stripping, else npx. */
+async function tsDebugFor(file: string, root: string | undefined): Promise<TsDebug> {
+  let dir = file.replace(/\\/g, "/").replace(/\/[^/]*$/, "");
+  const top = root?.replace(/\\/g, "/").toLowerCase();
+  for (let i = 0; i < 30 && dir; i++) {
+    const loader = await tsxLoaderIn(`${dir}/node_modules/tsx`);
+    if (loader) return { tsxLoader: loader };
+    const up = dir.replace(/\/[^/]*$/, "");
+    if (dir.toLowerCase() === top || up === dir) break;
+    dir = up;
+  }
+  const cached = await invoke<{ entry: string; version: string } | null>("acp_installed", { package: "tsx" }).catch(() => null);
+  if (cached && major(cached.version) >= 4) {
+    // Its bin, e.g. <cache>/node_modules/tsx/./dist/cli.mjs: the package is two folders up.
+    const loader = await tsxLoaderIn(cached.entry.replace(/\\/g, "/").replace(/\/\.\//g, "/").replace(/\/dist\/[^/]*$/, ""));
+    if (loader) return { tsxLoader: loader };
+  }
+  nodeVersion ??= native.runCommand("node --version", null, 10).then((r) => r.stdout, () => "");
+  return nodeStripsTypes(parseNodeVersion(await nodeVersion)) ? { nodeStripsTypes: true } : null;
 }
 
 function exists(path: string): Promise<boolean> {
@@ -433,7 +475,8 @@ export async function configurations(): Promise<{ label: string; description: st
       const name = toml?.kind === "text" ? cargoBinaryName(toml.content) : null;
       if (name) cargoBinary = `${root}/target/debug/${name}${IS_WINDOWS ? ".exe" : ""}`;
     }
-    const d = defaultConfigFor(file, { cargoBinary });
+    const ts = /\.[mc]?ts$/i.test(file) ? await tsDebugFor(file, root) : null;
+    const d = defaultConfigFor(file, { cargoBinary, ts });
     if (d && !out.some((o) => o.config.type === d.type && o.config.program === d.program)) out.push({ label: d.name, description: file.replace(/^.*[\\/]/, ""), config: d });
   }
   return out;

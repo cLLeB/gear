@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adapterFor, cargoBinaryName, defaultConfigFor, envNames, parseLaunchJson, resolveConfig, substitute, withEnvFile } from "./launchConfig";
+import { adapterFor, cargoBinaryName, defaultConfigFor, envNames, fileUrl, parseLaunchJson, resolveConfig, substitute, withEnvFile } from "./launchConfig";
 
 const ctx = { workspaceFolder: "/w/proj", file: "/w/proj/src/app/main.py", env: { HOME: "/home/me" } };
 
@@ -85,5 +85,17 @@ describe("defaults", () => {
 
   it("finds the variables a configuration reads", () => {
     expect(envNames({ program: "${env:HOME}/a", args: ["${env:TOKEN}", "${file}"], env: { X: "${env:HOME}" } })).toEqual(["HOME", "TOKEN"]);
+  });
+
+  it("debugs TypeScript the quickest way it can", () => {
+    const loader = fileUrl("C:/Users/me/AppData/Local/npm-cache/_npx/ab/node_modules/tsx/dist/loader.mjs");
+    expect(loader).toBe("file:///C:/Users/me/AppData/Local/npm-cache/_npx/ab/node_modules/tsx/dist/loader.mjs");
+    expect(fileUrl("/home/me/my app/#1/x.mjs")).toBe("file:///home/me/my%20app/%231/x.mjs");
+    expect(defaultConfigFor("/a/main.ts", { ts: { tsxLoader: loader } })).toMatchObject({ runtimeArgs: ["--import", loader] });
+    expect(defaultConfigFor("/a/main.ts", { ts: { tsxLoader: loader } })?.runtimeExecutable).toBeUndefined();
+    expect(defaultConfigFor("/a/main.cts", { ts: { nodeStripsTypes: true } })).toMatchObject({ type: "node", program: "${file}" });
+    expect(defaultConfigFor("/a/main.ts", { ts: { nodeStripsTypes: true } })?.runtimeArgs).toBeUndefined();
+    // Nothing on disk: npx fetches tsx (slow, but it works).
+    expect(defaultConfigFor("/a/main.ts")).toMatchObject({ runtimeExecutable: "npx", runtimeArgs: ["--yes", "tsx"] });
   });
 });

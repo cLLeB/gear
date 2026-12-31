@@ -231,18 +231,33 @@ export function parseLaunchJson(text: string): LaunchConfig[] {
   return (json.configurations ?? []).filter((c) => c && typeof c.name === "string" && typeof c.type === "string");
 }
 
+/** A path as the file: URL Node's --import takes. */
+export function fileUrl(path: string): string {
+  const p = path.replace(/\\/g, "/");
+  const enc = encodeURI(p).replace(/#/g, "%23").replace(/\?/g, "%3F");
+  return /^[A-Za-z]:\//.test(p) ? `file:///${enc}` : `file://${enc}`;
+}
+
+/** How a TypeScript file gets debugged, quickest first: tsx already on disk, Node's own type stripping, or tsx through npx. */
+export type TsDebug = { tsxLoader: string } | { nodeStripsTypes: true } | null;
+
 /** A zero-config launch configuration for the active file. */
-export function defaultConfigFor(file: string, opts: { cargoBinary?: string; program?: string } = {}): LaunchConfig | null {
+export function defaultConfigFor(file: string, opts: { cargoBinary?: string; program?: string; ts?: TsDebug } = {}): LaunchConfig | null {
   const ext = /\.([a-z0-9]+)$/i.exec(file)?.[1]?.toLowerCase();
+  const nodeFile = { type: "node", request: "launch", program: "${file}", cwd: "${workspaceFolder}" } as const;
   switch (ext) {
     case "py":
       return { name: "Python: current file", type: "python", request: "launch", program: "${file}", cwd: "${workspaceFolder}", justMyCode: true };
     case "js":
     case "mjs":
     case "cjs":
-      return { name: "Node: current file", type: "node", request: "launch", program: "${file}", cwd: "${workspaceFolder}", skipFiles: ["<node_internals>/**"] };
+      return { name: "Node: current file", ...nodeFile, skipFiles: ["<node_internals>/**"] };
     case "ts":
     case "mts":
+    case "cts":
+      // npx takes several seconds on every start, so it's the last resort.
+      if (opts.ts && "tsxLoader" in opts.ts) return { name: "Node: current file (tsx)", ...nodeFile, runtimeArgs: ["--import", opts.ts.tsxLoader], skipFiles: ["<node_internals>/**", "**/node_modules/**"] };
+      if (opts.ts && "nodeStripsTypes" in opts.ts) return { name: "Node: current file", ...nodeFile, skipFiles: ["<node_internals>/**"] };
       return { name: "Node: current file (tsx)", type: "node", request: "launch", program: "${file}", runtimeExecutable: "npx", runtimeArgs: ["--yes", "tsx"], cwd: "${workspaceFolder}", skipFiles: ["<node_internals>/**", "**/node_modules/**"] };
     case "go":
       return { name: "Go: debug package", type: "go", request: "launch", mode: "debug", program: "${fileDirname}" };
