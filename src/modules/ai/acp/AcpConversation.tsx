@@ -48,6 +48,7 @@ import { QueuedMessages } from "./QueuedMessages";
 import { summarizeTurn, summaryText } from "./turnSummary";
 import { runLabel, type StepRun, stepRuns } from "./stepRuns";
 import { BackgroundStrip } from "./BackgroundStrip";
+import { PlanStrip } from "./PlanStrip";
 import { Questions } from "./QuestionCard";
 import { useAcpStore } from "./store";
 
@@ -661,6 +662,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
         </Conversation>
       )}
       <BackgroundStrip />
+      <PlanStrip />
       <QueuedMessages />
       <CheckStrip />
       <ChangesBar />
