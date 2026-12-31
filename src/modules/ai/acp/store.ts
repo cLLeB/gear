@@ -211,6 +211,8 @@ interface AcpState {
   openSaved: (id: string) => Promise<void>;
   /** Chats left while their agent worked, which carry on by themselves until it is done. */
   others: OtherChat[];
+  /** Start `text` in a new chat with its own copy of the project, working on its own; the chat shown stays. Its id, or null when no copy could be made. */
+  startAside: (text: string, images?: { mimeType: string; data: string }[]) => Promise<string | null>;
   /** Stop the agent in one of those. */
   stopOther: (id: string) => void;
   /** Start the agent for an empty chat on screen, so the first message doesn't wait for it. */
@@ -1207,6 +1209,20 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
       const away = [...others].find((c) => c.id() === id);
       if (away) leaveFront(away, away.slice.engine);
       else leaveFront(null, storeGet().engine, { items: saved.items, viewing: id, changes: saved.changes ?? [], copy: saved.copy ?? null });
+    },
+    startAside: async (text, images = []) => {
+      const engine = storeGet().engine;
+      if (engine === "gear") return null;
+      const chat = makeChat();
+      chat.slice = freshSlice(engine, sliceOf(storeGet()));
+      await chat.ownCopy(true);
+      if (!chat.slice.copy) return null;
+      others.add(chat);
+      void chat.send(text, images);
+      // In the chat list at once.
+      chat.persist();
+      noteOthers();
+      return chat.id();
     },
     stopOther: (id) => {
       const c = [...others].find((x) => x.id() === id);

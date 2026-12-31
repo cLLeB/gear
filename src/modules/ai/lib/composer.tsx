@@ -11,6 +11,7 @@ import { type Conversation, inConversation, type ReplyView, SPOKEN_NOTE, takeCut
 import { useVoice, type Voice } from "@/modules/voice/useVoice";
 import { expandSnippetTokens, type Snippet } from "../lib/snippets";
 import { tryRunSlashCommand, type SlashCommandMeta } from "./slashCommands";
+import { parallelTask } from "../acp/commandMatch";
 import { getOrCreateChat, useChatStore } from "../store/chatStore";
 import { useSnippetsStore } from "../store/snippetsStore";
 import { useAcpStore } from "../acp/store";
@@ -70,6 +71,18 @@ type ComposerCtx = {
 const Ctx = createContext<ComposerCtx | null>(null);
 
 const DRAFT_KEY = "gear.ai.draft";
+
+/** "/parallel <task>": a new chat of the agent's takes it on in its own copy, and the user stays where they are. */
+async function startAside(text: string, images: { mimeType: string; data: string }[]) {
+  const acp = useAcpStore.getState();
+  const id = await acp.startAside(text, images);
+  if (!id) return;
+  const { agentDef } = await import("../acp/agents");
+  toast.success(`${agentDef(acp.engine as Exclude<typeof acp.engine, "gear">).name} is on it in a new chat`, {
+    description: "In its own copy of the project. The chat list shows how it's going.",
+    action: { label: "Open", onClick: () => void useAcpStore.getState().openSaved(id) },
+  });
+}
 
 /** The chat in front of the user, as the voice conversation follows it. */
 function replyView(): ReplyView {
@@ -387,6 +400,10 @@ export function AiComposerProvider({ children }: ProviderProps) {
     if (pickedCommands.length > 0 && !trimmed.startsWith("/") && !trimmed.startsWith("#")) {
       commandSource = `#${pickedCommands[0].name} ${trimmed}`.trim();
     }
+    // "/parallel <task>": the task goes to a new chat of the agent's, in its own copy.
+    const aside = engine !== "gear" && !fetched ? parallelTask(commandSource, useAcpStore.getState().commands) : null;
+    if (aside === "") return void toast.info("Usage: /parallel <task>", { description: "It starts in a new chat with its own copy of the project, and you stay in this one." });
+    if (aside !== null) effectiveText = aside;
     // Agents (Claude Code, Codex, Gemini) have their own slash commands; pass those through.
     if (fetched) {
       effectiveText = fetched.prompt;
@@ -497,7 +514,8 @@ export function AiComposerProvider({ children }: ProviderProps) {
       const images = files
         .filter((f) => f.kind === "image" && f.url?.startsWith("data:"))
         .map((f) => ({ mimeType: f.mediaType, data: (f.url as string).replace(/^data:[^,]*,/, "") }));
-      void useAcpStore.getState().send(composed, images);
+      if (aside !== null) void startAside(composed, images);
+      else void useAcpStore.getState().send(composed, images);
       const store = useChatStore.getState();
       if (!store.mini.open) store.openMini();
       setValue("");

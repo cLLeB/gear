@@ -18,8 +18,16 @@ export function matchCommands(commands: AgentCommand[], query: string): AgentCom
     .map((x) => x.c);
 }
 
-/** The one command Gear answers itself in an agent's chat. */
+/** Commands Gear answers itself in an agent's chat. */
 export const GEAR_STATUS: AgentCommand = { name: "status", description: "Model, context, plan limits and account of this session" };
+export const GEAR_PARALLEL: AgentCommand = { name: "parallel", description: "Start a task in a new chat with its own copy of the project, and stay here", hint: "<task>" };
+
+/** The task of "/parallel <task>" (or "/bg"), "" without one; null when the message is something else or the agent has such a command itself. */
+export function parallelTask(message: string, commands: readonly AgentCommand[]): string | null {
+  const m = /^\/(parallel|bg)(?:\s+([\s\S]*))?$/i.exec(message.trim());
+  if (!m || commands.some((c) => c.name.toLowerCase() === m[1].toLowerCase())) return null;
+  return (m[2] ?? "").trim();
+}
 
 /**
  * Enter on "/name" in an agent's chat sends it as typed when it is the whole

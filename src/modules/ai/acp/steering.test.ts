@@ -124,6 +124,16 @@ describe("a message written while the agent works", () => {
     expect([copies.asked, copies.deleted, st().history.some((h) => h.id === saved?.id)]).toEqual([1, ["C:/copy"], false]);
   });
 
+  it("starts a task in a new chat with its own copy, and the chat shown stays", async () => {
+    void st().send("here");
+    await settle();
+    const id = await st().startAside("on the side");
+    await settle();
+    expect([said(), st().copy, agent.cwds, agent.prompts.slice(-1)[0]]).toEqual([["here"], null, ["C:/w", "C:/copy/sub"], expect.stringMatching(/<\/note>\n\non the side$/)]);
+    expect(st().others).toEqual([{ id, engine: "claude", title: "on the side", state: "working" }]);
+    expect(st().history.find((h) => h.id === id)?.copy?.folder).toBe("C:/copy");
+  });
+
   it("goes back to the project when the copy is turned off before the first message", async () => {
     copies.deleted = [];
     await st().ownCopy(true);

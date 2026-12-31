@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("./store", () => ({}));
 
-import { matchCommands, sendsAsTyped } from "./commandMatch";
+import { matchCommands, parallelTask, sendsAsTyped } from "./commandMatch";
 
 const cmd = (name: string, description = "") => ({ name, description });
 
@@ -29,5 +29,18 @@ describe("Enter on a typed command", () => {
     expect(sendsAsTyped("comp", "/comp", items)).toBe(false);
     expect(sendsAsTyped("compact", "please /compact", items)).toBe(false);
     expect(sendsAsTyped("", "/", items)).toBe(false);
+  });
+});
+
+describe("/parallel in an agent's chat", () => {
+  it("hands over the task, also over several lines", () => {
+    expect(parallelTask("/parallel fix the build", [])).toBe("fix the build");
+    expect(parallelTask("  /bg  write tests\nfor calc.py ", [])).toBe("write tests\nfor calc.py");
+    expect(parallelTask("/parallel", [])).toBe("");
+  });
+  it("leaves other messages, and the agent's own command of that name, alone", () => {
+    expect(parallelTask("/parallelize it", [])).toBeNull();
+    expect(parallelTask("run /parallel now", [])).toBeNull();
+    expect(parallelTask("/parallel go", [cmd("parallel")])).toBeNull();
   });
 });

@@ -37,7 +37,7 @@ import { ModePicker } from "../acp/ModePicker";
 import { AgentSettings } from "../acp/AgentSettings";
 import { UsageMeter } from "../acp/UsageMeter";
 import { EffortDropdown, ModelDropdown } from "./AiStatusBarControls";
-import { GEAR_STATUS, matchCommands, sendsAsTyped } from "../acp/commandMatch";
+import { GEAR_PARALLEL, GEAR_STATUS, matchCommands, sendsAsTyped } from "../acp/commandMatch";
 import { FilePickerContent, type PickerEntry } from "./FilePicker";
 import { findMentions } from "../lib/findMentions";
 import { matchMentions, type Mention, resourceMention } from "../lib/mentions";
@@ -222,6 +222,7 @@ function ComposerBar({ inPanel }: { inPanel: boolean }) {
             ...matchCommands(agentCommands, q).map((a): PickerItem => ({ kind: "agent", name: a.name, description: a.description, hint: a.hint, agent: engineLabel(engine) })),
             // Answered by Gear: agents have no /status outside their terminal.
             ...(!agentCommands.some((a) => a.name === "status") && matchCommands([GEAR_STATUS], q).length ? [{ kind: "agent" as const, ...GEAR_STATUS, agent: "Gear" }] : []),
+            ...(!agentCommands.some((a) => a.name === "parallel") && matchCommands([GEAR_PARALLEL], q).length ? [{ kind: "agent" as const, ...GEAR_PARALLEL, agent: "Gear" }] : []),
           ]
         : [];
     // The user's own commands and skills; agents list theirs themselves.
