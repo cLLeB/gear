@@ -87,6 +87,118 @@ pub async fn acp_detect(programs: Vec<String>) -> HashMap<String, Option<String>
     .unwrap_or_default()
 }
 
+/// An ACP adapter npx has already downloaded: its entry script and version.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct InstalledAdapter {
+    entry: String,
+    version: String,
+}
+
+/// npm package names: an optional `@scope/` and a name, nothing that walks paths.
+fn valid_package(name: &str) -> bool {
+    let body = name.strip_prefix('@').unwrap_or(name);
+    let parts: Vec<&str> = body.split('/').collect();
+    let ok = |p: &str| {
+        !p.is_empty()
+            && p != "."
+            && p != ".."
+            && p.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+    };
+    name.len() <= 214
+        && parts.iter().all(|p| ok(p))
+        && parts.len() == if name.starts_with('@') { 2 } else { 1 }
+}
+
+/// "1.20.3" → (1, 20, 3); a pre-release counts as below its release.
+fn version_key(v: &str) -> (u64, u64, u64, bool) {
+    let (core, pre) = match v.split_once('-') {
+        Some((c, _)) => (c, true),
+        None => (v, false),
+    };
+    let mut n = core.split('.').map(|x| x.parse::<u64>().unwrap_or(0));
+    (
+        n.next().unwrap_or(0),
+        n.next().unwrap_or(0),
+        n.next().unwrap_or(0),
+        !pre,
+    )
+}
+
+/// The newest copy of `package` in npx's cache (`<cache>/_npx/<hash>/node_modules/<package>`).
+fn newest_in_cache(cache: &std::path::Path, package: &str) -> Option<InstalledAdapter> {
+    let mut best: Option<InstalledAdapter> = None;
+    for dir in std::fs::read_dir(cache.join("_npx")).ok()?.flatten() {
+        let root = dir.path().join("node_modules").join(package);
+        let Ok(text) = std::fs::read_to_string(root.join("package.json")) else {
+            continue;
+        };
+        let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
+            continue;
+        };
+        let Some(version) = json.get("version").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let bin = match json.get("bin") {
+            Some(serde_json::Value::String(b)) => Some(b.as_str()),
+            Some(serde_json::Value::Object(m)) => m.values().find_map(|v| v.as_str()),
+            _ => None,
+        };
+        let Some(bin) = bin else { continue };
+        let entry = root.join(bin);
+        // The bin must stay inside the package.
+        if bin.split(['/', '\\']).any(|p| p == "..") || !entry.is_file() {
+            continue;
+        }
+        if best
+            .as_ref()
+            .is_none_or(|b| version_key(version) > version_key(&b.version))
+        {
+            best = Some(InstalledAdapter {
+                entry: entry.to_string_lossy().into_owned(),
+                version: version.to_string(),
+            });
+        }
+    }
+    best
+}
+
+/// npm's cache folder: `npm_config_cache`, else npm's default for the platform.
+fn npm_cache() -> Option<std::path::PathBuf> {
+    let overlay = server_env_overlay();
+    let var = |n: &str| {
+        overlay
+            .get(n)
+            .cloned()
+            .or_else(|| std::env::var(n).ok())
+            .filter(|v| !v.is_empty())
+    };
+    if let Some(c) = var("npm_config_cache").or_else(|| var("NPM_CONFIG_CACHE")) {
+        return Some(c.into());
+    }
+    #[cfg(windows)]
+    {
+        var("LOCALAPPDATA").map(|d| std::path::Path::new(&d).join("npm-cache"))
+    }
+    #[cfg(not(windows))]
+    {
+        dirs::home_dir().map(|h| h.join(".npm"))
+    }
+}
+
+/// The adapter npx already downloaded, so it can start with node directly:
+/// going through npx costs several seconds on every start.
+#[tauri::command]
+pub async fn acp_installed(package: String) -> Option<InstalledAdapter> {
+    if !valid_package(&package) {
+        return None;
+    }
+    tauri::async_runtime::spawn_blocking(move || newest_in_cache(&npm_cache()?, &package))
+        .await
+        .ok()
+        .flatten()
+}
+
 fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
@@ -257,6 +369,42 @@ pub fn acp_reap(state: State<'_, AgentProcesses>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn package_names_cannot_walk_paths() {
+        assert!(valid_package("@agentclientprotocol/claude-agent-acp"));
+        assert!(valid_package("left-pad"));
+        assert!(!valid_package("@a/../b"));
+        assert!(!valid_package("../x"));
+        assert!(!valid_package("@a/b/c"));
+        assert!(!valid_package("a\\b"));
+        assert!(!valid_package(""));
+    }
+
+    #[test]
+    fn finds_the_newest_downloaded_copy() {
+        let cache = std::env::temp_dir().join(format!("gear-acp-cache-{}", std::process::id()));
+        let put = |hash: &str, version: &str, bin: &str| {
+            let root = cache.join("_npx").join(hash).join("node_modules/@s/pkg");
+            std::fs::create_dir_all(root.join("dist")).unwrap();
+            std::fs::write(root.join("dist/index.js"), "").unwrap();
+            std::fs::write(
+                root.join("package.json"),
+                format!(r#"{{"version":"{version}","bin":{bin}}}"#),
+            )
+            .unwrap();
+        };
+        put("a", "0.9.0", r#""dist/index.js""#);
+        put("b", "0.10.1", r#"{"pkg":"dist/index.js"}"#);
+        put("c", "0.11.0-beta.1", r#""dist/index.js""#);
+        put("d", "9.0.0", r#""../../evil.js""#);
+        let found = newest_in_cache(&cache, "@s/pkg").unwrap();
+        assert_eq!(found.version, "0.11.0-beta.1");
+        assert!(version_key("0.11.0") > version_key("0.11.0-beta.1"));
+        assert!(version_key("0.10.1") > version_key("0.9.0"));
+        assert!(newest_in_cache(&cache, "@s/other").is_none());
+        std::fs::remove_dir_all(&cache).unwrap();
+    }
 
     #[test]
     fn ids_are_limited_to_safe_characters() {

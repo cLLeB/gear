@@ -330,6 +330,7 @@ pub fn run() {
             modules::browser::browser_close,
             modules::acp::acp_detect,
             modules::acp::acp_env_vars,
+            modules::acp::acp_installed,
             modules::claude_sessions::claude_sessions_list,
             modules::claude_sessions::claude_session_read,
             modules::codex_sessions::codex_sessions_list,

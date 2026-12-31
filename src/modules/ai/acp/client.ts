@@ -4,7 +4,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { extraDirsOf } from "../lib/extraDirs";
 import { answerMcp, IDE_SERVER, type McpEnvelope } from "./ideServer";
-import type { AgentDef } from "./agents";
+import { type AgentDef, directLaunch } from "./agents";
 import { type ConfigOption, type ElicitationRequest, type ElicitationResponse, type InitializeResult, type NewSessionResult, type PermissionOutcome, type PermissionRequest, PROTOCOL_VERSION, type SessionUpdate, type StopReason } from "./protocol";
 
 type AgentOutput = { kind: "message"; line: string } | { kind: "log"; line: string } | { kind: "exit"; code: number | null; stderr: string[] };
@@ -69,6 +69,22 @@ export class AcpClient {
 
   async start(cwd: string | null): Promise<InitializeResult> {
     const { fallback, launch } = this.def;
+    // The adapter npx downloaded before, started with node: npx itself takes seconds.
+    const direct = await directLaunch(this.def);
+    if (direct) {
+      this.retries = true;
+      try {
+        return await this.launch(cwd, direct.args, direct.program);
+      } catch (e) {
+        // Broken or missing after all: npx sets it up again.
+        if (!this.exited || this.stopped) throw e;
+        await invoke("acp_stop", { id: this.id }).catch(() => {});
+        this.exited = false;
+        this.stderr = [];
+      } finally {
+        this.retries = false;
+      }
+    }
     if (!fallback) return this.launch(cwd, launch.args);
     this.retries = true;
     try {
@@ -87,10 +103,10 @@ export class AcpClient {
     }
   }
 
-  private async launch(cwd: string | null, args: string[]): Promise<InitializeResult> {
+  private async launch(cwd: string | null, args: string[], program = this.def.launch.program): Promise<InitializeResult> {
     const channel = new Channel<AgentOutput>();
     channel.onmessage = (m) => this.onOutput(m);
-    await invoke("acp_start", { id: this.id, program: this.def.launch.program, args, cwd, env: null, onOutput: channel });
+    await invoke("acp_start", { id: this.id, program, args, cwd, env: null, onOutput: channel });
     this.info = await this.request<InitializeResult>("initialize", {
       protocolVersion: PROTOCOL_VERSION,
       // terminal_output_delta: a command's output streams in while it runs.
