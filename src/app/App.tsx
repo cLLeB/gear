@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/resizable";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { consumeLaunchFiles } from "@/lib/launchDir";
+import { consumeLaunchFiles, takeOpenedFolder } from "@/lib/launchDir";
 import { useControlBridge } from "@/modules/control";
 import { shouldPersistSidebarWidth } from "@/modules/sidebar";
 import { quoteShellArg } from "@/lib/shellQuote";
@@ -191,6 +191,7 @@ import {
 	WorkspaceInputBar,
 } from "./components/WorkspaceInputBar";
 import { appCloseMessage, useAppCloseGuard } from "./hooks/useAppCloseGuard";
+import { samePath } from "@/modules/tabs/lib/samePath";
 import { useSplitStore } from "@/modules/tabs/lib/splitView";
 import { useSplitView } from "@/modules/tabs/lib/useSplitView";
 import { focusOtherSide, splitWithRecent, toggleSplit } from "@/modules/tabs/splitActions";
@@ -1471,11 +1472,19 @@ export default function App() {
 				const id = handleOpenFile(path, true);
 				if (id != null) setActiveId(id);
 			}
+			// Started on a folder ("Open in Gear") with earlier tabs restored:
+			// a terminal there, unless the tab shown already is one.
+			const folder = paths.length ? undefined : takeOpenedFolder();
+			if (!folder) return;
+			const active = tabsRef.current.find((t) => t.id === activeIdRef.current);
+			const here = active?.kind === "terminal" ? findLeafCwd(active.paneTree, active.activeLeafId) : undefined;
+			const bare = (p: string) => p.replace(/(?<=.)[\\/]+$/, "");
+			if (!here || !samePath(bare(here), bare(folder))) newTab(folder);
 		});
 		return () => {
 			cancelled = true;
 		};
-	}, [booted, handleOpenFile, setActiveId]);
+	}, [booted, handleOpenFile, setActiveId, newTab]);
 
 	const handlePathRenamed = useCallback(
 		(from: string, to: string) => {
