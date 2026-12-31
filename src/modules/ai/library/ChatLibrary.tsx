@@ -57,7 +57,7 @@ async function openChat(c: ChatEntry): Promise<void> {
 
 /** Starts a new chat with another engine, the conversation so far attached. */
 async function continueWith(engine: EngineId, c: ChatEntry, turns: Turn[]): Promise<void> {
-  const text = toMarkdown(c.title, turns, c.engine);
+  const text = toMarkdown(c.title, turns, c.speaker ?? c.engine);
   const body = text.length > HANDOFF_CHARS ? `[…earlier part left out]\n${text.slice(-HANDOFF_CHARS)}` : text;
   const acp = useAcpStore.getState();
   acp.setEngine(engine);
@@ -237,7 +237,7 @@ function Library() {
                     <Tool icon={current.pinned ? PinOffIcon : PinIcon} label={current.pinned ? "Unpin" : "Pin to the top"} onClick={() => pin(current)} />
                   </>
                 )}
-                <Tool icon={Download01Icon} label="Save as Markdown" onClick={() => download(current.title, toMarkdown(current.title, shown, current.engine))} />
+                <Tool icon={Download01Icon} label="Save as Markdown" onClick={() => download(current.title, toMarkdown(current.title, shown, current.speaker ?? current.engine))} />
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button type="button" title="Continue with another engine" aria-label="Continue with another engine" className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" data-chat-handoff>
@@ -280,7 +280,7 @@ function Library() {
                 {((current.kind === "gear" && !gearTurns) || (current.kind === "terminal" && !outsideTurns.get(current.key))) && <p className="text-muted-foreground">Loading…</p>}
                 {shown.slice(-60).map((t, i) => (
                   <div key={i}>
-                    <div className="mb-0.5 text-[10.5px] text-muted-foreground">{t.who === "you" ? "You" : current.engine}</div>
+                    <div className="mb-0.5 text-[10.5px] text-muted-foreground">{t.who === "you" ? "You" : (current.speaker ?? current.engine)}</div>
                     {t.who === "you" ? <div className="whitespace-pre-wrap leading-relaxed">{t.text}</div> : <MessageResponse>{t.text}</MessageResponse>}
                   </div>
                 ))}

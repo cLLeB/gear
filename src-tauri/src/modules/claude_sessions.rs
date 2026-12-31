@@ -113,22 +113,25 @@ pub struct SessionInfo {
     pub(super) title: String,
     pub(super) cwd: String,
     pub(super) modified: u64,
+    /// Started in the Claude desktop app's Code tab, not a terminal.
+    pub(super) desktop: bool,
 }
 
 fn info(f: &Found) -> Option<SessionInfo> {
     let id = f.path.file_stem()?.to_str()?.to_string();
     let head = part(&f.path, 0, HEAD)?;
     let (mut cwd, mut first, mut title) = (None, None, None);
+    let mut desktop = false;
     for l in head.lines() {
         let Ok(v) = serde_json::from_str::<Value>(l) else {
             continue;
         };
-        // Started by a program (Gear's own chats included), not by a person.
-        if v["entrypoint"]
-            .as_str()
-            .is_some_and(|e| e.starts_with("sdk"))
-        {
-            return None;
+        if let Some(e) = v["entrypoint"].as_str() {
+            // Started by a program (Gear's own chats included), not by a person.
+            if e.starts_with("sdk") {
+                return None;
+            }
+            desktop |= e.starts_with("claude-desktop");
         }
         if let Some(t) = v["customTitle"].as_str().or(v["aiTitle"].as_str()) {
             title = Some(t.to_string());
@@ -166,6 +169,7 @@ fn info(f: &Found) -> Option<SessionInfo> {
         title: line.chars().take(100).collect(),
         cwd: cwd?,
         modified: millis(f.modified),
+        desktop,
     })
 }
 
@@ -334,6 +338,14 @@ mod tests {
         let sdk = USER.replace("\"cli\"", "\"sdk-ts\"");
         let (dir, f) = session("c", &[&sdk]);
         assert_eq!(info(&f), None);
+        std::fs::remove_dir_all(dir).unwrap();
+
+        let app = USER.replace("\"cli\"", "\"claude-desktop\"");
+        let (dir, f) = session("g", &[&app]);
+        assert!(info(&f).unwrap().desktop);
+        std::fs::remove_dir_all(dir).unwrap();
+        let (dir, f) = session("h", &[USER]);
+        assert!(!info(&f).unwrap().desktop);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

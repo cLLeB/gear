@@ -12,9 +12,14 @@ export interface TerminalSession {
   title: string;
   cwd: string;
   modified: number;
+  /** Started in the Claude desktop app, not a terminal. */
+  desktop?: boolean;
 }
 
 export const OUTSIDE = { claude: "Claude Code", codex: "Codex" } as const;
+
+/** Where a session was started, as the chat list says it. */
+export const startedIn = (s: Pick<TerminalSession, "agent" | "desktop">) => (s.desktop ? "Claude desktop app" : `${OUTSIDE[s.agent]}, outside Gear`);
 const listOf = (agent: TerminalSession["agent"]) =>
   invoke<Omit<TerminalSession, "agent">[]>(`${agent}_sessions_list`, { limit: 200 }).then(
     (l) => l.map((s): TerminalSession => ({ ...s, agent })),
@@ -41,7 +46,7 @@ export function asSaved(s: TerminalSession, turns: readonly Turn[], cut: boolean
     updatedAt: s.modified,
     sessionId: s.id,
     items: [
-      { kind: "notice", tone: "info", text: cut ? `Started outside Gear. The earlier part isn't shown, but ${OUTSIDE[s.agent]} still has it.` : "Started outside Gear." },
+      { kind: "notice", tone: "info", text: `${s.desktop ? "Started in the Claude desktop app." : "Started outside Gear."}${cut ? ` The earlier part isn't shown, but ${OUTSIDE[s.agent]} still has it.` : ""}` },
       ...turns.map((t) => (t.who === "you" ? ({ kind: "user", text: t.text } as const) : ({ kind: "agent", text: t.text } as const))),
     ],
   };

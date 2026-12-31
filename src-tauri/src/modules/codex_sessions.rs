@@ -100,6 +100,7 @@ fn info(f: &Found) -> Option<SessionInfo> {
         title: line.chars().take(100).collect(),
         cwd: cwd?,
         modified: millis(f.modified),
+        desktop: false,
     })
 }
 
