@@ -1,16 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentDef } from "./agents";
 
-const host = vi.hoisted(() => ({ started: [] as string[][], programs: [] as string[], installed: null as { entry: string; version: string } | null, onStart: (_: string[], __: (m: unknown) => void) => {} }));
+const host = vi.hoisted(() => ({ started: [] as string[][], envs: [] as unknown[], programs: [] as string[], installed: null as { entry: string; version: string } | null, onStart: (_: string[], __: (m: unknown) => void) => {} }));
 vi.mock("@tauri-apps/api/core", () => ({
   Channel: class {
     onmessage: (m: unknown) => void = () => {};
   },
-  invoke: async (cmd: string, a: { program: string; args: string[]; onOutput: { onmessage: (m: unknown) => void } }) => {
+  invoke: async (cmd: string, a: { program: string; args: string[]; env: unknown; onOutput: { onmessage: (m: unknown) => void } }) => {
     if (cmd === "acp_installed") return host.installed;
     if (cmd !== "acp_start") return;
     host.started.push(a.args);
     host.programs.push(a.program);
+    host.envs.push(a.env);
     setTimeout(() => host.onStart(a.args, (m) => a.onOutput.onmessage(m)), 5);
   },
 }));
@@ -44,11 +45,11 @@ describe("starting an agent", () => {
 describe("starting an adapter npx downloaded before", () => {
   const withAdapter = { ...def, adapter: "@s/pkg" } as AgentDef;
   const ok = (id: number) => ({ kind: "message", line: JSON.stringify({ id, result: { protocolVersion: 1 } }) });
-  it("runs it with node, skipping npx", async () => {
-    Object.assign(host, { started: [], programs: [], installed: { entry: "C:/cache/pkg/dist/index.js", version: "1.0.0" } });
+  it("runs it with node, skipping npx, with the agent's own settings", async () => {
+    Object.assign(host, { started: [], programs: [], envs: [], installed: { entry: "C:/cache/pkg/dist/index.js", version: "1.0.0" } });
     host.onStart = (_, out) => out(ok(1));
-    expect(await new AcpClient(withAdapter, handlers()).start(null)).toMatchObject({ protocolVersion: 1 });
-    expect([host.programs, host.started]).toEqual([["node"], [["C:/cache/pkg/dist/index.js"]]]);
+    expect(await new AcpClient({ ...withAdapter, env: { A: "1" } }, handlers()).start(null)).toMatchObject({ protocolVersion: 1 });
+    expect([host.programs, host.started, host.envs]).toEqual([["node"], [["C:/cache/pkg/dist/index.js"]], [{ A: "1" }]]);
   });
   it("goes through npx when that copy won't start", async () => {
     Object.assign(host, { started: [], programs: [], installed: { entry: "C:/cache/pkg/dist/index.js", version: "1.0.0" } });

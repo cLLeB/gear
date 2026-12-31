@@ -20,6 +20,8 @@ export interface AgentDef {
   fallback?: string[];
   /** The npm package `launch` runs through npx, so a copy already downloaded can start without it. */
   adapter?: string;
+  /** Set for the agent's process. */
+  env?: Record<string, string>;
   install: string;
   signIn: string;
 }
@@ -33,6 +35,9 @@ export const AGENTS: AgentDef[] = [
     launch: { program: "npx", args: ["-y", "@agentclientprotocol/claude-agent-acp@latest"] },
     fallback: ["-y", "@agentclientprotocol/claude-agent-acp@*"],
     adapter: "@agentclientprotocol/claude-agent-acp",
+    // Run through the SDK, Claude Code leaves out its task list; with it, the
+    // adapter sends the list as a plan Gear shows, as Claude Code's terminal does.
+    env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" },
     install: "npm install -g @anthropic-ai/claude-code",
     signIn: "claude",
   },

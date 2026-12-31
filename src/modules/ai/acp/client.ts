@@ -106,7 +106,7 @@ export class AcpClient {
   private async launch(cwd: string | null, args: string[], program = this.def.launch.program): Promise<InitializeResult> {
     const channel = new Channel<AgentOutput>();
     channel.onmessage = (m) => this.onOutput(m);
-    await invoke("acp_start", { id: this.id, program, args, cwd, env: null, onOutput: channel });
+    await invoke("acp_start", { id: this.id, program, args, cwd, env: this.def.env ?? null, onOutput: channel });
     this.info = await this.request<InitializeResult>("initialize", {
       protocolVersion: PROTOCOL_VERSION,
       // terminal_output_delta: a command's output streams in while it runs.
