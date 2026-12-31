@@ -9,7 +9,7 @@ import { useAgentStore } from "@/modules/agents/store/agentStore";
 import { useChatStore } from "../store/chatStore";
 import { engineLabel } from "./EngineSwitcher";
 import { lastAgentText } from "./protocol";
-import { useAcpStore } from "./store";
+import { onOtherChat, useAcpStore } from "./store";
 
 /** The first line of the agent's last message, short enough for a notification. */
 export function finishedBody(text: string): string {
@@ -22,6 +22,7 @@ export function AcpNotificationsBridge() {
   const status = useAcpStore((s) => s.status);
   // Waiting on an approval, or on an answer to its question.
   const waiting = useAcpStore((s) => s.permissions.length > 0 || s.questions.length > 0);
+  const shownChats = useAcpStore((s) => s.shownChats);
   const visible = useChatStore((s) => s.panelOpen || s.mini.open);
   const focused = useWindowFocus();
   const visibleRef = useRef(visible);
@@ -30,6 +31,7 @@ export function AcpNotificationsBridge() {
   focusedRef.current = focused;
   const prevStatus = useRef(status);
   const prevWaiting = useRef(waiting);
+  const prevShown = useRef(shownChats);
 
   useEffect(() => {
     if (engine === "gear") return;
@@ -57,6 +59,10 @@ export function AcpNotificationsBridge() {
     const wasWaiting = prevWaiting.current;
     prevStatus.current = status;
     prevWaiting.current = waiting;
+    // Another chat came on screen: the one left keeps working, and this one is already as it is.
+    const switched = prevShown.current !== shownChats;
+    prevShown.current = shownChats;
+    if (switched) return;
 
     if (waiting && !wasWaiting) {
       const { permissions, questions } = useAcpStore.getState();
@@ -68,7 +74,32 @@ export function AcpNotificationsBridge() {
     } else if (status === "idle" && wasStatus === "working") {
       fire("finished", `${name} finished`, finishedBody(lastAgentText(useAcpStore.getState().items)));
     }
-  }, [engine, status, waiting]);
+  }, [engine, status, waiting, shownChats]);
+
+  // Chats left working on their own aren't on screen: always worth telling.
+  useEffect(
+    () =>
+      onOtherChat((e) => {
+        const name = engineLabel(e.engine);
+        const title = e.kind === "attention" ? `${name} needs you in “${e.title}”` : e.kind === "error" ? `${name} stopped with an error in “${e.title}”` : `${name} finished “${e.title}”`;
+        routeAgentNotification({
+          source: "local",
+          agent: name,
+          kind: e.kind,
+          title,
+          body: e.kind === "error" ? e.text || undefined : finishedBody(e.text),
+          focused: focusedRef.current,
+          visible: false,
+          allowToast: true,
+          onActivate: () => {
+            useChatStore.getState().openMini();
+            useChatStore.getState().openPanel();
+            void useAcpStore.getState().openSaved(e.id);
+          },
+        });
+      }),
+    [],
+  );
 
   return null;
 }

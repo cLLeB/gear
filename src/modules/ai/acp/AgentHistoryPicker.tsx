@@ -1,10 +1,25 @@
-import { Add01Icon, ArrowDown01Icon, Delete02Icon, Search01Icon } from "@hugeicons/core-free-icons";
+import { Add01Icon, ArrowDown01Icon, Delete02Icon, Loading03Icon, Search01Icon, StopIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { engineLabel } from "./EngineSwitcher";
 import { openChatLibrary } from "../library/ChatLibrary";
 import { relativeTime } from "./history";
-import { useAcpStore } from "./store";
+import { type OtherChat, useAcpStore } from "./store";
+
+/** A chat working on its own: still at it, or waiting on the user. */
+function OtherState({ other }: { other: OtherChat }) {
+  return other.state === "waiting" ? (
+    <span className="flex items-center gap-1 text-amber-500" data-ai-other-state="waiting">
+      <span className="size-1.5 rounded-full bg-amber-500" />
+      Needs you
+    </span>
+  ) : (
+    <span className="flex items-center gap-1 text-sky-500" data-ai-other-state="working">
+      <HugeiconsIcon icon={Loading03Icon} size={10} className="animate-spin" />
+      Working
+    </span>
+  );
+}
 
 /** New chat, and the saved conversations with the subscription agents. */
 export function AgentHistoryPicker() {
@@ -14,12 +29,21 @@ export function AgentHistoryPicker() {
   const newChat = useAcpStore((s) => s.newChat);
   const openSaved = useAcpStore((s) => s.openSaved);
   const deleteSaved = useAcpStore((s) => s.deleteSaved);
+  const stopOther = useAcpStore((s) => s.stopOther);
+  const others = useAcpStore((s) => s.others);
+  const waiting = others.some((o) => o.state === "waiting");
   const current = viewing ? history.find((c) => c.id === viewing)?.title : items.some((i) => i.kind === "user") ? "Current chat" : "New chat";
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button type="button" className="flex min-w-0 max-w-44 items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground" title="Chats" data-ai-history>
           <span className="truncate">{current}</span>
+          {others.length > 0 && (
+            <span className={waiting ? "flex shrink-0 items-center gap-1 text-amber-500" : "flex shrink-0 items-center gap-1 text-sky-500"} title={`${others.length} other ${others.length === 1 ? "chat" : "chats"} working${waiting ? ", one needs you" : ""}`} data-ai-others={others.length}>
+              {waiting ? <span className="size-1.5 rounded-full bg-amber-500" /> : <HugeiconsIcon icon={Loading03Icon} size={10} className="animate-spin" />}
+              {others.length}
+            </span>
+          )}
           <HugeiconsIcon icon={ArrowDown01Icon} size={11} className="shrink-0" />
         </button>
       </DropdownMenuTrigger>
@@ -35,29 +59,35 @@ export function AgentHistoryPicker() {
         {history.length > 0 && <DropdownMenuSeparator />}
         {history.length > 0 && <DropdownMenuLabel className="text-[10.5px] font-normal text-muted-foreground">Earlier chats</DropdownMenuLabel>}
         <div className="max-h-80 overflow-y-auto">
-          {history.map((c) => (
-            <DropdownMenuItem key={c.id} onSelect={() => void openSaved(c.id)} className="group gap-2 text-[12px]" data-ai-history-item>
-              <div className="min-w-0 flex-1">
-                <div className={c.id === viewing ? "truncate font-medium text-primary" : "truncate"}>{c.title}</div>
-                <div className="truncate text-[10.5px] text-muted-foreground">
-                  {engineLabel(c.agent)} · {relativeTime(c.updatedAt)}
+          {history.map((c) => {
+            const other = others.find((o) => o.id === c.id);
+            return (
+              <DropdownMenuItem key={c.id} onSelect={() => void openSaved(c.id)} className="group gap-2 text-[12px]" data-ai-history-item>
+                <div className="min-w-0 flex-1">
+                  <div className={c.id === viewing ? "truncate font-medium text-primary" : "truncate"}>{c.title}</div>
+                  <div className="flex items-center gap-1 truncate text-[10.5px] text-muted-foreground">
+                    {engineLabel(c.agent)} · {other ? <OtherState other={other} /> : relativeTime(c.updatedAt)}
+                  </div>
                 </div>
-              </div>
-              <button
-                type="button"
-                aria-label="Delete this chat"
-                className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 hover:text-red-500 group-hover:opacity-100"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  deleteSaved(c.id);
-                }}
-              >
-                <HugeiconsIcon icon={Delete02Icon} size={12} />
-              </button>
-            </DropdownMenuItem>
-          ))}
+                <button
+                  type="button"
+                  aria-label={other ? "Stop it" : "Delete this chat"}
+                  title={other ? "Stop it" : undefined}
+                  className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 hover:text-red-500 group-hover:opacity-100"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    if (other) stopOther(c.id);
+                    else deleteSaved(c.id);
+                  }}
+                  data-ai-history-stop={other ? "" : undefined}
+                >
+                  <HugeiconsIcon icon={other ? StopIcon : Delete02Icon} size={12} />
+                </button>
+              </DropdownMenuItem>
+            );
+          })}
         </div>
       </DropdownMenuContent>
     </DropdownMenu>

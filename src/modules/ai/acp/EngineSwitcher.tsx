@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { cn } from "@/lib/utils";
 import { useFollow } from "../lib/follow";
 import { AGENTS, type Availability, detectAgents, type EngineId } from "./agents";
-import { stopWorkFirst, useAcpStore } from "./store";
+import { useAcpStore } from "./store";
 
 export function engineLabel(engine: EngineId): string {
   return engine === "gear" ? "Gear AI" : (AGENTS.find((a) => a.id === engine)?.name ?? engine);
@@ -26,7 +26,7 @@ export function EngineSwitcher() {
   }, []);
 
   const row = (id: EngineId, name: string, detail: string, ready: boolean | null) => (
-    <DropdownMenuItem key={id} onSelect={() => id !== engine && void stopWorkFirst().then((ok) => ok && setEngine(id))} data-engine-option={id} className={cn("flex items-start gap-2 pr-2 text-[12px]", id === engine && "bg-accent/40")}>
+    <DropdownMenuItem key={id} onSelect={() => setEngine(id)} data-engine-option={id} className={cn("flex items-start gap-2 pr-2 text-[12px]", id === engine && "bg-accent/40")}>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-center gap-1.5">
           {name}

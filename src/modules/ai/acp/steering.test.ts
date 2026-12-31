@@ -33,14 +33,6 @@ vi.mock("./client", () => ({
   },
 }));
 vi.mock("@/app/appBridge", () => ({ app: () => ({ workspaceRoot: () => "C:/w" }) }));
-// Asked before leaving a chat the agent works in.
-const ask = vi.hoisted(() => ({ answer: true, asked: 0 }));
-vi.mock("@/modules/quick-pick/store", () => ({
-  confirmPick: async () => {
-    ask.asked++;
-    return ask.answer;
-  },
-}));
 vi.mock("@tauri-apps/plugin-store", () => ({
   LazyStore: class {
     get = async () => undefined;
@@ -49,15 +41,16 @@ vi.mock("@tauri-apps/plugin-store", () => ({
   },
 }));
 
-const { useAcpStore } = await import("./store");
+const { onOtherChat, useAcpStore } = await import("./store");
 const st = () => useAcpStore.getState();
 const said = () => st().items.filter((i) => i.kind === "user").map((i) => (i as { text: string }).text);
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 describe("a message written while the agent works", () => {
   beforeEach(async () => {
-    ask.answer = true;
     await st().newChat();
+    // Chats a test left working stop, as they would from the chat list.
+    for (const o of st().others) st().stopOther(o.id);
     await settle();
     Object.assign(agent, { canSteer: true, running: true, prompts: [], steered: [], end: [], cancels: 0 });
     useAcpStore.setState({ engine: "claude", status: "idle", items: [], queued: [] });
@@ -66,17 +59,44 @@ describe("a message written while the agent works", () => {
   const say = (text: string, messageId?: string) => agent.emit({ sessionUpdate: "agent_message_chunk", content: { type: "text", text }, messageId });
   const talk = () => st().items.map((i) => (i as { text?: string }).text || i.kind);
 
-  it("asks before a new chat stops it, and keeps working when told no", async () => {
+  it("keeps working on its own after a new chat, and comes back when opened", async () => {
     void st().send("long job");
     await settle();
-    expect(st().status).toBe("working");
-    ask.asked = 0;
-    ask.answer = false;
     await st().newChat();
-    expect([ask.asked, st().status, said()]).toEqual([1, "working", ["long job"]]);
-    ask.answer = true;
+    expect([st().status, said(), st().others.map((o) => o.state)]).toEqual(["idle", [], ["working"]]);
+    say("half way");
+    const id = st().others[0].id;
+    await st().openSaved(id);
+    expect([st().status, said(), talk().slice(-1)[0], st().others]).toEqual(["working", ["long job"], "half way", []]);
+  });
+
+  it("tells when a chat on its own is done, and lets its agent go", async () => {
+    const heard: string[] = [];
+    const off = onOtherChat((e) => heard.push(`${e.kind}: ${e.text}`));
+    void st().send("long job");
+    await settle();
     await st().newChat();
-    expect([ask.asked, st().status, said()]).toEqual([2, "idle", []]);
+    say("all done");
+    agent.end.shift()?.("end_turn");
+    await settle();
+    off();
+    const saved = st().history.find((h) => h.title === "long job");
+    expect([heard, st().others, st().items, saved?.items.map((i) => (i as { text?: string }).text)]).toEqual([["finished: all done"], [], [], ["long job", "all done"]]);
+  });
+
+  it("sends what waited once its turn ends, even on its own", async () => {
+    void st().send("one");
+    await settle();
+    agent.running = false;
+    void st().send("two");
+    await settle();
+    await st().newChat();
+    agent.end.shift()?.("end_turn");
+    await settle();
+    expect([agent.prompts, st().others.map((o) => o.state)]).toEqual([["one", "two"], ["working"]]);
+    agent.end.shift()?.("end_turn");
+    await settle();
+    expect(st().others).toEqual([]);
   });
 
   it("is handed over at once and joins the conversation where it was read", async () => {

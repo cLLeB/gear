@@ -19,6 +19,7 @@ export function whoWorks(): string | null {
   if (Object.values(useRuns.getState().runs).some((r) => r.state === "working")) return "Gear's AI is working";
   const acp = useAcpStore.getState();
   if (acp.engine !== "gear" && acp.status === "working" && !acp.permissions.length) return "An AI agent is working";
+  if (acp.others.some((o) => o.state === "working")) return "An AI agent is working";
   if (Object.values(useAgentStore.getState().sessions).some((s) => s.status === "working")) return "An AI agent is working in a terminal";
   return null;
 }

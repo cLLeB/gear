@@ -17,7 +17,7 @@ const store = vi.hoisted(() => (state: object) => {
   };
 });
 const agents = vi.hoisted(() => store({ sessions: {} }));
-const acp = vi.hoisted(() => store({ engine: "gear", status: "idle", permissions: [] }));
+const acp = vi.hoisted(() => store({ engine: "gear", status: "idle", permissions: [], others: [] as { state: string }[] }));
 const setting = vi.hoisted(() => ({ on: true }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@/modules/agents/store/agentStore", () => ({ useAgentStore: agents }));
@@ -38,7 +38,7 @@ beforeEach(() => {
 afterEach(() => {
   stop();
   useRuns.setState({ runs: {} });
-  acp.setState({ engine: "gear", status: "idle", permissions: [] });
+  acp.setState({ engine: "gear", status: "idle", permissions: [], others: [] });
   agents.setState({ sessions: {} });
   useKeepAwake.setState({ byHand: false });
   vi.useRealTimers();
@@ -63,6 +63,13 @@ it("lets the computer sleep while an agent waits for the user", () => {
   expect(asked()).toEqual([]);
   acp.setState({ permissions: [] });
   expect(asked()).toHaveLength(1);
+});
+
+it("holds while a chat left in the background works, not while it waits", () => {
+  acp.setState({ others: [{ state: "waiting" }] });
+  expect(asked()).toEqual([]);
+  acp.setState({ others: [{ state: "waiting" }, { state: "working" }] });
+  expect(asked()).toEqual(["An AI agent is working"]);
 });
 
 it("stays awake by hand even with the setting off", () => {

@@ -50,10 +50,11 @@ export type AppCloseBlocker = {
 	busyAgent?: string | null;
 };
 
-/** The agent working in the AI panel right now, by name. */
+/** The agent working in the AI panel right now (in the chat shown or one left working), by name. */
 function workingAgent(): string | null {
 	const s = useAcpStore.getState();
-	return s.engine !== "gear" && (s.status === "working" || s.status === "starting") ? engineLabel(s.engine) : null;
+	if (s.engine !== "gear" && (s.status === "working" || s.status === "starting")) return engineLabel(s.engine);
+	return s.others.length ? engineLabel(s.others[0].engine) : null;
 }
 
 /** Human-readable reason the quit was held, for the confirm dialog. */
