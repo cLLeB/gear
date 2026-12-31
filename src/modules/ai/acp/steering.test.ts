@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const agent = vi.hoisted(() => ({ emit: (_: unknown) => {}, h: null as unknown as { onUpdate: (s: string, u: unknown) => void; onPermission: (r: unknown) => Promise<unknown>; writeTextFile: (p: string, c: string, s: string) => Promise<void> }, forks: [] as string[], closed: [] as string[], modes: [] as string[][], canSteer: true, running: true, made: 0, cwds: [] as string[], prompts: [] as string[], steered: [] as string[], end: [] as ((r: string) => void)[], cancels: 0 }));
+const agent = vi.hoisted(() => ({ emit: (_: unknown) => {}, h: null as unknown as { onUpdate: (s: string, u: unknown) => void; onPermission: (r: unknown) => Promise<unknown>; writeTextFile: (p: string, c: string, s: string) => Promise<void> }, forks: [] as string[], closed: [] as string[], modes: [] as string[][], replay: () => {}, opened: [] as unknown[], canSteer: true, running: true, made: 0, cwds: [] as string[], prompts: [] as string[], steered: [] as string[], end: [] as ((r: string) => void)[], cancels: 0 }));
 
 vi.mock("./client", () => ({
   RpcError: class extends Error {},
@@ -13,7 +13,10 @@ vi.mock("./client", () => ({
       agent.emit = (u) => h.onUpdate("s", u);
     }
     info = { agentCapabilities: { loadSession: true } };
-    loadSession = async () => ({});
+    loadSession = async () => {
+      agent.replay();
+      return {};
+    };
     get canSteer() {
       return agent.canSteer;
     }
@@ -47,7 +50,7 @@ vi.mock("./client", () => ({
     }
   },
 }));
-vi.mock("@/app/appBridge", () => ({ app: () => ({ workspaceRoot: () => "C:/w" }) }));
+vi.mock("@/app/appBridge", () => ({ app: () => ({ workspaceRoot: () => "C:/w", openTerminal: (o: unknown) => agent.opened.push(o) }) }));
 const copies = vi.hoisted(() => ({ deleted: [] as string[], asked: 0 }));
 vi.mock("../lib/worktreeAgent", () => ({
   makeCopy: async () => ({ root: "C:/copy/sub", copy: { repo: "C:/w", top: "C:/w", folder: "C:/copy", branch: "gear/claude-code-1", base: "b1" } }),
@@ -86,7 +89,7 @@ describe("a message written while the agent works", () => {
     // Chats a test left working stop, as they would from the chat list.
     for (const o of st().others) st().stopOther(o.id);
     await settle();
-    Object.assign(agent, { made: 0, cwds: [], canSteer: true, running: true, prompts: [], steered: [], end: [], cancels: 0, forks: [], closed: [], modes: [] });
+    Object.assign(agent, { made: 0, cwds: [], canSteer: true, running: true, prompts: [], steered: [], end: [], cancels: 0, forks: [], closed: [], modes: [], opened: [], replay: () => {} });
     useAcpStore.setState({ engine: "claude", status: "idle", items: [], queued: [] });
   });
 
@@ -171,6 +174,30 @@ describe("a message written while the agent works", () => {
     await settle();
     expect(useAside.getState().aside?.state).toBe("done");
     expect([talk(), st().status, agent.closed, tauri.calls.filter((c) => c[0] === "claude_session_forget")]).toEqual([["long job", "still on it"], "working", ["f"], [["claude_session_forget", { id: "f" }]]]);
+  });
+
+  it("carries on in a terminal, and picks up what was said there when continued here", async () => {
+    void st().send("start");
+    await settle();
+    say("begun");
+    agent.end.shift()?.("end_turn");
+    await settle();
+    const id = st().shownId();
+    await st().toTerminal();
+    expect([agent.opened, st().viewing, st().history.find((h) => h.id === id)?.inTerminal]).toEqual([[{ cwd: "C:/w", command: "claude --resume s" }], id, true]);
+    // Not reopened ahead of time: it would miss what the terminal adds.
+    agent.made = 0;
+    st().warmUp();
+    await settle();
+    expect(agent.made).toBe(0);
+    agent.replay = () => {
+      for (const [who, text] of [["user", "start"], ["agent", "begun"], ["user", "in the terminal"], ["agent", "done there"]])
+        agent.emit({ sessionUpdate: `${who}_message_chunk`, content: { type: "text", text }, messageId: text });
+    };
+    void st().send("back here");
+    await settle();
+    expect(talk()).toEqual(["start", "begun", "in the terminal", "done there", "Carried on in the terminal up to here.", "back here"]);
+    expect([st().viewing, st().history.find((h) => h.id === id)?.inTerminal]).toEqual([null, undefined]);
   });
 
   it("goes back to the project when the copy is turned off before the first message", async () => {

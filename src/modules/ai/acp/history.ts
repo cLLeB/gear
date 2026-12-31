@@ -28,6 +28,8 @@ export type SavedConversation = {
   changes?: FileChange[];
   /** It works in its own copy of the project instead of the project itself. */
   copy?: AgentCopy;
+  /** Carried on in a terminal: the agent's session holds turns that aren't here yet. */
+  inTerminal?: boolean;
 };
 
 /** Changes small enough to keep with the chat; big files are left out rather than filling storage. */

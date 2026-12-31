@@ -24,6 +24,8 @@ export interface AgentDef {
   env?: Record<string, string>;
   install: string;
   signIn: string;
+  /** The command that carries on one of its sessions in a terminal. */
+  resume?: (sessionId: string) => string;
 }
 
 export const AGENTS: AgentDef[] = [
@@ -40,6 +42,7 @@ export const AGENTS: AgentDef[] = [
     env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" },
     install: "npm install -g @anthropic-ai/claude-code",
     signIn: "claude",
+    resume: (id) => `claude --resume ${id}`,
   },
   {
     id: "codex",

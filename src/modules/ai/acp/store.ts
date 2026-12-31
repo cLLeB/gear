@@ -215,6 +215,8 @@ interface AcpState {
   startAside: (text: string, images?: { mimeType: string; data: string }[]) => Promise<string | null>;
   /** Answer `question` from a copy of the conversation, beside it: the chat isn't changed, and the agent at work in it carries on. */
   askOnTheSide: (question: string) => Promise<void>;
+  /** Carry on the chat on screen in a terminal, with the agent's own command; Gear lets go of its session. */
+  toTerminal: () => Promise<void>;
   /** The id of the chat on screen, once it has one. */
   shownId: () => string | null;
   /** Stop the agent in one of those. */
@@ -403,6 +405,8 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
     // While an earlier session loads, the agent replays its history: the saved
     // transcript is already on screen, so those updates are dropped.
     let replaying = false;
+    // Carried on in a terminal meanwhile: the replay is the conversation, not what Gear saved.
+    let replayed: Item[] | null = null;
     let resumed = false;
     // The edited message's place in the conversation, for the message sent instead of it.
     let inheritedCursor: MessageCursor | undefined;
@@ -538,6 +542,7 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
     const handlers = {
       onUpdate: (sid: string, update: Parameters<typeof applyUpdate>[1]) => {
         sides.get(sid)?.(update);
+        if (replaying && replayed && sid === sessionId) replayed = applyUpdate(replayed, update);
         if (replaying || sid !== sessionId) return;
         // Claude Code wakes up by itself when a command it left running in the
         // background finishes. Show that turn as work, like one Gear asked for.
@@ -663,9 +668,17 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
           return false;
         }
         replaying = true;
+        replayed = saved.inTerminal ? [] : null;
         sessionId = saved.sessionId;
         sessionCwd = saved.cwd;
         const s = await c.loadSession(saved.sessionId, saved.cwd ?? ".");
+        const told = replayed as Item[] | null;
+        if (told?.some((i) => i.kind === "user")) {
+          set({ items: [...told, { kind: "notice", tone: "info", text: "Carried on in the terminal up to here." }] });
+          const history = get().history.map((h) => (h.id === saved.id ? { ...h, inTerminal: undefined, items: get().items } : h));
+          saveHistory(history);
+          set({ history });
+        }
         set({ modes: s?.modes?.availableModes.map((m) => ({ id: m.id, name: m.name })) ?? get().modes, modeId: s?.modes?.currentModeId ?? get().modeId, authMethods: [] });
         if (s?.configOptions) setOptions(s.configOptions);
         return true;
@@ -676,6 +689,7 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
         return false;
       } finally {
         replaying = false;
+        replayed = null;
       }
     };
 
@@ -742,7 +756,8 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
       // An earlier chat on screen: its session is reopened, ready to carry on.
       const saved = s.viewing ? s.history.find((h) => h.id === s.viewing) : undefined;
       if (saved) {
-        if (!saved.sessionId || saved.agent !== s.engine) return;
+        // Reopened now, it would miss what the terminal still adds.
+        if (!saved.sessionId || saved.agent !== s.engine || saved.inTerminal) return;
         warming = resumeSession(saved, true)
           .then((ok) => {
             warmedFor = ok ? saved.id : null;
@@ -1243,6 +1258,24 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
     copyMoved: (base) => on().copyMoved(base),
     askOnTheSide: (question) => on().askOnTheSide(question),
     shownId: () => storeGet().viewing ?? front.id(),
+    toTerminal: async () => {
+      const { engine, viewing } = storeGet();
+      if (engine === "gear") return;
+      const def = agentDef(engine);
+      const { toast } = await import("sonner");
+      if (!def.resume) return void toast.info(`${def.name} chats can't be carried on in a terminal yet.`);
+      if (front.busy()) return void toast.info(`Wait until ${def.name} is done, or stop it first.`, { description: "Only one of them can carry on the chat at a time." });
+      front.persist();
+      const id = viewing ?? front.id();
+      const saved = storeGet().history.find((h) => h.id === id);
+      if (!saved?.sessionId) return void toast.info("Send a message first: there's no session to carry on yet.");
+      // Gear lets go of the session (the chat stays on screen to read), and the terminal takes it.
+      leaveFront(null, saved.agent, { items: saved.items, viewing: saved.id, changes: saved.changes ?? [], copy: saved.copy ?? null });
+      const history = storeGet().history.map((h) => (h.id === saved.id ? { ...h, inTerminal: true } : h));
+      saveHistory(history);
+      storeSet({ history });
+      app().openTerminal({ cwd: saved.cwd, command: def.resume(saved.sessionId) });
+    },
     noteQuit: () => {
       for (const c of [front, ...others]) c.noteQuit();
     },

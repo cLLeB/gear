@@ -1,6 +1,7 @@
-import { Add01Icon, ArrowDown01Icon, Delete02Icon, Loading03Icon, Search01Icon, StopIcon } from "@hugeicons/core-free-icons";
+import { Add01Icon, ArrowDown01Icon, Delete02Icon, Loading03Icon, Search01Icon, StopIcon, TerminalIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { agentDef } from "./agents";
 import { engineLabel } from "./EngineSwitcher";
 import { openChatLibrary } from "../library/ChatLibrary";
 import { relativeTime } from "./history";
@@ -31,6 +32,10 @@ export function AgentHistoryPicker() {
   const deleteSaved = useAcpStore((s) => s.deleteSaved);
   const stopOther = useAcpStore((s) => s.stopOther);
   const others = useAcpStore((s) => s.others);
+  const engine = useAcpStore((s) => s.engine);
+  const toTerminal = useAcpStore((s) => s.toTerminal);
+  const said = viewing ? !!history.find((c) => c.id === viewing)?.sessionId : items.some((i) => i.kind === "user");
+  const resumable = engine !== "gear" && !!agentDef(engine).resume && said;
   const waiting = others.some((o) => o.state === "waiting");
   const current = viewing ? history.find((c) => c.id === viewing)?.title : items.some((i) => i.kind === "user") ? "Current chat" : "New chat";
   return (
@@ -56,6 +61,12 @@ export function AgentHistoryPicker() {
           <HugeiconsIcon icon={Search01Icon} size={13} />
           Search all chats…
         </DropdownMenuItem>
+        {resumable && (
+          <DropdownMenuItem onSelect={() => void toTerminal()} className="gap-2 text-[12px]" data-ai-to-terminal>
+            <HugeiconsIcon icon={TerminalIcon} size={13} />
+            Continue in the terminal
+          </DropdownMenuItem>
+        )}
         {history.length > 0 && <DropdownMenuSeparator />}
         {history.length > 0 && <DropdownMenuLabel className="text-[10.5px] font-normal text-muted-foreground">Earlier chats</DropdownMenuLabel>}
         <div className="max-h-80 overflow-y-auto">
@@ -104,7 +115,9 @@ export function ViewingBanner() {
   return (
     <div className="flex items-center gap-2 border-b border-border/50 bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground" data-ai-viewing>
       <span className="min-w-0 flex-1 truncate">
-        Earlier chat with {engineLabel(saved.agent)} · {relativeTime(saved.updatedAt)} — {saved.sessionId ? "sending continues it" : "sending starts a new chat"}
+        {saved.inTerminal
+          ? `Carried on in the terminal — sending here picks it up with what was said there`
+          : `Earlier chat with ${engineLabel(saved.agent)} · ${relativeTime(saved.updatedAt)} — ${saved.sessionId ? "sending continues it" : "sending starts a new chat"}`}
       </span>
       <button type="button" onClick={() => void newChat()} className="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-foreground hover:bg-muted">
         New chat

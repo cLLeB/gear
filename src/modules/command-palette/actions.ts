@@ -503,6 +503,15 @@ export function createCommandPaletteActions(
       run: () => void Promise.all([import("@/modules/ai/acp/ideMention"), import("@/modules/editor/lib/activeEditor")]).then(([m, e]) => m.mentionInClaudeCode(e.getActiveEditor())),
       deferRun: true,
     },
+    {
+      id: "ai.chatToTerminal",
+      label: "Continue this Claude Code chat in the terminal",
+      group: "AI",
+      keywords: ["claude", "resume", "terminal", "cli", "chat", "hand off"],
+      icon: TerminalIcon,
+      run: () => void import("@/modules/ai/acp/store").then((m) => m.useAcpStore.getState().toTerminal()),
+      deferRun: true,
+    },
     ...[...TERMINAL_ACTIONS, ...TERMINAL_FEATURE_ACTIONS].map((action): CommandPaletteAction => ({
       id: action.id,
       label: action.label,
