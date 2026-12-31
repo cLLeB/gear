@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyUpdate, autoAnswer, formContent, formFields, isAuthError, type Item, lastAgentText, placeCursor, type SessionUpdate, subagentSteps, suggestedPrompt } from "./protocol";
+import { applyUpdate, autoAnswer, formContent, formFields, isAuthError, type Item, lastAgentText, openablePage, placeCursor, type SessionUpdate, signInServer, subagentSteps, suggestedPrompt } from "./protocol";
 
 // A big module: loaded before the tests, whose time is limited.
 const { sliceLines } = await import("./client");
@@ -202,5 +202,18 @@ describe("subagents' steps", () => {
     items = applyUpdate(items, { sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed", content: [{ type: "content", content: { type: "text", text: "delivered as a message" } }] } as SessionUpdate);
     expect(items[0]).toMatchObject({ report: "notes.txt says hello", text: "delivered as a message" });
     expect([...subagentSteps(items).keys()]).toEqual([]);
+  });
+});
+
+describe("pages to open", () => {
+  it("names the MCP server a sign-in is for", () => {
+    expect(signInServer("Authenticate with MCP server linear")).toBe("linear");
+    expect(signInServer("Authenticate with MCP server Notion Team ")).toBe("Notion Team");
+    expect(signInServer("Pay for the thing")).toBeNull();
+  });
+  it("opens only web pages", () => {
+    expect(openablePage("https://mcp.linear.app/authorize?a=1")?.host).toBe("mcp.linear.app");
+    expect(openablePage("http://localhost:3000/cb")?.host).toBe("localhost:3000");
+    for (const bad of ["file:///C:/Windows/System32/calc.exe", "javascript:alert(1)", "ms-settings:", "not a url", undefined]) expect(openablePage(bad)).toBeNull();
   });
 });

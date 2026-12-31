@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const agent = vi.hoisted(() => ({ emit: (_: unknown) => {}, h: null as unknown as { onUpdate: (s: string, u: unknown) => void; onPermission: (r: unknown) => Promise<unknown>; writeTextFile: (p: string, c: string, s: string) => Promise<void> }, forks: [] as string[], closed: [] as string[], modes: [] as string[][], replay: () => {}, opened: [] as unknown[], canSteer: true, running: true, made: 0, cwds: [] as string[], prompts: [] as string[], steered: [] as string[], end: [] as ((r: string) => void)[], cancels: 0 }));
+const agent = vi.hoisted(() => ({ emit: (_: unknown) => {}, h: null as unknown as { onUpdate: (s: string, u: unknown) => void; onPermission: (r: unknown) => Promise<unknown>; onElicitation: (r: unknown) => Promise<unknown>; onElicitationDone: (id: string) => void; writeTextFile: (p: string, c: string, s: string) => Promise<void> }, forks: [] as string[], closed: [] as string[], modes: [] as string[][], replay: () => {}, opened: [] as unknown[], canSteer: true, running: true, made: 0, cwds: [] as string[], prompts: [] as string[], steered: [] as string[], end: [] as ((r: string) => void)[], cancels: 0 }));
 
 vi.mock("./client", () => ({
   RpcError: class extends Error {},
@@ -68,7 +68,16 @@ vi.mock("@tauri-apps/api/core", () => ({
     return null;
   },
 }));
-vi.mock("sonner", () => ({ toast: { loading: () => 1, dismiss: () => {}, error: () => {}, info: () => {}, success: () => {} } }));
+const toasts = vi.hoisted(() => [] as string[]);
+vi.mock("sonner", () => ({
+  toast: {
+    loading: (t: string) => toasts.push(`loading: ${t}`),
+    dismiss: () => {},
+    error: () => {},
+    info: () => {},
+    success: (t: string) => toasts.push(`success: ${t}`),
+  },
+}));
 vi.mock("@tauri-apps/plugin-store", () => ({
   LazyStore: class {
     get = async () => undefined;
@@ -227,6 +236,30 @@ describe("a message written while the agent works", () => {
     agent.end.shift()?.("end_turn");
     await settle();
     expect([agent.prompts.slice(-1), st().remote, talk()]).toEqual([["/remote-control off"], null, ["start", "from the phone", "on it"]]);
+  });
+
+  it("asks before opening an MCP server's sign-in page, and says when it went through", async () => {
+    void st().send("start");
+    await settle();
+    toasts.length = 0;
+    const page = { sessionId: "s", mode: "url", message: "Authenticate with MCP server linear", url: "https://mcp.linear.app/authorize", elicitationId: "e1" };
+    // Not a web page: never shown, never opened.
+    expect(await agent.h.onElicitation({ ...page, url: "file:///C:/x.exe", elicitationId: "e0" })).toEqual({ action: "decline" });
+    const answered = agent.h.onElicitation(page);
+    await settle();
+    expect(st().questions.map((q) => q.request.elicitationId)).toEqual(["e1"]);
+    st().answerQuestion(st().questions[0].id, { action: "accept" });
+    expect(await answered).toEqual({ action: "accept" });
+    await settle();
+    agent.h.onElicitationDone("e1");
+    await settle();
+    expect([st().questions, toasts]).toEqual([[], ["loading: Sign in to linear in your browser", "success: Signed in to linear"]]);
+    // Signed in some other way while the card waited: the card goes.
+    const other = agent.h.onElicitation({ ...page, elicitationId: "e2" });
+    await settle();
+    agent.h.onElicitationDone("e2");
+    expect([await other, st().questions]).toEqual([{ action: "cancel" }, []]);
+    agent.end.shift()?.("end_turn");
   });
 
   it("goes back to the project when the copy is turned off before the first message", async () => {

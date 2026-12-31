@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentDef } from "./agents";
 
-const host = vi.hoisted(() => ({ started: [] as string[][], envs: [] as unknown[], programs: [] as string[], installed: null as { entry: string; version: string } | null, onStart: (_: string[], __: (m: unknown) => void) => {} }));
+const host = vi.hoisted(() => ({ sent: [] as string[], started: [] as string[][], envs: [] as unknown[], programs: [] as string[], installed: null as { entry: string; version: string } | null, onStart: (_: string[], __: (m: unknown) => void) => {} }));
 vi.mock("@tauri-apps/api/core", () => ({
   Channel: class {
     onmessage: (m: unknown) => void = () => {};
   },
   invoke: async (cmd: string, a: { program: string; args: string[]; env: unknown; onOutput: { onmessage: (m: unknown) => void } }) => {
     if (cmd === "acp_installed") return host.installed;
+    if (cmd === "acp_send") return void host.sent.push((a as unknown as { line: string }).line);
     if (cmd !== "acp_start") return;
     host.started.push(a.args);
     host.programs.push(a.program);
@@ -58,5 +59,36 @@ describe("starting an adapter npx downloaded before", () => {
     expect(await new AcpClient(withAdapter, h).start(null)).toMatchObject({ protocolVersion: 1 });
     expect(host.programs).toEqual(["node", "npx"]);
     expect(h.onExit).not.toHaveBeenCalled();
+  });
+});
+
+describe("pages the agent asks to open", () => {
+  it("says it can open them, hands them on, and passes on when one is done", async () => {
+    Object.assign(host, { sent: [], started: [], installed: null });
+    let out: (m: unknown) => void = () => {};
+    host.onStart = (_, o) => {
+      out = o;
+    };
+    const h = { ...handlers(), onElicitation: vi.fn(async () => ({ action: "accept" as const })), onElicitationDone: vi.fn() };
+    const c = new AcpClient(def, h);
+    const start = c.start(null);
+    await new Promise((r) => setTimeout(r, 20));
+    const init = JSON.parse(host.sent.find((l) => l.includes('"initialize"')) ?? "{}");
+    out({ kind: "message", line: JSON.stringify({ id: init.id, result: { protocolVersion: 1 } }) });
+    await start;
+    expect(init.params.clientCapabilities.elicitation).toEqual({ form: {}, url: {} });
+    const page = { sessionId: "s", mode: "url", message: "Authenticate with MCP server linear", url: "https://mcp.linear.app/authorize?x=1", elicitationId: "e1" };
+    out({ kind: "message", line: JSON.stringify({ id: 40, method: "elicitation/create", params: page }) });
+    out({ kind: "message", line: JSON.stringify({ id: 41, method: "elicitation/create", params: { sessionId: "s", mode: "telepathy", message: "?" } }) });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(h.onElicitation).toHaveBeenCalledTimes(1);
+    expect(h.onElicitation).toHaveBeenCalledWith(page);
+    const replies = host.sent.map((l) => JSON.parse(l)).filter((m) => m.id === 40 || m.id === 41);
+    expect(replies.map((m) => [m.id, m.result])).toEqual([
+      [41, { action: "decline" }],
+      [40, { action: "accept" }],
+    ]);
+    out({ kind: "message", line: JSON.stringify({ method: "elicitation/complete", params: { elicitationId: "e1" } }) });
+    expect(h.onElicitationDone).toHaveBeenCalledWith("e1");
   });
 });

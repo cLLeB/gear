@@ -14,7 +14,7 @@ import { type AgentCopy, loadHistory, mergeHistory, type SavedConversation, save
 import { aiEditRestored, aiWrote, forgetAiEdit, onAiEditSettled, settleAiEdit, settledThisTurn } from "../lib/aiEdits";
 import { showPlace, useFollow } from "../lib/follow";
 import { claim, filesSince, hasChangesSince, noteBefore, pathKey, restoreTo, startTurn } from "../lib/checkpoints";
-import { type AgentUsage, applyUpdate, type AuthMethod, autoAnswer, choicesOf, type ConfigOption, isAuthError, type ElicitationRequest, type ElicitationResponse, type Item, lastAgentText, type MessageCursor, type PermissionOutcome, placeCursor, type PermissionRequest, type QuotaMeter, quotaMeters, suggestedPrompt } from "./protocol";
+import { type AgentUsage, applyUpdate, type AuthMethod, autoAnswer, choicesOf, type ConfigOption, isAuthError, type ElicitationRequest, type ElicitationResponse, type Item, lastAgentText, type MessageCursor, openablePage, type PermissionOutcome, placeCursor, type PermissionRequest, type QuotaMeter, quotaMeters, signInServer, suggestedPrompt } from "./protocol";
 import { useSuggestion } from "../lib/suggestPref";
 import { stepTracker } from "./steering";
 import { statusRows } from "./describe";
@@ -429,6 +429,8 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
     let capture: string | null = null;
     // Remote Control asked for while a turn ran: turned on or off once it ends.
     let remoteWanted: { on: boolean; name?: string } | null = null;
+    // Sign-in pages the user opened for the agent, by elicitation id: what they were for.
+    const signingIn = new Map<string, string>();
     // Questions asked on the side: sessions forked from this one, by their id.
     const sides = new Map<string, (update: Parameters<typeof applyUpdate>[1]) => void>();
     const step = stepTracker();
@@ -631,12 +633,21 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
               set((s) => ({ permissions: [...s.permissions, { id, request, resolve }] }));
             }),
       onElicitation: (request: ElicitationRequest) =>
-        sides.has(request.sessionId)
+        sides.has(request.sessionId) || (request.mode === "url" && !openablePage(request.url))
           ? Promise.resolve<ElicitationResponse>({ action: "decline" })
           : new Promise<ElicitationResponse>((resolve) => {
               const id = ++permissionSeq;
               set((s) => ({ questions: [...s.questions, { id, request, resolve }] }));
             }),
+      onElicitationDone: (elicitationId: string) => {
+        // Done before the user got to it (signed in some other way): nothing to open any more.
+        for (const q of get().questions) if (q.request.elicitationId === elicitationId) q.resolve({ action: "cancel" });
+        set((s) => ({ questions: s.questions.filter((q) => q.request.elicitationId !== elicitationId) }));
+        const what = signingIn.get(elicitationId);
+        if (what === undefined) return;
+        signingIn.delete(elicitationId);
+        void import("sonner").then(({ toast }) => toast.success(what ? `Signed in to ${what}` : "Done in the browser", { id: elicitationId, duration: 4000 }));
+      },
       readTextFile: async (path: string, line?: number | null, limit?: number | null) => {
         const r = await native.readFile(abs(path));
         if (r.kind !== "text") throw new Error(r.kind === "binary" ? `${path} is not a text file` : `${path} is too large to read`);
@@ -999,6 +1010,16 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
         if (!q) return;
         q.resolve(response);
         set((s) => ({ questions: s.questions.filter((x) => x.id !== id) }));
+        const page = q.request.mode === "url" ? q.request.elicitationId : undefined;
+        if (page && response.action === "accept") {
+          // The page is open in the browser: say so until the agent reports the sign-in done (it gives up after 10 minutes).
+          const what = signInServer(q.request.message) ?? "";
+          signingIn.set(page, what);
+          void import("sonner").then(({ toast }) => toast.loading(what ? `Sign in to ${what} in your browser` : "Finish in your browser", { id: page, duration: 10 * 60_000 }));
+          setTimeout(() => {
+            if (signingIn.delete(page)) void import("sonner").then(({ toast }) => toast.dismiss(page));
+          }, 10 * 60_000);
+        }
       },
       answer: (id, outcome) => {
         const p = get().permissions.find((x) => x.id === id);

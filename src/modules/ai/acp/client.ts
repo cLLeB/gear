@@ -29,6 +29,8 @@ export interface ClientHandlers {
   onUpdate: (sessionId: string, update: SessionUpdate) => void;
   onPermission: (req: PermissionRequest) => Promise<PermissionOutcome>;
   onElicitation: (req: ElicitationRequest) => Promise<ElicitationResponse>;
+  /** The agent is done with a page it had the user open (a url-mode elicitation): the sign-in went through. */
+  onElicitationDone?: (elicitationId: string) => void;
   readTextFile: (path: string, line?: number | null, limit?: number | null) => Promise<string>;
   writeTextFile: (path: string, content: string, sessionId: string) => Promise<void>;
   onLog?: (line: string) => void;
@@ -111,14 +113,15 @@ export class AcpClient {
       protocolVersion: PROTOCOL_VERSION,
       // terminal_output_delta: a command's output streams in while it runs.
       // session.cursors: where the conversation can be forked, to send a message again differently.
-      // elicitation.form: Claude Code asks its questions (and MCP servers theirs) as forms.
+      // elicitation.form: Claude Code asks its questions (and MCP servers theirs) as forms;
+      // elicitation.url: it asks Gear to open an MCP server's sign-in page.
       // session.promptSuggestions: after each reply, the message the user will likely send next
       // (a small extra request per turn, so only while the user wants suggestions).
       clientCapabilities: {
         fs: { readTextFile: true, writeTextFile: true },
         terminal: false,
         session: { cursors: {}, ...(this.handlers.suggestions?.() ? { promptSuggestions: {} } : {}) },
-        elicitation: { form: {} },
+        elicitation: { form: {}, url: {} },
         _meta: { terminal_output_delta: true },
       },
       clientInfo: { name: "gear", title: "Gear", version: "1" },
@@ -256,6 +259,10 @@ export class AcpClient {
       const p = params as { sessionId: string; update: SessionUpdate };
       if (p?.update) this.handlers.onUpdate(p.sessionId, p.update);
     } else if (method === "quota/status_update") this.handlers.onQuota?.(params);
+    else if (method === "elicitation/complete") {
+      const id = (params as { elicitationId?: unknown } | null)?.elicitationId;
+      if (typeof id === "string") this.handlers.onElicitationDone?.(id);
+    }
     else if (method === "auth/status_update") {
       const a = (params as { accounts?: { label?: string; email?: string; active?: boolean }[] } | null)?.accounts?.find((x) => x.active);
       if (a?.label) this.handlers.onAccount?.(a.email ? `${a.label} · ${a.email}` : a.label);
@@ -272,8 +279,8 @@ export class AcpClient {
           result = { outcome: await this.handlers.onPermission(p as unknown as PermissionRequest) };
           break;
         case "elicitation/create":
-          // Only forms: a link to open (url mode) isn't something Gear offers.
-          result = p.mode && p.mode !== "form" ? { action: "decline" } : await this.handlers.onElicitation(p as unknown as ElicitationRequest);
+          // Forms, and pages to open (url mode); any other kind is declined.
+          result = p.mode && p.mode !== "form" && p.mode !== "url" ? { action: "decline" } : await this.handlers.onElicitation(p as unknown as ElicitationRequest);
           break;
         case "fs/read_text_file":
           result = { content: await this.handlers.readTextFile(String(p.path), p.line as number | null, p.limit as number | null) };

@@ -1,12 +1,14 @@
 // A form the agent waits on: Claude Code's questions (its AskUserQuestion
 // tool, with options and an "Other" answer), or an MCP server asking for input.
 
-import { HelpCircleIcon } from "@hugeicons/core-free-icons";
+import { HelpCircleIcon, Key01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useState } from "react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { AiMessageResponse } from "../components/AiChat";
-import { type FormField, formContent, formFields } from "./protocol";
+import { type FormField, formContent, formFields, openablePage, signInServer } from "./protocol";
 import { useAcpStore } from "./store";
 
 type Values = Record<string, string | string[] | boolean>;
@@ -82,8 +84,48 @@ function Field({ f, value, set, single }: { f: FormField; value: Values[string] 
 export function Questions() {
   const questions = useAcpStore((s) => s.questions);
   const q = questions[0];
+  if (q?.request.mode === "url") return <PageRequest key={q.id} q={q} waiting={questions.length - 1} />;
   // Keyed: each question starts with nothing picked.
   return q ? <QuestionForm key={q.id} q={q} waiting={questions.length - 1} /> : null;
+}
+
+/** A page the agent wants the user to open: an MCP server's sign-in. Never opened without a click. */
+function PageRequest({ q, waiting }: { q: ReturnType<typeof useAcpStore.getState>["questions"][number]; waiting: number }) {
+  const answer = useAcpStore((s) => s.answerQuestion);
+  const page = openablePage(q.request.url);
+  const server = signInServer(q.request.message);
+  const open = () => {
+    if (!page) return;
+    void openUrl(page.href).then(
+      () => answer(q.id, { action: "accept" }),
+      () => toast.error("Couldn't open the browser", { description: page.href }),
+    );
+  };
+  return (
+    <div className="mx-2 mb-2 overflow-hidden rounded-xl border border-sky-500/40 bg-sky-500/[0.06] shadow-sm" data-acp-question data-acp-signin={server ?? ""}>
+      <div className="flex items-center gap-2 px-3 pt-2.5">
+        <HugeiconsIcon icon={Key01Icon} size={14} className="shrink-0 text-sky-500" />
+        <span className="text-[12px] font-semibold">{server ? `Sign in to ${server}` : "A page to open"}</span>
+        {waiting > 0 && <span className="ml-auto text-[10.5px] text-muted-foreground">+{waiting} waiting</span>}
+      </div>
+      <div className="space-y-1 px-3 pb-2 pt-1 text-[12px] leading-relaxed">
+        <div>{server ? `The ${server} MCP server needs you to sign in before Claude Code can use its tools.` : q.request.message}</div>
+        {page && (
+          <div className="truncate text-[11px] text-muted-foreground" title={page.href}>
+            Opens {page.host} in your browser
+          </div>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 border-t border-sky-500/20 bg-background/40 px-2.5 py-2">
+        <button type="button" data-acp-signin-open disabled={!page} onClick={open} className="rounded-lg bg-primary px-2.5 py-1 text-[11.5px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+          {server ? "Sign in" : "Open"}
+        </button>
+        <button type="button" data-acp-question-skip onClick={() => answer(q.id, { action: "decline" })} className="rounded-lg border border-border/70 px-2.5 py-1 text-[11.5px] font-medium hover:bg-muted">
+          Not now
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function QuestionForm({ q, waiting }: { q: ReturnType<typeof useAcpStore.getState>["questions"][number]; waiting: number }) {

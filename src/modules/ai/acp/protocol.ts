@@ -347,16 +347,37 @@ export function isAuthError(e: unknown): boolean {
 
 // ---------------------------------------------------------------- questions
 
-/** A form the agent asks the user to fill in (ACP elicitation): Claude Code's questions, or an MCP server's. */
+/** What the agent asks the user for (ACP elicitation): a form (Claude Code's questions, or an MCP server's),
+ * or a page to open in the browser ("url" mode: signing in to an MCP server). */
 export interface ElicitationRequest {
   sessionId: string;
   mode?: string;
   message: string;
   toolCallId?: string | null;
   requestedSchema?: { properties?: Record<string, unknown>; required?: string[] } | null;
+  /** The page to open, in url mode. */
+  url?: string;
+  /** Names a url-mode request; the agent says when it's done with elicitation/complete. */
+  elicitationId?: string;
 }
 
-export type ElicitationResponse = { action: "accept"; content: Record<string, string | number | boolean | string[]> } | { action: "decline" } | { action: "cancel" };
+/** A url-mode accept has no content: it only says the user opened the page. */
+export type ElicitationResponse = { action: "accept"; content?: Record<string, string | number | boolean | string[]> } | { action: "decline" } | { action: "cancel" };
+
+/** The MCP server a sign-in page is for, from Claude Code's "Authenticate with MCP server <name>". */
+export function signInServer(message: string): string | null {
+  return /MCP server\s+(.+?)\s*$/i.exec(message)?.[1] ?? null;
+}
+
+/** A page Gear opens for the agent: only web pages, never a file or a program. */
+export function openablePage(url: string | undefined): URL | null {
+  try {
+    const u = new URL(url ?? "");
+    return u.protocol === "https:" || u.protocol === "http:" ? u : null;
+  } catch {
+    return null;
+  }
+}
 
 export interface FieldChoice {
   value: string;
