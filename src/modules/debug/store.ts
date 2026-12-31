@@ -261,13 +261,37 @@ export async function availableAdapters(): Promise<Set<AdapterKind>> {
   return out;
 }
 
+/** debugpy is missing for `py`: offer to pip install it there, and say how that went. True once it's in. */
+async function installDebugpy(py: string, cwd: string): Promise<boolean> {
+  const venv = /[\\/](?:\.venv|venv|env)[\\/]/.test(py);
+  const yes = await quickPick(
+    [
+      { label: "Install debugpy", description: `pip install debugpy, for ${venv ? "this project's virtual environment" : py} (a few MB from PyPI)`, value: true },
+      { label: "Not now", value: false },
+    ],
+    { title: "Debugging Python needs debugpy, the debugger VS Code uses" },
+  );
+  if (!yes) return false;
+  logConsole("console", `$ ${py} -m pip install debugpy\n`);
+  const id = toast.loading("Installing debugpy…");
+  const r = await native.runCommand(`${callExe(py)} -m pip install --disable-pip-version-check debugpy`, cwd, 300).catch((e) => ({ exit_code: -1, stdout: "", stderr: String(e) }));
+  if (r.stdout) logConsole("stdout", r.stdout);
+  if (r.stderr) logConsole("stderr", r.stderr);
+  if (r.exit_code === 0) {
+    toast.success("debugpy is installed", { id });
+    return true;
+  }
+  toast.error("Couldn't install debugpy", { id, description: (r.stderr.trim().split("\n").pop() ?? "").slice(0, 300) || `pip exited with ${r.exit_code}` });
+  return false;
+}
+
 async function openTransport(cfg: ResolvedConfig): Promise<{ transport: Awaited<ReturnType<typeof stdioAdapter>>; port: number | null }> {
   const spec = ADAPTERS[cfg.adapter];
   if (cfg.adapter === "python") {
     const py = await pythonFor(cfg.cwd);
     if (!py) throw new Error(`Python not found. ${spec.install}`);
     const probe = await native.runCommand(`${callExe(py)} -c "import debugpy"`, cfg.cwd, 20).catch(() => null);
-    if (probe && probe.exit_code !== 0) throw new Error(`debugpy isn't installed for ${py}. Run: ${py} -m pip install debugpy`);
+    if (probe && probe.exit_code !== 0 && !(await installDebugpy(py, cfg.cwd))) throw new Error(`debugpy isn't installed for ${py}. Run: ${py} -m pip install debugpy`);
     if (cfg.args.python === undefined) cfg.args.python = py;
     return { transport: await stdioAdapter(py, spec.args, cfg.cwd), port: null };
   }
