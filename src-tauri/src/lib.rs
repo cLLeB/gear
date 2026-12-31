@@ -257,6 +257,8 @@ pub fn run() {
             dap::dap_spawn_tcp,
             dap::dap_send,
             dap::dap_kill,
+            modules::js_debug::js_debug_installed,
+            modules::js_debug::js_debug_install,
             db::db_connect,
             db::db_query,
             db::db_batch,

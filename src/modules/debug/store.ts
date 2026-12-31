@@ -211,13 +211,47 @@ export function pickPython(found: readonly (readonly [string, string | null])[])
   return (present.find(([, at]) => !/[\\/]WindowsApps[\\/]/i.test(at ?? "")) ?? present[0])?.[0] ?? null;
 }
 
+const installedJsDebug = () => invoke<string | null>("js_debug_installed").catch(() => null);
+
+/** Fetch js-debug's DAP server from Microsoft's GitHub releases into Gear's data folder; its path, or null when that failed. */
+export async function downloadJsDebug(): Promise<string | null> {
+  const id = toast.loading("Downloading js-debug…", { description: "From Microsoft's vscode-js-debug releases on GitHub" });
+  try {
+    const path = await invoke<string>("js_debug_install");
+    toast.success("js-debug is ready", { id, description: "Node.js and TypeScript debugging works now." });
+    return path;
+  } catch (e) {
+    toast.error("Couldn't get js-debug", { id, description: String(e) });
+    return null;
+  }
+}
+
+/**
+ * The js-debug server to debug Node with: the one set in settings, else the
+ * copy Gear keeps, else (when `ask`) the one the user agrees to download.
+ */
+async function jsDebugServer(ask: boolean): Promise<string | null> {
+  const own = getFeature("debug.jsDebugPath");
+  if (own) return own;
+  const kept = await installedJsDebug();
+  if (kept || !ask) return kept;
+  const yes = await quickPick(
+    [
+      { label: "Download js-debug", description: "About 1.3 MB, from Microsoft's vscode-js-debug releases on GitHub", value: true },
+      { label: "Not now", description: "Or set Debug › js-debug path in Settings", value: false },
+    ],
+    { title: "Debugging Node.js needs js-debug, VS Code's JavaScript debugger" },
+  );
+  return yes ? downloadJsDebug() : null;
+}
+
 /** Which adapters are installed (cheap PATH checks). */
 export async function availableAdapters(): Promise<Set<AdapterKind>> {
   const out = new Set<AdapterKind>();
   await Promise.all(
     (Object.keys(ADAPTERS) as AdapterKind[]).map(async (k) => {
       if (k === "node") {
-        if (getFeature("debug.jsDebugPath")) out.add(k);
+        if (getFeature("debug.jsDebugPath") || (await installedJsDebug())) out.add(k);
         return;
       }
       if (k === "go" && getFeature("debug.dlvPath")) return void out.add(k);
@@ -238,7 +272,7 @@ async function openTransport(cfg: ResolvedConfig): Promise<{ transport: Awaited<
     return { transport: await stdioAdapter(py, spec.args, cfg.cwd), port: null };
   }
   if (cfg.adapter === "node") {
-    const js = getFeature("debug.jsDebugPath");
+    const js = await jsDebugServer(true);
     if (!js) throw new Error(`Node debugging needs js-debug. ${spec.install}`);
     const port = await freePort();
     return { transport: await tcpAdapter("node", [js, "{port}", "127.0.0.1"], cfg.cwd, port), port };

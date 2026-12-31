@@ -18,7 +18,7 @@ export interface AdapterSpec {
 
 export const ADAPTERS: Record<AdapterKind, AdapterSpec> = {
   python: { kind: "python", label: "Python (debugpy)", transport: "stdio", commands: ["python3", "python", "py"], args: ["-m", "debugpy.adapter"], adapterId: "python", install: "pip install debugpy" },
-  node: { kind: "node", label: "Node.js (js-debug)", transport: "tcp", commands: ["node"], args: ["{jsDebug}", "{port}", "127.0.0.1"], adapterId: "pwa-node", install: "Download js-debug-dap from github.com/microsoft/vscode-js-debug/releases and set Debug › js-debug path in settings" },
+  node: { kind: "node", label: "Node.js (js-debug)", transport: "tcp", commands: ["node"], args: ["{jsDebug}", "{port}", "127.0.0.1"], adapterId: "pwa-node", install: "Run Debug: Download js-debug, or set Debug › js-debug path in Settings" },
   go: { kind: "go", label: "Go (Delve)", transport: "tcp", commands: ["dlv"], args: ["dap", "--listen=127.0.0.1:{port}"], adapterId: "go", install: "go install github.com/go-delve/delve/cmd/dlv@latest" },
   lldb: { kind: "lldb", label: "C / C++ / Rust (lldb-dap)", transport: "stdio", commands: ["lldb-dap", "lldb-vscode", "lldb-dap-18", "lldb-dap-19", "lldb-dap-20"], args: [], adapterId: "lldb-dap", install: "Install LLVM (lldb-dap ships with it)" },
   gdb: { kind: "gdb", label: "C / C++ / Rust (gdb ≥ 14)", transport: "stdio", commands: ["gdb"], args: ["-q", "-i", "dap"], adapterId: "gdb", install: "Install gdb 14 or newer" },

@@ -9,6 +9,7 @@ import {
   activeEntry,
   availableAdapters,
   debugCommand,
+  downloadJsDebug,
   removeAllBreakpoints,
   restartDebugging,
   runToLine,
@@ -79,6 +80,7 @@ async function adapterStatus(): Promise<void> {
 
 export const DEBUG_ACTIONS = [
   { id: "debug.start", label: "Debug: Start / continue", keywords: ["debug", "start", "launch", "run", "f5", "breakpoint", "debugger"], run: () => void startOrContinue() },
+  { id: "debug.downloadJsDebug", label: "Debug: Download js-debug (Node.js and TypeScript debugging)", keywords: ["js-debug", "node", "javascript", "typescript", "debugger", "install", "download"], run: () => void downloadJsDebug() },
   { id: "debug.stop", label: "Debug: Stop", keywords: ["debug", "stop", "terminate", "kill"], run: () => void stopDebugging() },
   { id: "debug.restart", label: "Debug: Restart", keywords: ["debug", "restart", "relaunch"], run: () => void restartDebugging() },
   { id: "debug.pause", label: "Debug: Pause", keywords: ["debug", "pause", "break"], run: () => void debugCommand.pause() },
