@@ -16,7 +16,8 @@ import { currentWorkspaceEnv } from "@/modules/workspace/env";
 import { runVsTaskForDebug } from "@/modules/run/lib/vscodeTaskRunner";
 import { DapClient } from "./dapClient";
 import { DebugSession, type SessionState, type SourceBreakpoint, type StackFrame } from "./debugSession";
-import { ADAPTERS, cargoBinaryName, defaultConfigFor, parseLaunchJson, resolveConfig, type AdapterKind, type LaunchConfig, type ResolvedConfig } from "./launchConfig";
+import { ADAPTERS, cargoBinaryName, defaultConfigFor, envNames, parseLaunchJson, resolveConfig, withEnvFile, type AdapterKind, type LaunchConfig, type ResolvedConfig } from "./launchConfig";
+import { parseDotenv } from "@/lib/toolkit/dotenv";
 import { freePort, stdioAdapter, tcpAdapter } from "./transports";
 
 export interface ConsoleLine {
@@ -339,8 +340,10 @@ export async function startDebugging(cfg: ResolvedConfig): Promise<void> {
       if (!root) throw new Error(`Open the project's folder to run its task "${cfg.preLaunchTask}"`);
       await runVsTaskForDebug(cfg.preLaunchTask, root, logConsole, getActiveEditor()?.path);
     }
-    const { transport, port } = await openTransport(cfg);
-    await launchSession(cfg, transport, null, port);
+    // Read now: the task before may be what writes it.
+    const run = cfg.envFile ? withEnvFile(cfg, await readEnvFile(cfg.envFile)) : cfg;
+    const { transport, port } = await openTransport(run);
+    await launchSession(run, transport, null, port);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     logConsole("stderr", `${msg}\n`);
@@ -381,7 +384,22 @@ export async function configurations(): Promise<{ label: string; description: st
 export async function resolveForWorkspace(c: LaunchConfig): Promise<ResolvedConfig> {
   const root = app().workspaceRoot()?.replace(/[\\/]+$/, "") ?? getActiveEditor()?.path?.replace(/[\\/][^\\/]*$/, "") ?? ".";
   const avail = await availableAdapters();
-  return resolveConfig(c, { workspaceFolder: root, file: getActiveEditor()?.path, pathSep: IS_WINDOWS ? "\\" : "/" }, (k) => avail.has(k));
+  // ${env:NAME}: from Gear's own environment, as VS Code takes it from its own.
+  const names = envNames(c);
+  const env = names.length ? await invoke<Record<string, string>>("acp_env_vars", { names }).catch(() => ({})) : {};
+  return resolveConfig(c, { workspaceFolder: root, file: getActiveEditor()?.path, pathSep: IS_WINDOWS ? "\\" : "/", env }, (k) => avail.has(k));
+}
+
+/** A launch configuration's .env file; a missing default one is no error, a missing named one is. */
+async function readEnvFile(file: NonNullable<ResolvedConfig["envFile"]>): Promise<Record<string, string>> {
+  const r = await native.readFile(file.path).catch(() => null);
+  if (r?.kind === "text") {
+    const vars = parseDotenv(r.content);
+    logConsole("console", `Environment from ${file.path.replace(/^.*[\\/]/, "")}: ${Object.keys(vars).join(", ") || "nothing"}\n`);
+    return vars;
+  }
+  if (!file.optional) throw new Error(`The envFile ${file.path} isn't there`);
+  return {};
 }
 
 /** F5: continue if paused, else start (asking for a configuration when there's more than one). */

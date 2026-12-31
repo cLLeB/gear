@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adapterFor, cargoBinaryName, defaultConfigFor, parseLaunchJson, resolveConfig, substitute } from "./launchConfig";
+import { adapterFor, cargoBinaryName, defaultConfigFor, envNames, parseLaunchJson, resolveConfig, substitute, withEnvFile } from "./launchConfig";
 
 const ctx = { workspaceFolder: "/w/proj", file: "/w/proj/src/app/main.py", env: { HOME: "/home/me" } };
 
@@ -37,7 +37,7 @@ describe("launch.json", () => {
   it("resolves configurations", () => {
     const py = resolveConfig({ name: "Py", type: "python", request: "launch", module: "pkg.cli", args: ["--v"], preLaunchTask: "build" }, ctx);
     // The tasks.json task to run first is kept, not passed to the adapter.
-    expect(py).toEqual({ name: "Py", adapter: "python", request: "launch", args: { module: "pkg.cli", args: ["--v"], console: "internalConsole" }, cwd: "/w/proj", preLaunch: undefined, preLaunchTask: "build" });
+    expect(py).toEqual({ name: "Py", adapter: "python", request: "launch", args: { module: "pkg.cli", args: ["--v"], console: "internalConsole" }, cwd: "/w/proj", preLaunch: undefined, preLaunchTask: "build", envFile: { path: "/w/proj/.env", optional: true } });
     expect(resolveConfig({ name: "P", type: "python", request: "launch", postDebugTask: "clean" }, ctx)).toMatchObject({ postDebugTask: "clean" });
     const cpp = resolveConfig(
       { name: "C", type: "cppdbg", request: "launch", program: "${workspaceFolder}/build/app", environment: [{ name: "X", value: "1" }], MIMode: "gdb", cwd: "${workspaceFolder}/build" },
@@ -65,5 +65,22 @@ describe("defaults", () => {
   it("reads cargo binary names", () => {
     expect(cargoBinaryName('[package]\nname = "gear"\nversion = "0.1.0"\n')).toBe("gear");
     expect(cargoBinaryName('[package]\nname = "lib"\n\n[[bin]]\nname = "tool"\npath = "src/main.rs"\n')).toBe("tool");
+  });
+
+  it("takes the environment from an env file the adapter wouldn't read", () => {
+    const named = resolveConfig({ name: "G", type: "go", request: "launch", program: ".", envFile: "${workspaceFolder}/dev.env", env: { PORT: "9" } }, ctx);
+    expect(named.envFile).toEqual({ path: "/w/proj/dev.env", optional: false });
+    expect(named.args.envFile).toBeUndefined();
+    // What the configuration sets itself wins over the file.
+    expect(withEnvFile(named, { PORT: "1", DB: "x" }).args.env).toEqual({ PORT: "9", DB: "x" });
+    // Python reads the project's .env when none is named, as VS Code does.
+    expect(resolveConfig({ name: "P", type: "python", request: "launch" }, ctx).envFile).toEqual({ path: "/w/proj/.env", optional: true });
+    // js-debug reads envFile itself.
+    const node = resolveConfig({ name: "N", type: "node", request: "launch", envFile: "/w/proj/.env" }, ctx);
+    expect([node.envFile, node.args.envFile]).toEqual([undefined, "/w/proj/.env"]);
+  });
+
+  it("finds the variables a configuration reads", () => {
+    expect(envNames({ program: "${env:HOME}/a", args: ["${env:TOKEN}", "${file}"], env: { X: "${env:HOME}" } })).toEqual(["HOME", "TOKEN"]);
   });
 });

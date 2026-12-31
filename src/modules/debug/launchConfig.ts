@@ -44,6 +44,8 @@ export interface ResolvedConfig {
   /** A task of .vscode/tasks.json to run first (VS Code's `preLaunchTask`), and one to run after (`postDebugTask`). */
   preLaunchTask?: string;
   postDebugTask?: string;
+  /** A .env file whose variables the program gets (read by Gear: the adapter wouldn't). `optional`: fine when missing. */
+  envFile?: { path: string; optional: boolean };
 }
 
 export interface VarContext {
@@ -150,6 +152,14 @@ export function resolveConfig(cfg: LaunchConfig, ctx: VarContext, available?: (k
     delete args.stopAtEntry;
   }
   const cwd = typeof args.cwd === "string" && args.cwd ? args.cwd : ctx.workspaceFolder;
+  // js-debug reads `envFile` itself; for the other adapters the editor does, as VS Code
+  // does (and for Python, the project's .env when none is named).
+  let envFile: ResolvedConfig["envFile"];
+  if (adapter !== "node") {
+    if (typeof args.envFile === "string" && args.envFile) envFile = { path: args.envFile, optional: false };
+    else if (adapter === "python" && request === "launch") envFile = { path: `${ctx.workspaceFolder.replace(/[\\/]+$/, "")}/.env`, optional: true };
+    delete args.envFile;
+  }
   return {
     name: String(name),
     adapter,
@@ -159,7 +169,27 @@ export function resolveConfig(cfg: LaunchConfig, ctx: VarContext, available?: (k
     preLaunch: typeof preLaunchCommand === "string" ? preLaunchCommand : undefined,
     ...(typeof preLaunchTask === "string" && preLaunchTask ? { preLaunchTask } : {}),
     ...(typeof postDebugTask === "string" && postDebugTask ? { postDebugTask } : {}),
+    ...(envFile ? { envFile } : {}),
   };
+}
+
+/** The variables a configuration reads with ${env:NAME}. */
+export function envNames(value: unknown): string[] {
+  const names = new Set<string>();
+  const walk = (v: unknown) => {
+    if (typeof v === "string") for (const m of v.matchAll(/\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}/g)) names.add(m[1]);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  walk(value);
+  return [...names];
+}
+
+/** The configuration with its env file's variables, under the ones it sets itself. */
+export function withEnvFile(cfg: ResolvedConfig, fromFile: Record<string, string>): ResolvedConfig {
+  if (!Object.keys(fromFile).length) return cfg;
+  const own = cfg.args.env && typeof cfg.args.env === "object" ? (cfg.args.env as Record<string, unknown>) : {};
+  return { ...cfg, args: { ...cfg.args, env: { ...fromFile, ...own } } };
 }
 
 /** Parse launch.json (JSONC: comments and trailing commas allowed). */
