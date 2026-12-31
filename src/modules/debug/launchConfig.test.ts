@@ -36,7 +36,9 @@ describe("launch.json", () => {
 
   it("resolves configurations", () => {
     const py = resolveConfig({ name: "Py", type: "python", request: "launch", module: "pkg.cli", args: ["--v"], preLaunchTask: "build" }, ctx);
-    expect(py).toEqual({ name: "Py", adapter: "python", request: "launch", args: { module: "pkg.cli", args: ["--v"], console: "internalConsole" }, cwd: "/w/proj", preLaunch: undefined });
+    // The tasks.json task to run first is kept, not passed to the adapter.
+    expect(py).toEqual({ name: "Py", adapter: "python", request: "launch", args: { module: "pkg.cli", args: ["--v"], console: "internalConsole" }, cwd: "/w/proj", preLaunch: undefined, preLaunchTask: "build" });
+    expect(resolveConfig({ name: "P", type: "python", request: "launch", postDebugTask: "clean" }, ctx)).toMatchObject({ postDebugTask: "clean" });
     const cpp = resolveConfig(
       { name: "C", type: "cppdbg", request: "launch", program: "${workspaceFolder}/build/app", environment: [{ name: "X", value: "1" }], MIMode: "gdb", cwd: "${workspaceFolder}/build" },
       ctx,

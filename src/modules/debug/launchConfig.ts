@@ -39,8 +39,11 @@ export interface ResolvedConfig {
   /** Arguments passed through to the adapter's launch/attach request. */
   args: Record<string, unknown>;
   cwd: string;
-  /** Command to run first (VS Code `preLaunchTask` isn't supported; this is Gear's `preLaunchCommand`). */
+  /** Command to run first: Gear's own `preLaunchCommand`. */
   preLaunch?: string;
+  /** A task of .vscode/tasks.json to run first (VS Code's `preLaunchTask`), and one to run after (`postDebugTask`). */
+  preLaunchTask?: string;
+  postDebugTask?: string;
 }
 
 export interface VarContext {
@@ -124,8 +127,6 @@ export function resolveConfig(cfg: LaunchConfig, ctx: VarContext, available?: (k
   if (!adapter) throw new Error(`Unsupported debug type "${c.type}" in "${c.name}"`);
   const { name, type, request, preLaunchTask, postDebugTask, presentation, internalConsoleOptions, preLaunchCommand, ...rest } = c as LaunchConfig & Record<string, unknown>;
   void type;
-  void preLaunchTask;
-  void postDebugTask;
   void presentation;
   void internalConsoleOptions;
   const args: Record<string, unknown> = { ...rest };
@@ -149,7 +150,16 @@ export function resolveConfig(cfg: LaunchConfig, ctx: VarContext, available?: (k
     delete args.stopAtEntry;
   }
   const cwd = typeof args.cwd === "string" && args.cwd ? args.cwd : ctx.workspaceFolder;
-  return { name: String(name), adapter, request: request === "attach" ? "attach" : "launch", args, cwd, preLaunch: typeof preLaunchCommand === "string" ? preLaunchCommand : undefined };
+  return {
+    name: String(name),
+    adapter,
+    request: request === "attach" ? "attach" : "launch",
+    args,
+    cwd,
+    preLaunch: typeof preLaunchCommand === "string" ? preLaunchCommand : undefined,
+    ...(typeof preLaunchTask === "string" && preLaunchTask ? { preLaunchTask } : {}),
+    ...(typeof postDebugTask === "string" && postDebugTask ? { postDebugTask } : {}),
+  };
 }
 
 /** Parse launch.json (JSONC: comments and trailing commas allowed). */

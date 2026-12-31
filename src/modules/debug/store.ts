@@ -13,6 +13,7 @@ import { getActiveEditor } from "@/modules/editor/lib/activeEditor";
 import { quickPick } from "@/modules/quick-pick";
 import { getFeature } from "@/modules/settings/useFeature";
 import { currentWorkspaceEnv } from "@/modules/workspace/env";
+import { runVsTaskForDebug } from "@/modules/run/lib/vscodeTaskRunner";
 import { DapClient } from "./dapClient";
 import { DebugSession, type SessionState, type SourceBreakpoint, type StackFrame } from "./debugSession";
 import { ADAPTERS, cargoBinaryName, defaultConfigFor, parseLaunchJson, resolveConfig, type AdapterKind, type LaunchConfig, type ResolvedConfig } from "./launchConfig";
@@ -309,6 +310,14 @@ function onEnded(id: number): void {
   }, 400);
   const e = useDebugStore.getState().sessions.find((x) => x.id === id);
   if (e && !e.parentId) logConsole("console", `\n— ${e.name} ended${e.state.exitCode !== null ? ` (exit code ${e.state.exitCode})` : ""} —\n`);
+  const after = e && !e.parentId ? e.config.postDebugTask : undefined;
+  const root = app().workspaceRoot();
+  if (after && root)
+    void runVsTaskForDebug(after, root, logConsole, getActiveEditor()?.path).catch((err) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      logConsole("stderr", `${msg}\n`);
+      toast.error("The task after debugging failed", { description: msg.slice(0, 400) });
+    });
 }
 
 /** Start debugging a resolved configuration. */
@@ -324,6 +333,11 @@ export async function startDebugging(cfg: ResolvedConfig): Promise<void> {
       logConsole("stdout", r.stdout);
       logConsole("stderr", r.stderr);
       if (r.exit_code !== 0) throw new Error(`"${cfg.preLaunch}" failed (exit ${r.exit_code})`);
+    }
+    if (cfg.preLaunchTask) {
+      const root = app().workspaceRoot();
+      if (!root) throw new Error(`Open the project's folder to run its task "${cfg.preLaunchTask}"`);
+      await runVsTaskForDebug(cfg.preLaunchTask, root, logConsole, getActiveEditor()?.path);
     }
     const { transport, port } = await openTransport(cfg);
     await launchSession(cfg, transport, null, port);
