@@ -610,11 +610,22 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
     };
 
     /** Continue a saved session; false when the agent can't (the caller starts a new one). */
-    const resumeSession = async (saved: SavedConversation): Promise<boolean> => {
+    // Started ahead of the first message (see warmUp), not shown as starting.
+    let warming: Promise<boolean> | null = null;
+    // The saved chat whose session that reopened.
+    let warmedFor: string | null = null;
+
+    const resumeSession = async (saved: SavedConversation, quiet = false): Promise<boolean> => {
       const engine = get().engine;
       if (engine === "gear" || !saved.sessionId || saved.agent !== engine) return false;
+      // Reopened ahead of time: carry on with it.
+      if (warming && !quiet) {
+        set({ status: "starting", error: null });
+        await warming;
+      }
+      if (warmedFor === saved.id && client?.alive && sessionId === saved.sessionId) return true;
       await stopClient();
-      set({ status: "starting", error: null });
+      if (!quiet) set({ status: "starting", error: null });
       const c = new AcpClient(agentDef(engine), handlers);
       client = c;
       try {
@@ -640,9 +651,6 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
         replaying = false;
       }
     };
-
-    // Started ahead of the first message (see warmUp), not shown as starting.
-    let warming: Promise<boolean> | null = null;
 
     /**
      * Starts the agent and a session in the current workspace when needed.
@@ -703,7 +711,22 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
     /** Start the agent before the first message, so it answers without the wait. */
     const warmUp = () => {
       const s = get();
-      if (warming || client || s.engine === "gear" || s.viewing || s.items.length || s.status !== "idle") return;
+      if (warming || client || s.engine === "gear" || s.status !== "idle") return;
+      // An earlier chat on screen: its session is reopened, ready to carry on.
+      const saved = s.viewing ? s.history.find((h) => h.id === s.viewing) : undefined;
+      if (saved) {
+        if (!saved.sessionId || saved.agent !== s.engine) return;
+        warming = resumeSession(saved, true)
+          .then((ok) => {
+            warmedFor = ok ? saved.id : null;
+            return ok;
+          })
+          .finally(() => {
+            warming = null;
+          });
+        return;
+      }
+      if (s.viewing || s.items.length) return;
       warming = ensureSession(true).finally(() => {
         warming = null;
       });

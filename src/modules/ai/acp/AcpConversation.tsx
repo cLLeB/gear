@@ -631,12 +631,15 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
   useEffect(() => {
     void detectAgents().then(setAvail);
   }, []);
-  // An empty chat on screen: the agent starts now, so the first message gets an answer without the wait.
+  // An empty chat on screen, or an earlier one: the agent starts now, so the next message doesn't wait for it.
   const empty = items.length === 0;
   const viewing = useAcpStore((s) => s.viewing);
   const ready = !!avail?.[agent]?.installed && !!avail?.[agent]?.launcher;
   useEffect(() => {
-    if (empty && !viewing && ready) useAcpStore.getState().warmUp();
+    if (!ready || !(empty || viewing)) return;
+    // Looking through earlier chats one after another: only the one stayed on.
+    const t = setTimeout(() => useAcpStore.getState().warmUp(), viewing ? 1500 : 0);
+    return () => clearTimeout(t);
   }, [empty, viewing, ready, agent]);
   const def = agentDef(agent);
   return (

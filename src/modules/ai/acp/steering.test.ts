@@ -11,7 +11,8 @@ vi.mock("./client", () => ({
       agent.made++;
       agent.emit = (u) => h.onUpdate("s", u);
     }
-    info = { agentCapabilities: {} };
+    info = { agentCapabilities: { loadSession: true } };
+    loadSession = async () => ({});
     get canSteer() {
       return agent.canSteer;
     }
@@ -69,6 +70,18 @@ describe("a message written while the agent works", () => {
     expect([agent.made, agent.prompts, st().status]).toEqual([1, ["hi"], "working"]);
     st().warmUp();
     expect(agent.made).toBe(1);
+  });
+
+  it("reopens an earlier chat's session ahead of time, and carries on with it", async () => {
+    st().adopt({ id: "old", agent: "claude", title: "before", cwd: "C:/w", startedAt: 1, updatedAt: 1, sessionId: "s", items: [{ kind: "user", text: "before" }] });
+    await st().openSaved("old");
+    st().warmUp();
+    await settle();
+    expect([agent.made, st().status, st().viewing]).toEqual([1, "idle", "old"]);
+    void st().send("again");
+    await settle();
+    expect([agent.made, agent.prompts, said()]).toEqual([1, ["again"], ["before", "again"]]);
+    st().deleteSaved("old");
   });
 
   it("keeps working on its own after a new chat, and comes back when opened", async () => {
