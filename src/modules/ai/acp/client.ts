@@ -30,7 +30,7 @@ export interface ClientHandlers {
   onPermission: (req: PermissionRequest) => Promise<PermissionOutcome>;
   onElicitation: (req: ElicitationRequest) => Promise<ElicitationResponse>;
   readTextFile: (path: string, line?: number | null, limit?: number | null) => Promise<string>;
-  writeTextFile: (path: string, content: string) => Promise<void>;
+  writeTextFile: (path: string, content: string, sessionId: string) => Promise<void>;
   onLog?: (line: string) => void;
   /** Plan limits (Claude's 5-hour and weekly use), as the agent reports them. */
   onQuota?: (params: unknown) => void;
@@ -149,9 +149,14 @@ export class AcpClient {
     );
   }
 
-  /** A new session holding `sessionId`'s conversation up to its cursor `cursorId`. */
-  forkSession(sessionId: string, cwd: string, cursorId: string): Promise<NewSessionResult> {
-    return this.mcpServers(cwd).then((mcpServers) => this.request<NewSessionResult>("session/fork", { sessionId, cwd, cursorId, mcpServers, ...extra(cwd) }));
+  /** A new session holding `sessionId`'s conversation up to its cursor `cursorId`, or all of it. */
+  forkSession(sessionId: string, cwd: string, cursorId?: string): Promise<NewSessionResult> {
+    return this.mcpServers(cwd).then((mcpServers) => this.request<NewSessionResult>("session/fork", { sessionId, cwd, ...(cursorId ? { cursorId } : {}), mcpServers, ...extra(cwd) }));
+  }
+
+  /** Let the agent drop a session it holds; agents without it keep it until they stop. */
+  async closeSession(sessionId: string): Promise<void> {
+    await this.request("session/close", { sessionId }).catch(() => {});
   }
 
   authenticate(methodId: string): Promise<unknown> {
@@ -283,7 +288,7 @@ export class AcpClient {
           break;
         }
         case "fs/write_text_file":
-          await this.handlers.writeTextFile(String(p.path), String(p.content ?? ""));
+          await this.handlers.writeTextFile(String(p.path), String(p.content ?? ""), String(p.sessionId ?? ""));
           result = {};
           break;
         default:

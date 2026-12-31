@@ -31,6 +31,7 @@ import { app } from "@/app/appBridge";
 import { cn } from "@/lib/utils";
 import { useChatStore } from "../store/chatStore";
 import { ContinueLater } from "../components/ContinueLater";
+import { AsideCard } from "../components/AsideCard";
 import { ErrorCard, PanelEmptyState, UserBubble, WorkingDots } from "../components/panelParts";
 import { agentDef, type AgentId, type Availability, detectAgents } from "./agents";
 import { type DiffContent, type Item, subagentSteps, type ToolItem } from "./protocol";
@@ -638,6 +639,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
   // An empty chat on screen, or an earlier one: the agent starts now, so the next message doesn't wait for it.
   const empty = items.length === 0;
   const viewing = useAcpStore((s) => s.viewing);
+  const shownId = useAcpStore((s) => s.shownId());
   const ready = !!avail?.[agent]?.installed && !!avail?.[agent]?.launcher;
   useEffect(() => {
     if (!ready || !(empty || viewing)) return;
@@ -668,6 +670,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
       <BackgroundStrip />
       <PlanStrip />
       <QueuedMessages />
+      {shownId && <AsideCard sessionId={shownId} />}
       <CheckStrip />
       <ChangesBar />
       <GoalStrip id={AGENT_GOAL} />

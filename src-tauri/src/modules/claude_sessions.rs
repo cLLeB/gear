@@ -248,20 +248,54 @@ fn talk(path: &Path) -> Result<Talk, String> {
     Ok(Talk::last_of(turns, size > TALK))
 }
 
-#[tauri::command]
-pub async fn claude_session_read(id: String) -> Result<Talk, String> {
+/// The file of session `id` under `root`.
+fn session_file(root: &Path, id: &str) -> Result<PathBuf, String> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err("not a session id".into());
     }
+    std::fs::read_dir(root)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .map(|p| p.path().join(format!("{id}.jsonl")))
+        .find(|p| p.is_file())
+        .ok_or_else(|| "that session is gone".into())
+}
+
+#[tauri::command]
+pub async fn claude_session_read(id: String) -> Result<Talk, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let dir = projects_dir().ok_or("no home folder")?;
-        let path = std::fs::read_dir(dir)
-            .map_err(|e| e.to_string())?
-            .flatten()
-            .map(|p| p.path().join(format!("{id}.jsonl")))
-            .find(|p| p.is_file())
-            .ok_or("that session is gone")?;
-        talk(&path)
+        talk(&session_file(&dir, &id)?)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Deletes session `id` under `root` with what it keeps beside it, only when
+/// a program started it: never a session a person had in a terminal.
+fn forget(root: &Path, id: &str) -> Result<(), String> {
+    let path = session_file(root, id)?;
+    let head = part(&path, 0, HEAD).ok_or("can't read the session")?;
+    let by_program = head
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .find_map(|v| v["entrypoint"].as_str().map(|e| e.starts_with("sdk")));
+    if by_program != Some(true) {
+        return Err("not a session Gear started".into());
+    }
+    std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+    let beside = path.with_extension("");
+    if beside.is_dir() {
+        let _ = std::fs::remove_dir_all(beside);
+    }
+    Ok(())
+}
+
+/// Drops a session Gear made only for a moment (a question asked on the side).
+#[tauri::command]
+pub async fn claude_session_forget(id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        forget(&projects_dir().ok_or("no home folder")?, &id)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -326,6 +360,23 @@ mod tests {
             ]
         );
         assert!(!t.cut);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn forgets_only_sessions_a_program_started() {
+        let sdk = USER.replace("\"cli\"", "\"sdk-ts\"");
+        let (dir, f) = session("e", &[r#"{"type":"mode"}"#, &sdk]);
+        std::fs::create_dir_all(f.path.with_extension("").join("subagents")).unwrap();
+        forget(&dir, "e").unwrap();
+        assert!(!f.path.exists() && !f.path.with_extension("").exists());
+        assert_eq!(forget(&dir, "e"), Err("that session is gone".into()));
+        assert_eq!(forget(&dir, "../e"), Err("not a session id".into()));
+        std::fs::remove_dir_all(dir).unwrap();
+
+        let (dir, f) = session("f", &[USER]);
+        assert_eq!(forget(&dir, "f"), Err("not a session Gear started".into()));
+        assert!(f.path.exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -11,7 +11,7 @@ import { type Conversation, inConversation, type ReplyView, SPOKEN_NOTE, takeCut
 import { useVoice, type Voice } from "@/modules/voice/useVoice";
 import { expandSnippetTokens, type Snippet } from "../lib/snippets";
 import { tryRunSlashCommand, type SlashCommandMeta } from "./slashCommands";
-import { parallelTask } from "../acp/commandMatch";
+import { parallelTask, sideQuestion } from "../acp/commandMatch";
 import { getOrCreateChat, useChatStore } from "../store/chatStore";
 import { useSnippetsStore } from "../store/snippetsStore";
 import { useAcpStore } from "../acp/store";
@@ -404,6 +404,15 @@ export function AiComposerProvider({ children }: ProviderProps) {
     const aside = engine !== "gear" && !fetched ? parallelTask(commandSource, useAcpStore.getState().commands) : null;
     if (aside === "") return void toast.info("Usage: /parallel <task>", { description: "It starts in a new chat with its own copy of the project, and you stay in this one." });
     if (aside !== null) effectiveText = aside;
+    // "/btw <question>": answered beside the chat, from a copy of its conversation.
+    const side = engine !== "gear" && !fetched && aside === null ? sideQuestion(commandSource, useAcpStore.getState().commands) : null;
+    if (side === "") return void toast.info("Usage: /btw <question>", { description: "It's answered beside the chat and isn't added to it." });
+    if (side !== null) {
+      setValue("");
+      setPickedCommands([]);
+      void useAcpStore.getState().askOnTheSide(side);
+      return;
+    }
     // Agents (Claude Code, Codex, Gemini) have their own slash commands; pass those through.
     if (fetched) {
       effectiveText = fetched.prompt;

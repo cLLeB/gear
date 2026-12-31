@@ -22,23 +22,34 @@ export function closeAside(): void {
   useAside.setState({ aside: null });
 }
 
-async function ask(title: string, system: string, prompt: string, quick: boolean): Promise<void> {
-  const s = useChatStore.getState();
-  const chat = s.activeSessionId;
-  if (!chat) return;
+/**
+ * Shows the answer to a question asked beside the chat `chat`, as `run`
+ * writes it. Another question, or closing the card, aborts `signal`.
+ */
+export async function runAside(chat: string, title: string, run: (put: (answer: string) => void, signal: AbortSignal) => Promise<string>): Promise<void> {
   running?.abort();
   const mine = (running = new AbortController());
   const put = (p: Partial<Aside>) => running === mine && useAside.setState((x) => ({ aside: { chat, title, answer: "", state: "answering", ...x.aside, ...p } }));
   useAside.setState({ aside: { chat, title, answer: "", state: "answering" } });
-  const own = s.sessions.find((x) => x.id === chat)?.modelId ?? s.selectedModelId;
-  const work = recentWork(getOrCreateChat(chat, true).messages, 80_000);
   try {
-    let answer = "";
-    for await (const piece of streamSmall(quick ? smallModelFor(own).id : own, { system, prompt: `<chat>\n${work || "(nothing yet)"}\n</chat>\n\n${prompt}`, signal: mine.signal, maxOutputTokens: 4_000 })) put({ answer: (answer += piece) });
-    put({ state: "done", answer: answer.trim() || "There was no answer." });
+    const answer = await run((answer) => put({ answer }), mine.signal);
+    if (!mine.signal.aborted) put({ state: "done", answer: answer.trim() || "There was no answer." });
   } catch (e) {
     if (!mine.signal.aborted) put({ state: "failed", answer: e instanceof Error ? e.message : String(e) });
   }
+}
+
+async function ask(title: string, system: string, prompt: string, quick: boolean): Promise<void> {
+  const s = useChatStore.getState();
+  const chat = s.activeSessionId;
+  if (!chat) return;
+  const own = s.sessions.find((x) => x.id === chat)?.modelId ?? s.selectedModelId;
+  const work = recentWork(getOrCreateChat(chat, true).messages, 80_000);
+  await runAside(chat, title, async (put, signal) => {
+    let answer = "";
+    for await (const piece of streamSmall(quick ? smallModelFor(own).id : own, { system, prompt: `<chat>\n${work || "(nothing yet)"}\n</chat>\n\n${prompt}`, signal, maxOutputTokens: 4_000 })) put((answer += piece));
+    return answer;
+  });
 }
 
 export const askAside = (question: string) =>

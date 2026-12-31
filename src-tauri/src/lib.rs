@@ -333,6 +333,7 @@ pub fn run() {
             modules::acp::acp_installed,
             modules::claude_sessions::claude_sessions_list,
             modules::claude_sessions::claude_session_read,
+            modules::claude_sessions::claude_session_forget,
             modules::codex_sessions::codex_sessions_list,
             modules::codex_sessions::codex_session_read,
             modules::claude_usage::claude_usage,

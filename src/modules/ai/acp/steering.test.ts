@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const agent = vi.hoisted(() => ({ emit: (_: unknown) => {}, canSteer: true, running: true, made: 0, cwds: [] as string[], prompts: [] as string[], steered: [] as string[], end: [] as ((r: string) => void)[], cancels: 0 }));
+const agent = vi.hoisted(() => ({ emit: (_: unknown) => {}, h: null as unknown as { onUpdate: (s: string, u: unknown) => void; onPermission: (r: unknown) => Promise<unknown>; writeTextFile: (p: string, c: string, s: string) => Promise<void> }, forks: [] as string[], closed: [] as string[], modes: [] as string[][], canSteer: true, running: true, made: 0, cwds: [] as string[], prompts: [] as string[], steered: [] as string[], end: [] as ((r: string) => void)[], cancels: 0 }));
 
 vi.mock("./client", () => ({
   RpcError: class extends Error {},
   sliceLines: (t: string) => t,
   AcpClient: class {
     alive = true;
-    constructor(_: unknown, h: { onUpdate: (s: string, u: unknown) => void }) {
+    constructor(_: unknown, h: typeof agent.h) {
       agent.made++;
+      agent.h = h;
       agent.emit = (u) => h.onUpdate("s", u);
     }
     info = { agentCapabilities: { loadSession: true } };
@@ -21,8 +22,17 @@ vi.mock("./client", () => ({
       agent.cwds.push(cwd);
       return { sessionId: "s" };
     };
+    forkSession = async (from: string) => {
+      agent.forks.push(from);
+      return { sessionId: "f", modes: { currentModeId: "bypassPermissions", availableModes: [{ id: "default" }, { id: "bypassPermissions" }] } };
+    };
+    closeSession = async (id: string) => {
+      agent.closed.push(id);
+    };
     stop = async () => {};
-    setMode = async () => {};
+    setMode = async (s: string, m: string) => {
+      agent.modes.push([s, m]);
+    };
     cancel() {
       agent.cancels++;
       agent.end.shift()?.("cancelled");
@@ -48,6 +58,13 @@ vi.mock("../lib/worktreeAgent", () => ({
     return copies.deleted.push(s.copy.folder) > 0;
   },
 }));
+const tauri = vi.hoisted(() => ({ calls: [] as unknown[][] }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: async (...a: unknown[]) => {
+    tauri.calls.push(a);
+    return null;
+  },
+}));
 vi.mock("sonner", () => ({ toast: { loading: () => 1, dismiss: () => {}, error: () => {}, info: () => {}, success: () => {} } }));
 vi.mock("@tauri-apps/plugin-store", () => ({
   LazyStore: class {
@@ -58,6 +75,7 @@ vi.mock("@tauri-apps/plugin-store", () => ({
 }));
 
 const { onOtherChat, useAcpStore } = await import("./store");
+const { useAside } = await import("../lib/aside");
 const st = () => useAcpStore.getState();
 const said = () => st().items.filter((i) => i.kind === "user").map((i) => (i as { text: string }).text);
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -68,7 +86,7 @@ describe("a message written while the agent works", () => {
     // Chats a test left working stop, as they would from the chat list.
     for (const o of st().others) st().stopOther(o.id);
     await settle();
-    Object.assign(agent, { made: 0, cwds: [], canSteer: true, running: true, prompts: [], steered: [], end: [], cancels: 0 });
+    Object.assign(agent, { made: 0, cwds: [], canSteer: true, running: true, prompts: [], steered: [], end: [], cancels: 0, forks: [], closed: [], modes: [] });
     useAcpStore.setState({ engine: "claude", status: "idle", items: [], queued: [] });
   });
 
@@ -132,6 +150,27 @@ describe("a message written while the agent works", () => {
     expect([said(), st().copy, agent.cwds, agent.prompts.slice(-1)[0]]).toEqual([["here"], null, ["C:/w", "C:/copy/sub"], expect.stringMatching(/<\/note>\n\non the side$/)]);
     expect(st().others).toEqual([{ id, engine: "claude", title: "on the side", state: "working" }]);
     expect(st().history.find((h) => h.id === id)?.copy?.folder).toBe("C:/copy");
+  });
+
+  it("answers a question on the side from a copy of the conversation, and the chat goes on as it was", async () => {
+    void st().send("long job");
+    await settle();
+    const asked = st().askOnTheSide("what does --force do?");
+    await settle();
+    expect([agent.forks, agent.modes, agent.prompts.length]).toEqual([["s"], [["f", "default"]], 2]);
+    expect(agent.prompts[1]).toMatch(/^<note>[\s\S]*<\/note>\n\nwhat does --force do\?$/);
+    agent.h.onUpdate("f", { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "It skips the check." } });
+    say("still on it");
+    expect(useAside.getState().aside).toMatchObject({ chat: st().shownId(), title: "what does --force do?", answer: "It skips the check.", state: "answering" });
+    // It only looks: anything else is refused without asking.
+    expect(await agent.h.onPermission({ sessionId: "f", toolCall: { toolCallId: "t" }, options: [{ optionId: "ok", kind: "allow_once" }, { optionId: "no", kind: "reject_once" }] })).toEqual({ outcome: "selected", optionId: "no" });
+    await expect(agent.h.writeTextFile("C:/w/a.txt", "x", "f")).rejects.toThrow();
+    expect(st().permissions).toEqual([]);
+    agent.end[1]("end_turn");
+    await asked;
+    await settle();
+    expect(useAside.getState().aside?.state).toBe("done");
+    expect([talk(), st().status, agent.closed, tauri.calls.filter((c) => c[0] === "claude_session_forget")]).toEqual([["long job", "still on it"], "working", ["f"], [["claude_session_forget", { id: "f" }]]]);
   });
 
   it("goes back to the project when the copy is turned off before the first message", async () => {

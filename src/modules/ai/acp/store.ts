@@ -213,6 +213,10 @@ interface AcpState {
   others: OtherChat[];
   /** Start `text` in a new chat with its own copy of the project, working on its own; the chat shown stays. Its id, or null when no copy could be made. */
   startAside: (text: string, images?: { mimeType: string; data: string }[]) => Promise<string | null>;
+  /** Answer `question` from a copy of the conversation, beside it: the chat isn't changed, and the agent at work in it carries on. */
+  askOnTheSide: (question: string) => Promise<void>;
+  /** The id of the chat on screen, once it has one. */
+  shownId: () => string | null;
   /** Stop the agent in one of those. */
   stopOther: (id: string) => void;
   /** Start the agent for an empty chat on screen, so the first message doesn't wait for it. */
@@ -280,7 +284,7 @@ function rememberEngine(engine: EngineId) {
 }
 
 /** The actions on one chat; the store's own act on the chat shown. */
-type ChatActions = Pick<AcpState, "send" | "resendFrom" | "cancel" | "answer" | "answerQuestion" | "signIn" | "setMode" | "cycleMode" | "setConfigOption" | "unqueue" | "sendQueuedNow" | "clearBackground" | "noteQuit" | "reset" | "undoChange" | "undoAllChanges" | "settleChange" | "keepChanges" | "ownCopy" | "copyMoved">;
+type ChatActions = Pick<AcpState, "send" | "resendFrom" | "cancel" | "answer" | "answerQuestion" | "signIn" | "setMode" | "cycleMode" | "setConfigOption" | "unqueue" | "sendQueuedNow" | "clearBackground" | "noteQuit" | "reset" | "undoChange" | "undoAllChanges" | "settleChange" | "keepChanges" | "ownCopy" | "copyMoved" | "askOnTheSide">;
 
 interface Chat extends ChatActions {
   warmUp: () => void;
@@ -412,6 +416,8 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
     let backgroundPoll: ReturnType<typeof setInterval> | undefined;
     // The name the agent gave the conversation, if it names them.
     let agentTitle: string | null = null;
+    // Questions asked on the side: sessions forked from this one, by their id.
+    const sides = new Map<string, (update: Parameters<typeof applyUpdate>[1]) => void>();
     const step = stepTracker();
 
     const chat = {} as Chat;
@@ -531,6 +537,7 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
 
     const handlers = {
       onUpdate: (sid: string, update: Parameters<typeof applyUpdate>[1]) => {
+        sides.get(sid)?.(update);
         if (replaying || sid !== sessionId) return;
         // Claude Code wakes up by itself when a command it left running in the
         // background finishes. Show that turn as work, like one Gear asked for.
@@ -581,22 +588,28 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
       ideRoot: () => sessionCwd ?? cwdNow(),
       suggestions: () => useSuggestion.getState().on,
       onPermission: (request: PermissionRequest) =>
-        new Promise<PermissionOutcome>((resolve) => {
-          trackToolCall({ ...request.toolCall, status: null });
-          const id = ++permissionSeq;
-          set((s) => ({ permissions: [...s.permissions, { id, request, resolve }] }));
-        }),
+        // A question on the side only looks.
+        sides.has(request.sessionId)
+          ? Promise.resolve(autoAnswer(request.options, false))
+          : new Promise<PermissionOutcome>((resolve) => {
+              trackToolCall({ ...request.toolCall, status: null });
+              const id = ++permissionSeq;
+              set((s) => ({ permissions: [...s.permissions, { id, request, resolve }] }));
+            }),
       onElicitation: (request: ElicitationRequest) =>
-        new Promise<ElicitationResponse>((resolve) => {
-          const id = ++permissionSeq;
-          set((s) => ({ questions: [...s.questions, { id, request, resolve }] }));
-        }),
+        sides.has(request.sessionId)
+          ? Promise.resolve<ElicitationResponse>({ action: "decline" })
+          : new Promise<ElicitationResponse>((resolve) => {
+              const id = ++permissionSeq;
+              set((s) => ({ questions: [...s.questions, { id, request, resolve }] }));
+            }),
       readTextFile: async (path: string, line?: number | null, limit?: number | null) => {
         const r = await native.readFile(abs(path));
         if (r.kind !== "text") throw new Error(r.kind === "binary" ? `${path} is not a text file` : `${path} is too large to read`);
         return sliceLines(r.content, line, limit);
       },
-      writeTextFile: async (path: string, content: string) => {
+      writeTextFile: async (path: string, content: string, sid: string) => {
+        if (sides.has(sid)) throw new Error("A question on the side doesn't change files");
         const full = abs(path);
         const tracked = get().changes.some((c) => c.path === full);
         let original: string | null | undefined = null;
@@ -1036,6 +1049,45 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
         set({ copy: { ...copy, base } });
         persist();
       },
+      askOnTheSide: async (question) => {
+        if (warming) await warming;
+        const s = get();
+        const name = agentDef(s.engine as AgentId).name;
+        const c = client;
+        const from = sessionId;
+        // Saved now, so the answer has a chat to show beside.
+        if (!conversationId && !s.viewing) persist();
+        const key = conversationId ?? s.viewing;
+        if (!c?.alive || !from || !key || !s.items.some((i) => i.kind === "user")) {
+          const { toast } = await import("sonner");
+          toast.info(`Ask on the side once ${name} has started on something here.`);
+          return;
+        }
+        const { runAside } = await import("../lib/aside");
+        await runAside(key, question, async (put, signal) => {
+          // All of the conversation so far, also while a turn runs, in a session of its own.
+          const fork = await c.forkSession(from, sessionCwd ?? workFolder() ?? ".");
+          const sid = fork.sessionId;
+          let items: Item[] = [];
+          sides.set(sid, (u) => {
+            items = applyUpdate(items, u);
+            put(lastAgentText(items));
+          });
+          const stop = () => c.cancel(sid);
+          signal.addEventListener("abort", stop);
+          try {
+            // Not the chat's "don't ask" mode: whatever would change something is asked, and refused.
+            const modes = fork.modes;
+            if (modes && modes.currentModeId !== "default" && modes.availableModes.some((m) => m.id === "default")) await c.setMode(sid, "default").catch(() => {});
+            await c.prompt(sid, [{ type: "text", text: `${SIDE_NOTE}\n\n${question}` }]);
+            return lastAgentText(items);
+          } finally {
+            signal.removeEventListener("abort", stop);
+            sides.delete(sid);
+            void c.closeSession(sid).then(() => (s.engine === "claude" ? invoke("claude_session_forget", { id: sid }) : null)).catch(() => {});
+          }
+        });
+      },
     };
 
     /** Said with the first message in a copy, so the agent keeps to it. */
@@ -1189,6 +1241,8 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
     keepChanges: () => on().keepChanges(),
     ownCopy: (yes) => on().ownCopy(yes),
     copyMoved: (base) => on().copyMoved(base),
+    askOnTheSide: (question) => on().askOnTheSide(question),
+    shownId: () => storeGet().viewing ?? front.id(),
     noteQuit: () => {
       for (const c of [front, ...others]) c.noteQuit();
     },
@@ -1303,6 +1357,10 @@ if (typeof window !== "undefined") {
   });
 }
 
+
+/** Put before a question asked on the side, in the forked session. */
+const SIDE_NOTE =
+  "<note>The user asks a quick question on the side, about the work in this conversation, which may still be going on elsewhere. Answer it briefly and directly. Don't carry on with the task, and don't change any file or run anything that changes something: this is only a question.</note>";
 
 /**
  * One question to the selected agent, for small helpers (commit messages,

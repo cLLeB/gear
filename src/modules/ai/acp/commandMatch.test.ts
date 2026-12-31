@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("./store", () => ({}));
 
-import { matchCommands, parallelTask, sendsAsTyped } from "./commandMatch";
+import { matchCommands, parallelTask, sendsAsTyped, sideQuestion } from "./commandMatch";
 
 const cmd = (name: string, description = "") => ({ name, description });
 
@@ -42,5 +42,14 @@ describe("/parallel in an agent's chat", () => {
     expect(parallelTask("/parallelize it", [])).toBeNull();
     expect(parallelTask("run /parallel now", [])).toBeNull();
     expect(parallelTask("/parallel go", [cmd("parallel")])).toBeNull();
+  });
+});
+
+describe("/btw in an agent's chat", () => {
+  it("takes the question, and leaves the agent's own /btw alone", () => {
+    expect(sideQuestion("/btw why\nthat flag? ", [])).toBe("why\nthat flag?");
+    expect(sideQuestion("/BTW", [])).toBe("");
+    expect(sideQuestion("/btwx no", [])).toBeNull();
+    expect(sideQuestion("/btw why", [cmd("btw")])).toBeNull();
   });
 });
