@@ -66,30 +66,70 @@ type Log = (category: "console" | "stdout" | "stderr", text: string) => void;
 /** How long a background task gets to say it's ready before debugging starts anyway. */
 const READY_WAIT_MS = 120_000;
 
+/**
+ * Watches a terminal's lines for a background task's ready pattern. The
+ * shell first echoes the command typed there (wrapped over several lines),
+ * which may hold the very words, so lines count only once the echo is past.
+ */
+export class ReadyWatch {
+  private readonly echo: string;
+  private seen = "";
+  private past = false;
+
+  constructor(
+    command: string,
+    private readonly ready: RegExp,
+  ) {
+    this.echo = command.replace(/\s+/g, "");
+  }
+
+  /** Whether these lines, in order, say the task is ready. */
+  push(lines: readonly string[]): boolean {
+    for (const l of lines) {
+      if (this.past) {
+        if (this.ready.test(l)) return true;
+        continue;
+      }
+      this.seen = (this.seen + l.replace(/\s+/g, "")).slice(-2 * this.echo.length - 256);
+      this.past = this.seen.includes(this.echo);
+    }
+    return false;
+  }
+
+  /** The echo never showed (the shell doesn't echo, or drew it differently): every line counts from now. */
+  pastEcho(): void {
+    this.past = true;
+  }
+}
+
 /** Start a background task in a terminal and wait until its output says it's ready (or a moment, without a pattern). */
 async function startBackground(t: VsTask, log: Log): Promise<void> {
-  const ready = t.readyPattern ? new RegExp(t.readyPattern) : null;
+  const command = chainCommand([t], t.cwd, shellDialect(usePreferencesStore.getState().terminalShell || null));
+  const watch = t.readyPattern ? new ReadyWatch(command, new RegExp(t.readyPattern)) : null;
   const before = app().activeTerminalLeaf();
-  const seen = new Map<number, string[]>();
+  const early = new Map<number, string[]>();
   let leaf: number | null = null;
   let resolve: () => void = () => {};
   const done = new Promise<void>((r) => (resolve = r));
   const stop = onTerminalOutputLines((id, lines) => {
-    if (leaf === null) seen.set(id, [...(seen.get(id) ?? []), ...lines]);
-    else if (id === leaf && ready && lines.some((l) => ready.test(l))) resolve();
+    if (leaf === null) early.set(id, [...(early.get(id) ?? []), ...lines]);
+    else if (id === leaf && watch?.push(lines)) resolve();
   });
   log("console", `$ ${t.command}   (in a terminal tab: it keeps running)\n`);
-  app().openTerminal({ cwd: t.cwd, command: chainCommand([t], t.cwd, shellDialect(usePreferencesStore.getState().terminalShell || null)) });
+  app().openTerminal({ cwd: t.cwd, command });
   try {
     for (let i = 0; i < 200 && leaf === null; i++) {
       await new Promise((r) => setTimeout(r, 25));
       const now = app().activeTerminalLeaf();
       if (now !== null && now !== before) leaf = now;
     }
-    if (!ready || leaf === null) return void (await new Promise((r) => setTimeout(r, 1500)));
-    if (seen.get(leaf)?.some((l) => ready.test(l))) return;
+    if (!watch || leaf === null) return void (await new Promise((r) => setTimeout(r, 1500)));
+    if (watch.push(early.get(leaf) ?? [])) resolve();
+    const noEcho = setTimeout(() => watch.pastEcho(), 5000);
     const timedOut = await Promise.race([done.then(() => false), new Promise<boolean>((r) => setTimeout(() => r(true), READY_WAIT_MS))]);
+    clearTimeout(noEcho);
     if (timedOut) log("stderr", `"${t.label}" didn't say it was ready within ${READY_WAIT_MS / 1000} s; starting anyway\n`);
+    else log("console", `"${t.label}" is ready\n`);
   } finally {
     stop();
   }
