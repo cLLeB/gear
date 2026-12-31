@@ -9,7 +9,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { app } from "@/app/appBridge";
 import type { SessionMeta } from "../lib/sessions";
-import { bringOver, type Changed, changesIn, copyOf, reviewCopy } from "../lib/worktreeAgent";
+import { bringOver, type Changed, changesIn, copyOf, type ProjectCopy, reviewCopy } from "../lib/worktreeAgent";
 import { useChatStore } from "../store/chatStore";
 import { type Run, useRuns } from "../store/runsStore";
 import { showRun } from "./BackgroundRuns";
@@ -106,27 +106,37 @@ export const summary = (c: Changed[]) => (c.length ? `${c.length} file${c.length
 
 /** Counted when shown and whenever the agent stops. */
 export function useChanges(id: string, state: string, version?: string): Changed[] | null {
+  return useCopyChanges(copyOf(id)?.copy ?? null, state, version);
+}
+
+export function useCopyChanges(copy: ProjectCopy | null, state: string, version?: string): Changed[] | null {
   const [changes, setChanges] = useState<Changed[] | null>(null);
+  const folder = copy?.folder;
+  const base = copy?.base;
   useEffect(() => {
-    const s = copyOf(id);
-    if (!s || state === "working") return;
+    if (!folder || !base || state === "working") return;
     let on = true;
-    void changesIn(s).then(
+    void changesIn({ copy: { folder, base } as ProjectCopy }).then(
       (c) => on && setChanges(c),
       () => {},
     );
     return () => {
       on = false;
     };
-  }, [id, state, version]);
+  }, [folder, base, state, version]);
   return changes;
 }
 
 /** Above the message box of a chat that works in its own copy. */
 export function CopyStrip({ sessionId, busy }: { sessionId: string; busy: boolean }) {
   const copy = useChatStore((s) => s.sessions.find((x) => x.id === sessionId)?.copy);
-  const changes = useChanges(sessionId, busy ? "working" : "idle", copy?.base);
   if (!copy) return null;
+  return <CopyBar copy={copy} busy={busy} look={() => void reviewCopy(sessionId)} bring={() => void bringOver(sessionId)} />;
+}
+
+/** What a chat in its own copy changed, to look at and bring into the project. */
+export function CopyBar({ copy, busy, look, bring }: { copy: ProjectCopy; busy: boolean; look: () => void; bring: () => void }) {
+  const changes = useCopyChanges(copy, busy ? "working" : "idle");
   const link = "shrink-0 underline underline-offset-2 hover:text-foreground disabled:opacity-50 disabled:no-underline";
   return (
     <div className="mx-2 mb-2 flex items-center gap-2 rounded-xl border border-border/60 bg-card/60 px-2.5 py-1.5 text-[11.5px] text-muted-foreground" data-ai-copy>
@@ -135,10 +145,10 @@ export function CopyStrip({ sessionId, busy }: { sessionId: string; busy: boolea
       </span>
       {!!changes?.length && (
         <>
-          <button type="button" className={link} disabled={busy} onClick={() => void reviewCopy(sessionId)}>
+          <button type="button" className={link} disabled={busy} onClick={look}>
             Look
           </button>
-          <button type="button" className={link} disabled={busy} onClick={() => void bringOver(sessionId)} title="Apply its changes to your project, uncommitted">
+          <button type="button" className={link} disabled={busy} onClick={bring} title="Apply its changes to your project, uncommitted">
             Bring over
           </button>
         </>

@@ -5,7 +5,11 @@
 import { LazyStore } from "@tauri-apps/plugin-store";
 import type { EngineId } from "./agents";
 import type { FileChange } from "./changes";
+import type { ProjectCopy } from "../lib/worktreeAgent";
 import type { Item } from "./protocol";
+
+/** A chat's own copy of the project (a git worktree), and the folder in it the agent works in. */
+export type AgentCopy = ProjectCopy & { root: string };
 
 export type SavedConversation = {
   id: string;
@@ -22,6 +26,8 @@ export type SavedConversation = {
   sessionId?: string;
   /** Files the agent changed and their content from before, to review or undo later. */
   changes?: FileChange[];
+  /** It works in its own copy of the project instead of the project itself. */
+  copy?: AgentCopy;
 };
 
 /** Changes small enough to keep with the chat; big files are left out rather than filling storage. */

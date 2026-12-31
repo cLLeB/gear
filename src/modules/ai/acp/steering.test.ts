@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const agent = vi.hoisted(() => ({ emit: (_: unknown) => {}, canSteer: true, running: true, made: 0, prompts: [] as string[], steered: [] as string[], end: [] as ((r: string) => void)[], cancels: 0 }));
+const agent = vi.hoisted(() => ({ emit: (_: unknown) => {}, canSteer: true, running: true, made: 0, cwds: [] as string[], prompts: [] as string[], steered: [] as string[], end: [] as ((r: string) => void)[], cancels: 0 }));
 
 vi.mock("./client", () => ({
   RpcError: class extends Error {},
@@ -17,7 +17,10 @@ vi.mock("./client", () => ({
       return agent.canSteer;
     }
     start = async () => this.info;
-    newSession = async () => ({ sessionId: "s" });
+    newSession = async (cwd: string) => {
+      agent.cwds.push(cwd);
+      return { sessionId: "s" };
+    };
     stop = async () => {};
     setMode = async () => {};
     cancel() {
@@ -35,6 +38,17 @@ vi.mock("./client", () => ({
   },
 }));
 vi.mock("@/app/appBridge", () => ({ app: () => ({ workspaceRoot: () => "C:/w" }) }));
+const copies = vi.hoisted(() => ({ deleted: [] as string[], asked: 0 }));
+vi.mock("../lib/worktreeAgent", () => ({
+  makeCopy: async () => ({ root: "C:/copy/sub", copy: { repo: "C:/w", top: "C:/w", folder: "C:/copy", branch: "gear/claude-code-1", base: "b1" } }),
+  deleteCopy: async (c: { folder: string }) => copies.deleted.push(c.folder) > 0,
+  discardCopy: async (s: { copy: { folder: string } }, release: () => Promise<void>) => {
+    copies.asked++;
+    await release();
+    return copies.deleted.push(s.copy.folder) > 0;
+  },
+}));
+vi.mock("sonner", () => ({ toast: { loading: () => 1, dismiss: () => {}, error: () => {}, info: () => {}, success: () => {} } }));
 vi.mock("@tauri-apps/plugin-store", () => ({
   LazyStore: class {
     get = async () => undefined;
@@ -54,7 +68,7 @@ describe("a message written while the agent works", () => {
     // Chats a test left working stop, as they would from the chat list.
     for (const o of st().others) st().stopOther(o.id);
     await settle();
-    Object.assign(agent, { made: 0, canSteer: true, running: true, prompts: [], steered: [], end: [], cancels: 0 });
+    Object.assign(agent, { made: 0, cwds: [], canSteer: true, running: true, prompts: [], steered: [], end: [], cancels: 0 });
     useAcpStore.setState({ engine: "claude", status: "idle", items: [], queued: [] });
   });
 
@@ -82,6 +96,41 @@ describe("a message written while the agent works", () => {
     await settle();
     expect([agent.made, agent.prompts, said()]).toEqual([1, ["again"], ["before", "again"]]);
     st().deleteSaved("old");
+  });
+
+  it("works in its own copy of the project when asked before the first message", async () => {
+    st().warmUp();
+    await settle();
+    await st().ownCopy(true);
+    await settle();
+    // Started ahead of time in the project, then again in the copy.
+    expect([agent.cwds, st().copy?.root]).toEqual([["C:/w", "C:/copy/sub"], "C:/copy/sub"]);
+    void st().send("fix it");
+    await settle();
+    expect(agent.made).toBe(2);
+    expect(agent.prompts[0]).toMatch(/^<note>You work in your own copy of the project, a git worktree at C:\/copy,[\s\S]*C:\/w\.<\/note>\n\nfix it$/);
+    expect(said()).toEqual(["fix it"]);
+    agent.end.shift()?.("end_turn");
+    await settle();
+    const saved = st().history.find((h) => h.title === "fix it");
+    expect([saved?.cwd, saved?.copy?.branch]).toEqual(["C:/copy/sub", "gear/claude-code-1"]);
+    // A new chat works in the project again; the copy stays with its chat.
+    await st().newChat();
+    expect([st().copy, copies.deleted]).toEqual([null, []]);
+    await st().openSaved(saved?.id ?? "");
+    expect(st().copy?.folder).toBe("C:/copy");
+    st().deleteSaved(saved?.id ?? "");
+    await settle();
+    expect([copies.asked, copies.deleted, st().history.some((h) => h.id === saved?.id)]).toEqual([1, ["C:/copy"], false]);
+  });
+
+  it("goes back to the project when the copy is turned off before the first message", async () => {
+    copies.deleted = [];
+    await st().ownCopy(true);
+    await st().ownCopy(false);
+    void st().send("here");
+    await settle();
+    expect([st().copy, copies.deleted, agent.cwds.slice(-1)[0], agent.prompts]).toEqual([null, ["C:/copy"], "C:/w", ["here"]]);
   });
 
   it("keeps working on its own after a new chat, and comes back when opened", async () => {

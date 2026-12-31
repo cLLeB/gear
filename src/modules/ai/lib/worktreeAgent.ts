@@ -100,7 +100,13 @@ async function prepare(repo: string, folder: string): Promise<void> {
   toast.dismiss(t);
 }
 
-type Copied = SessionMeta & { copy: NonNullable<SessionMeta["copy"]> };
+export type ProjectCopy = NonNullable<SessionMeta["copy"]>;
+/** A chat with its own copy: Gear's agent, or Claude Code / Codex / Gemini. */
+export interface CopyHolder {
+  title: string;
+  copy: ProjectCopy;
+}
+type Copied = SessionMeta & { copy: ProjectCopy };
 export const copyOf = (id: string | null): Copied | null => {
   const s = useChatStore.getState().sessions.find((x) => x.id === id);
   return s?.copy ? (s as Copied) : null;
@@ -123,7 +129,7 @@ export function parseNumstat(z: string): Changed[] {
 }
 
 /** What the agent changed since its copy was made or last brought over. */
-export async function changesIn(s: Copied): Promise<Changed[]> {
+export async function changesIn(s: Pick<CopyHolder, "copy">): Promise<Changed[]> {
   await git(s.copy.folder, ["add", "-A"], 60);
   const r = await git(s.copy.folder, ["diff", "--cached", "--numstat", "--no-renames", "-z", s.copy.base], 60);
   return r.ok ? parseNumstat(r.stdout) : [];
@@ -132,7 +138,11 @@ export async function changesIn(s: Copied): Promise<Changed[]> {
 /** Applies the agent's changes to the project, uncommitted. */
 export async function bringOver(id: string): Promise<boolean> {
   const s = copyOf(id);
-  if (!s) return false;
+  return s ? bringOverFrom(s, (base) => useChatStore.getState().patchSession(id, { copy: { ...s.copy, base } })) : false;
+}
+
+/** Applies the changes made in `s`'s copy to the project; `moved` gets the commit later changes are measured from. */
+export async function bringOverFrom(s: CopyHolder, moved: (base: string) => void): Promise<boolean> {
   const { top, folder, base } = s.copy;
   const changes = await changesIn(s);
   if (!changes.length) {
@@ -158,7 +168,7 @@ export async function bringOver(id: string): Promise<boolean> {
   // What comes next is measured from here.
   await git(folder, [...IDENTITY, "commit", "-q", "--no-verify", "-m", `Gear: ${s.title}`], 60);
   const head = await git(folder, ["rev-parse", "HEAD"]);
-  if (head.ok) useChatStore.getState().patchSession(id, { copy: { ...s.copy, base: head.stdout.trim() } });
+  if (head.ok) moved(head.stdout.trim());
   if (conflicts) toast.warning("Brought over, with conflicts to settle", { description: "Look for the conflicted files in Source Control." });
   else toast.success(`${changes.length} file${changes.length === 1 ? "" : "s"} brought into your project`, { description: "Uncommitted, for you to look at." });
   return true;
@@ -166,7 +176,11 @@ export async function bringOver(id: string): Promise<boolean> {
 
 export async function reviewCopy(id: string): Promise<void> {
   const s = copyOf(id);
-  if (!s) return;
+  if (s) await reviewCopyOf(s, () => bringOver(id));
+}
+
+/** The changes in `s`'s copy, to look at file by file, bring over (`bring`) or commit on its branch. */
+export async function reviewCopyOf(s: CopyHolder, bring: () => Promise<boolean>): Promise<void> {
   const changes = await changesIn(s);
   if (!changes.length) return void toast.info("This agent hasn't changed any files");
   const pick = await quickPick(
@@ -177,7 +191,7 @@ export async function reviewCopy(id: string): Promise<void> {
     ],
     { title: s.title, placeholder: "Pick a file to see what changed" },
   );
-  if (pick === "all") return void (await bringOver(id));
+  if (pick === "all") return void (await bring());
   if (pick === "branch") {
     const r = await git(s.copy.folder, [...IDENTITY, "commit", "-q", "--no-verify", "-m", s.title], 60);
     if (r.ok) toast.success(`Committed on ${s.copy.branch}`);
@@ -195,10 +209,23 @@ export async function removeCopy(id: string, agreed = false): Promise<boolean> {
   const s = copyOf(id);
   if (!s) return true;
   if (!agreed && isBusyRun(id) && !(await confirmPick(`"${s.title}" is still working`, "Stop it and delete its copy"))) return false;
-  const changes = agreed ? [] : await changesIn(s).catch(() => []);
+  const stop = async () => useChatStore.getState().stopSession(id);
+  if (!agreed) return discardCopy(s, stop);
+  await stop();
+  return deleteCopy(s.copy);
+}
+
+/** Asks before losing changes that weren't brought over, then deletes the copy (`release` first lets go of it). */
+export async function discardCopy(s: CopyHolder, release: () => Promise<void>): Promise<boolean> {
+  const changes = await changesIn(s).catch(() => []);
   if (changes.length && !(await confirmPick(`Delete the copy of "${s.title}"?`, "Delete", `Its changes to ${changes.length} file${changes.length === 1 ? "" : "s"} weren't brought over and are lost.`))) return false;
-  useChatStore.getState().stopSession(id);
-  const { top, folder, branch } = s.copy;
+  await release();
+  return deleteCopy(s.copy);
+}
+
+/** The folder and its branch, gone. */
+export async function deleteCopy(copy: ProjectCopy): Promise<boolean> {
+  const { top, folder, branch } = copy;
   const r = await git(top, ["worktree", "remove", "--force", folder], 120);
   // Windows keeps a folder that a program still has open.
   if (!r.ok) {

@@ -25,6 +25,7 @@ export function PanelEmptyState({
   suggestions = CODE_SUGGESTIONS,
   onPick,
   notice,
+  footer,
 }: {
   title: string;
   subtitle: string;
@@ -32,6 +33,8 @@ export function PanelEmptyState({
   onPick: (text: string) => void;
   /** Shown above everything, e.g. "connect a model". */
   notice?: ReactNode;
+  /** Shown under the suggestions. */
+  footer?: ReactNode;
 }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-6 text-center" data-ai-empty>
@@ -56,6 +59,7 @@ export function PanelEmptyState({
           </button>
         ))}
       </div>
+      {footer}
     </div>
   );
 }

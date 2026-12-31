@@ -49,6 +49,7 @@ import { summarizeTurn, summaryText } from "./turnSummary";
 import { runLabel, type StepRun, stepRuns } from "./stepRuns";
 import { BackgroundStrip } from "./BackgroundStrip";
 import { PlanStrip } from "./PlanStrip";
+import { AgentCopyBar, OwnCopySwitch } from "./OwnCopy";
 import { Questions } from "./QuestionCard";
 import { useAcpStore } from "./store";
 
@@ -558,7 +559,9 @@ export function replyBefore(items: readonly Item[], end: number): string {
 function EmptyState({ agent }: { agent: AgentId }) {
   const def = agentDef(agent);
   const focusInput = useChatStore((s) => s.focusInput);
-  return <PanelEmptyState title={`Ask ${def.name}`} subtitle={`Works in this folder on your ${def.plan} account, and asks before it edits files or runs commands.`} onPick={(t) => focusInput(t)} />;
+  const copy = useAcpStore((s) => !!s.copy);
+  const where = copy ? "in its own copy of this folder (a git worktree)" : "in this folder";
+  return <PanelEmptyState title={`Ask ${def.name}`} subtitle={`Works ${where} on your ${def.plan} account, and asks before it edits files or runs commands.`} onPick={(t) => focusInput(t)} footer={<OwnCopySwitch />} />;
 }
 
 /** The AI panel's body while an ACP agent is the engine. */
@@ -661,6 +664,7 @@ export function AcpConversation({ agent }: { agent: AgentId }) {
           <ConversationScrollButton />
         </Conversation>
       )}
+      <AgentCopyBar />
       <BackgroundStrip />
       <PlanStrip />
       <QueuedMessages />

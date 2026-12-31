@@ -10,7 +10,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { currentWorkspaceEnv } from "@/modules/workspace";
 import { editTargets, type FileChange, originalFrom, recordWrite } from "./changes";
 import { AcpClient, sliceLines } from "./client";
-import { loadHistory, mergeHistory, type SavedConversation, saveHistory, storableChanges, titleFor, upsert } from "./history";
+import { type AgentCopy, loadHistory, mergeHistory, type SavedConversation, saveHistory, storableChanges, titleFor, upsert } from "./history";
 import { aiEditRestored, aiWrote, forgetAiEdit, onAiEditSettled, settleAiEdit, settledThisTurn } from "../lib/aiEdits";
 import { showPlace, useFollow } from "../lib/follow";
 import { claim, filesSince, hasChangesSince, noteBefore, pathKey, restoreTo, startTurn } from "../lib/checkpoints";
@@ -199,6 +199,12 @@ interface AcpState {
   history: SavedConversation[];
   /** The saved conversation shown read-only, or null for the live one. */
   viewing: string | null;
+  /** The chat works in its own copy of the project, so chats side by side don't edit the same files. */
+  copy: AgentCopy | null;
+  /** Before the first message: give the chat its own copy, or go back to the project itself. */
+  ownCopy: (on: boolean) => Promise<void>;
+  /** Its changes were brought over: later ones are counted from `base`. */
+  copyMoved: (base: string) => void;
   /** Save the current conversation and start an empty one. An agent at work in it carries on by itself. */
   newChat: () => Promise<void>;
   /** Show a saved conversation (read-only; sending continues it), or bring back one working on its own. */
@@ -213,7 +219,8 @@ interface AcpState {
   shownChats: number;
   /** Rename or pin a saved conversation. */
   updateSaved: (id: string, patch: Pick<SavedConversation, "title" | "renamed"> | Pick<SavedConversation, "pinned">) => void;
-  deleteSaved: (id: string) => void;
+  /** `copyIsGone`: its own copy of the project was dealt with already. */
+  deleteSaved: (id: string, copyIsGone?: boolean) => void;
   /** Add a conversation held elsewhere (a Claude Code session from the terminal). */
   adopt: (saved: SavedConversation) => void;
   /** Files the agent wrote in the live conversation, with their content from before. */
@@ -229,7 +236,7 @@ interface AcpState {
 
 // What each chat holds. The store shows one chat at a time; a chat left while
 // its agent works keeps running on its own, holding these itself.
-const CHAT_KEYS = ["engine", "status", "items", "error", "authMethods", "permissions", "questions", "suggestion", "modes", "modeId", "configOptions", "usage", "commands", "queued", "steers", "autonomous", "background", "viewing", "changes"] as const;
+const CHAT_KEYS = ["engine", "status", "items", "error", "authMethods", "permissions", "questions", "suggestion", "modes", "modeId", "configOptions", "usage", "commands", "queued", "steers", "autonomous", "background", "viewing", "changes", "copy"] as const;
 type ChatSlice = Pick<AcpState, (typeof CHAT_KEYS)[number]>;
 const chatKeys = new Set<string>(CHAT_KEYS);
 
@@ -258,6 +265,7 @@ function freshSlice(engine: EngineId, before?: ChatSlice): ChatSlice {
     background: [],
     viewing: null,
     changes: [],
+    copy: null,
   };
 }
 
@@ -270,7 +278,7 @@ function rememberEngine(engine: EngineId) {
 }
 
 /** The actions on one chat; the store's own act on the chat shown. */
-type ChatActions = Pick<AcpState, "send" | "resendFrom" | "cancel" | "answer" | "answerQuestion" | "signIn" | "setMode" | "cycleMode" | "setConfigOption" | "unqueue" | "sendQueuedNow" | "clearBackground" | "noteQuit" | "reset" | "undoChange" | "undoAllChanges" | "settleChange" | "keepChanges">;
+type ChatActions = Pick<AcpState, "send" | "resendFrom" | "cancel" | "answer" | "answerQuestion" | "signIn" | "setMode" | "cycleMode" | "setConfigOption" | "unqueue" | "sendQueuedNow" | "clearBackground" | "noteQuit" | "reset" | "undoChange" | "undoAllChanges" | "settleChange" | "keepChanges" | "ownCopy" | "copyMoved">;
 
 interface Chat extends ChatActions {
   warmUp: () => void;
@@ -419,18 +427,22 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
       if (others.has(chat)) noteOthers();
     };
 
+    /** Where the agent works: the chat's own copy, else the project. */
+    const workFolder = () => get().copy?.root ?? cwdNow();
+    let makingCopy = false;
+
     const abs = (path: string): string => {
       if (/^([a-zA-Z]:)?[\\/]/.test(path)) return path;
-      const root = sessionCwd ?? cwdNow() ?? "";
+      const root = sessionCwd ?? workFolder() ?? "";
       return `${root.replace(/[\\/]+$/, "")}/${path}`;
     };
 
     /** Write the conversation into the history (nothing to save until the user said something). */
     const persist = () => {
-      const { items, engine, viewing, changes } = get();
-      // Reading an earlier chat: only its change list can move (undo, keep).
+      const { items, engine, viewing, changes, copy } = get();
+      // Reading an earlier chat: only its change list (undo, keep) and its copy (brought over) can move.
       if (viewing) {
-        const history = get().history.map((c) => (c.id === viewing ? { ...c, changes: storableChanges(changes) } : c));
+        const history = get().history.map((c) => (c.id === viewing ? { ...c, changes: storableChanges(changes), ...(copy ? { copy } : {}) } : c));
         saveHistory(history);
         set({ history });
         return;
@@ -438,7 +450,7 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
       if (!items.some((i) => i.kind === "user")) return;
       conversationId ??= `c-${Date.now().toString(36)}`;
       if (!conversationStarted) conversationStarted = Date.now();
-      const history = upsert(get().history, { id: conversationId, agent: engine, title: agentTitle ?? titleFor(items), cwd: sessionCwd ?? cwdNow(), startedAt: conversationStarted, updatedAt: Date.now(), items, sessionId: sessionId ?? undefined, changes: storableChanges(changes) });
+      const history = upsert(get().history, { id: conversationId, agent: engine, title: agentTitle ?? titleFor(items), cwd: sessionCwd ?? copy?.root ?? cwdNow(), startedAt: conversationStarted, updatedAt: Date.now(), items, sessionId: sessionId ?? undefined, changes: storableChanges(changes), ...(copy ? { copy } : {}) });
       saveHistory(history);
       set({ history });
     };
@@ -667,7 +679,7 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
       }
       // A resumed session keeps the folder it was started in.
       if (client?.alive && sessionId && resumed) return true;
-      const cwd = cwdNow();
+      const cwd = workFolder();
       if (client?.alive && sessionId && sessionCwd === cwd) return true;
       await stopClient();
       if (!quiet) set({ status: "starting", error: null });
@@ -958,7 +970,8 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
       reset: async () => {
         await stopClient();
         startFresh();
-        set({ status: "idle", items: [], error: null, permissions: [], questions: [], suggestion: "", authMethods: [], viewing: null, changes: [], queued: [], usage: null, autonomous: false, background: [] });
+        // A copy stays with the conversation it was made for.
+        set({ status: "idle", items: [], error: null, permissions: [], questions: [], suggestion: "", authMethods: [], viewing: null, changes: [], queued: [], usage: null, autonomous: false, background: [], copy: null });
       },
       undoChange: async (path) => {
         const c = get().changes.find((x) => x.path === path);
@@ -983,6 +996,51 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
         set({ changes: [] });
         persist();
       },
+      ownCopy: async (on) => {
+        const s = get();
+        if (s.engine === "gear" || s.viewing || s.items.length || on === !!s.copy || makingCopy) return;
+        const wt = await import("../lib/worktreeAgent");
+        if (on) {
+          const root = cwdNow();
+          if (!root) return;
+          makingCopy = true;
+          const { toast } = await import("sonner");
+          const t = toast.loading("Making a copy of the project…");
+          try {
+            const made = await wt.makeCopy(root, agentDef(s.engine as AgentId).name);
+            toast.dismiss(t);
+            if (!made?.copy || !made.root) return;
+            // Something was sent meanwhile: it went to the project itself.
+            if (get().items.length) return void wt.deleteCopy(made.copy);
+            set({ copy: { ...made.copy, root: made.root } });
+          } finally {
+            makingCopy = false;
+          }
+        } else {
+          const copy = s.copy;
+          set({ copy: null });
+          if (copy) void wt.deleteCopy(copy);
+        }
+        // Started ahead of time in the other folder: start again where it works now.
+        if (warming) await warming;
+        if (client && sessionCwd !== workFolder() && !get().items.length) {
+          await stopClient();
+          warmUp();
+        }
+      },
+      copyMoved: (base) => {
+        const copy = get().copy;
+        if (!copy) return;
+        set({ copy: { ...copy, base } });
+        persist();
+      },
+    };
+
+    /** Said with the first message in a copy, so the agent keeps to it. */
+    const inCopy = (text: string) => {
+      const copy = get().copy;
+      if (!copy || get().items.filter((i) => i.kind === "user").length !== 1) return text;
+      return `<note>You work in your own copy of the project, a git worktree at ${copy.folder}, so other agents and the user aren't disturbed. Stay inside it. The user brings your changes over after looking at them: don't merge, push, or touch the original folder ${copy.repo}.</note>\n\n${text}`;
     };
 
     const sendNow = async (text: string, images: { mimeType: string; data: string }[]) => {
@@ -1038,7 +1096,7 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
       try {
         step.reset();
         prompting = true;
-        const turn = client.prompt(sessionId, promptParts(client, text, images)).finally(() => {
+        const turn = client.prompt(sessionId, promptParts(client, inCopy(text), images)).finally(() => {
           prompting = false;
         });
         // Written while the agent was starting: it can have them now.
@@ -1127,6 +1185,8 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
     undoAllChanges: () => on().undoAllChanges(),
     settleChange: (path, content) => on().settleChange(path, content),
     keepChanges: () => on().keepChanges(),
+    ownCopy: (yes) => on().ownCopy(yes),
+    copyMoved: (base) => on().copyMoved(base),
     noteQuit: () => {
       for (const c of [front, ...others]) c.noteQuit();
     },
@@ -1146,7 +1206,7 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
       if (!saved || id === storeGet().viewing || (id === front.id() && !storeGet().viewing)) return;
       const away = [...others].find((c) => c.id() === id);
       if (away) leaveFront(away, away.slice.engine);
-      else leaveFront(null, storeGet().engine, { items: saved.items, viewing: id, changes: saved.changes ?? [] });
+      else leaveFront(null, storeGet().engine, { items: saved.items, viewing: id, changes: saved.changes ?? [], copy: saved.copy ?? null });
     },
     stopOther: (id) => {
       const c = [...others].find((x) => x.id() === id);
@@ -1171,7 +1231,28 @@ export const useAcpStore = create<AcpState>((storeSet, storeGet) => {
       saveHistory(history);
       storeSet({ history });
     },
-    deleteSaved: (id) => {
+    deleteSaved: (id, copyIsGone) => {
+      const saved = storeGet().history.find((c) => c.id === id);
+      // Its copy goes with it, once the user agrees to lose what wasn't brought over.
+      if (saved?.copy && !copyIsGone) {
+        const copy = saved.copy;
+        void import("../lib/worktreeAgent").then(async (wt) => {
+          if (!(await wt.discardCopy({ title: saved.title, copy }, async () => {
+            // The agent lets go of the folder first.
+            const away = [...others].find((c) => c.id() === id);
+            if (away) {
+              others.delete(away);
+              away.cancel();
+              await away.stop();
+              noteOthers();
+            }
+            if (front.id() === id) await front.reset();
+          })))
+            return;
+          storeGet().deleteSaved(id, true);
+        });
+        return;
+      }
       const away = [...others].find((c) => c.id() === id);
       if (away) {
         others.delete(away);
