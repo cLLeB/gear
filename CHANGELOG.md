@@ -1,5 +1,92 @@
 # Changelog
 
+## [0.1.21](https://github.com/cLLeB/gear/compare/v0.1.20...v0.1.21) (2026-12-31)
+
+
+### Features
+
+* **agents:** answer /status in Claude Code chats ([1d805e5](https://github.com/cLLeB/gear/commit/1d805e58fa17779fdee7ed562d6caddc96220d88))
+* **agents:** answer Claude Code's questions in the AI panel ([46c270b](https://github.com/cLLeB/gear/commit/46c270be9a13071518d53d46a99f8c5620b6a304))
+* **agents:** ask Claude Code something on the side with /btw ([e191a14](https://github.com/cLLeB/gear/commit/e191a14e6584246b48847bd16021ae01ddd51285))
+* **agents:** be Claude Code's IDE when it runs in Gear's terminal ([9bd7f80](https://github.com/cLLeB/gear/commit/9bd7f8089fa3c321a12e97a0b7cb5ad5df0eeb74))
+* **agents:** carry on a Claude Code chat from your phone ([42560a5](https://github.com/cLLeB/gear/commit/42560a52540b896857759ce90c616a9c31e63ede))
+* **agents:** carry on a Claude Code chat in the terminal ([cd0ecb5](https://github.com/cLLeB/gear/commit/cd0ecb5deee9236bad1434bffa4c2c755aa5aec7))
+* **agents:** edit and resend an earlier message to Claude Code ([81ba76e](https://github.com/cLLeB/gear/commit/81ba76e1130c2f6705188c5aefae14453c74e691))
+* **agents:** fold runs of finished steps in the Claude Code chat ([66bdffd](https://github.com/cLLeB/gear/commit/66bdffd50ff5302998f23d50baa2556e042ac91a))
+* **agents:** give Claude Code Gear's IDE tools ([3a61b3e](https://github.com/cLLeB/gear/commit/3a61b3e23ca1f7948d55060df18a9797d70d75d5))
+* **agents:** keep Claude Code working in a chat you leave ([1abe656](https://github.com/cLLeB/gear/commit/1abe656ca7d17273f9f141f74d272a7857b1d791))
+* **agents:** keep Claude Code's plan in view above the message box ([2e8327c](https://github.com/cLLeB/gear/commit/2e8327cce23ba6c3d989fb56323afca7e283bdc0))
+* **agents:** let a Claude Code chat work in its own copy of the project ([a837132](https://github.com/cLLeB/gear/commit/a8371325d5164d3cb00acf299c018fb42b47543d))
+* **agents:** let Claude Code check its work in Gear's browser pane ([04b9274](https://github.com/cLLeB/gear/commit/04b9274abab0d1e4c12bd32e9f0b02fda0f61752))
+* **agents:** let Claude Code install, restart and follow one app on Android ([7b09e4a](https://github.com/cLLeB/gear/commit/7b09e4a0a683fe56364cc03bbcf953afab5df9e3))
+* **agents:** let Claude Code keep its task list in Gear ([0d4716b](https://github.com/cLLeB/gear/commit/0d4716bb933b3660221fc2207d52d6907018d79e))
+* **agents:** let Claude Code look at the Android device under test ([ce6f611](https://github.com/cLLeB/gear/commit/ce6f6114b133f8fda8241e885bca84b073a0c108))
+* **agents:** let Claude Code read the last command in Gear's terminal ([0fff2c1](https://github.com/cLLeB/gear/commit/0fff2c19aac1434792d2467ec13cfd28f8d9d636))
+* **agents:** let Claude Code see where Gear's debugger is paused ([0dd1193](https://github.com/cLLeB/gear/commit/0dd1193686a7806a46d46cd0995853e0c7da5589))
+* **agents:** mention the file and selection in Claude Code (Ctrl+Alt+K) ([bef2447](https://github.com/cLLeB/gear/commit/bef24479519bbb2de61b220d63a5c1a4f9282271))
+* **agents:** name saved chats with Claude Code's own titles ([697cfcb](https://github.com/cLLeB/gear/commit/697cfcb05d4ebf451c8851122cfaad0c2851fc7c))
+* **agents:** offer Claude Code's guess at your next message ([b50f2d7](https://github.com/cLLeB/gear/commit/b50f2d759dae750661555ffc042bfd7149fe0e2b))
+* **agents:** pick Claude Code's model and effort in the chat ([eae8457](https://github.com/cLLeB/gear/commit/eae84572d01008524ce2bffd80d3eb4e28840040))
+* **agents:** show a command's output while it runs ([11b0456](https://github.com/cLLeB/gear/commit/11b045626e34747b61013a805bb8557aa2ca5649))
+* **agents:** show Claude Code working when it carries on by itself ([2484f51](https://github.com/cLLeB/gear/commit/2484f51b633aad757def50e28027b8d74d645c20))
+* **agents:** show Claude Code's context use and plan limits ([dec4d25](https://github.com/cLLeB/gear/commit/dec4d252e25e2dbe9178eecbcb1a4deaee70c656))
+* **agents:** show each Claude Code subagent's steps inside its Task step ([dafc5ed](https://github.com/cLLeB/gear/commit/dafc5eda92c5e5d60b9d1f0fdec45746eb750e96))
+* **agents:** show the commands Claude Code left running in the background ([318a53b](https://github.com/cLLeB/gear/commit/318a53b140ef3ff18046798bd55226f9d17a5e77))
+* **agents:** show the pictures Claude Code looks at ([1d5dbcb](https://github.com/cLLeB/gear/commit/1d5dbcbf92a626d94fa5952fcfe6f22179f8e867))
+* **agents:** show which chats came from the Claude desktop app ([38e9392](https://github.com/cLLeB/gear/commit/38e93926e2d60dd415f96a3a6ebfce03575873c6))
+* **agents:** sign in to an MCP server from a Claude Code chat ([0d1044f](https://github.com/cLLeB/gear/commit/0d1044f3a22ff6cdc1d4ab998dc6dc61b80f5df5))
+* **agents:** start a task in a new Claude Code chat with /parallel ([3f75601](https://github.com/cLLeB/gear/commit/3f75601d9ea9f7100344c9e637f02a9fc7cb0d1b))
+* **agents:** sum up each long turn in one line ([bc8114f](https://github.com/cLLeB/gear/commit/bc8114fd91f219952d1207dbd015fbfac30454dc))
+* **agents:** warn before quitting while Claude Code works ([be4896b](https://github.com/cLLeB/gear/commit/be4896bcaca5b767363c024737a11801dd1197cd))
+* **ai:** open files the AI names in its replies ([47ca541](https://github.com/cLLeB/gear/commit/47ca5410d48b482cc2e87e5bc956a78c15246167))
+* **ai:** stop a reply with Esc ([787a518](https://github.com/cLLeB/gear/commit/787a518d9bbbee1e7e96364dbb95b6dce73c944a))
+* **android:** devices, screen and live log in a tab ([c4283be](https://github.com/cLLeB/gear/commit/c4283beeeef1c73d554b606fa9b2473aef4c4f41))
+* **android:** work on one app: launch, restart, stop, its own log ([dcf35cd](https://github.com/cLLeB/gear/commit/dcf35cd0aa4b5fe19ae74df3e96e887ca15ab9aa))
+* **debug:** debug Node.js and TypeScript without setting js-debug up by hand ([8ab03f6](https://github.com/cLLeB/gear/commit/8ab03f6e5e16ecec7dc054ce56a5cb7cf0059f8f))
+* **debug:** install debugpy when Python debugging needs it ([ab59593](https://github.com/cLLeB/gear/commit/ab595938c10c62ff334ddef79f5f6e6e90d1c638))
+* **editor:** open and save files in any encoding ([fc39822](https://github.com/cLLeB/gear/commit/fc39822057b222cf65fe5c5372e9aa40307f467f))
+* **git:** ask for passwords, passphrases and new hosts ([b523c9a](https://github.com/cLLeB/gear/commit/b523c9a7ce67c6e9580d2d2d9a40cd75b4b88b8d))
+* **power:** keep the computer awake while an AI works ([860409a](https://github.com/cLLeB/gear/commit/860409a018dec83ab4b1708afd1529c95d64f4ad))
+* **run:** run the tasks of .vscode/tasks.json, also before and after debugging ([97031ba](https://github.com/cLLeB/gear/commit/97031ba1c8d7c31b1d20f7c0d8c220f0c618a29d))
+* **settings:** sync settings between computers ([a14ddae](https://github.com/cLLeB/gear/commit/a14ddae86ae594b3a43b5d44df1d9d6a1cf99e67))
+* **testing:** rerun tests when code changes ([a28aa0b](https://github.com/cLLeB/gear/commit/a28aa0b5e724178e5c77eb265c0358893095a23a))
+* **voice:** talk with the AI hands-free ([9dae7ce](https://github.com/cLLeB/gear/commit/9dae7ce53d139054e0c22bde4d68463d9e2191a4))
+
+
+### Bug Fixes
+
+* **agents:** ask before a new chat stops Claude Code mid-task ([3ea111a](https://github.com/cLLeB/gear/commit/3ea111af152ff35371f79a16a9c5a98cd8ee8030))
+* **agents:** find in chat also searches folded steps and subagents' steps ([a53e792](https://github.com/cLLeB/gear/commit/a53e7920a334e5b3a037582656bb99473e3a3701))
+* **agents:** keep Claude Code's own plans and memory out of the changes ([304fc77](https://github.com/cLLeB/gear/commit/304fc770044ed2244ecbbee0e44cbd019b014a39))
+* **agents:** list Claude Code's commands before the first message ([f84630b](https://github.com/cLLeB/gear/commit/f84630bb8788eab187c2963d4f8beff6259fb20a))
+* **agents:** name edited files by their place in the project ([11f78a2](https://github.com/cLLeB/gear/commit/11f78a285d9358a46d73fa023e895d2d194cea26))
+* **agents:** open links in Claude Code's replies ([89af2d4](https://github.com/cLLeB/gear/commit/89af2d4fdf41f20b023e57d14a0c35d4b7d3a92c))
+* **agents:** send a slash command as typed instead of swapping it ([1adf3d2](https://github.com/cLLeB/gear/commit/1adf3d27650fcf1a49502c5b82041f1798e92e27))
+* **agents:** show all of a long command's output on request ([c72e3dc](https://github.com/cLLeB/gear/commit/c72e3dcc61a6f838191de60601fedcccb9d841d1))
+* **agents:** show command output without the code fence around it ([493897c](https://github.com/cLLeB/gear/commit/493897c3363aca1617b743c35d55c10f58415d2f))
+* **agents:** show the plan when Claude Code asks to start on it ([c59903c](https://github.com/cLLeB/gear/commit/c59903cb8d5f37439cef5443b19ef822aa0d58f0))
+* **agents:** tell the user when Claude Code waits on an answer to its question ([9305b1d](https://github.com/cLLeB/gear/commit/9305b1db13c3df8fe9ba3696022289c094544b25))
+* **ai:** stop writing node="[object Object]" on inline code ([605ea4b](https://github.com/cLLeB/gear/commit/605ea4b7325aa7d0194421cb6fc3bc58d656c3fd))
+* **app:** open the folder Gear was started on when earlier tabs come back ([409990f](https://github.com/cLLeB/gear/commit/409990fe59343ca59b6ca01747efae97728fcacc))
+* **debug:** don't pick the Microsoft Store's python3 placeholder ([b4ea1cd](https://github.com/cLLeB/gear/commit/b4ea1cdc04596abe37f9a235d36fa4ba0a7eec53))
+* **debug:** give the program its envFile and ${env:...} values ([f04c75e](https://github.com/cLLeB/gear/commit/f04c75e2c2ffdc71810b49f7d2019d20137091b2))
+* **debug:** keep npm's own files out of a Node debug session's console ([57e533a](https://github.com/cLLeB/gear/commit/57e533a9b72afa1d513b36ca58bd3d98bf51bda4))
+* **debug:** say once why the program paused ([69540d7](https://github.com/cLLeB/gear/commit/69540d70b72331eb02e7204b8d452b9ed0158b3a))
+* **editor:** count no removed lines for a new file ([d6e5fd1](https://github.com/cLLeB/gear/commit/d6e5fd1cde3a7eb412fac445e7a13c3353f28b6f))
+* **run:** wait for a background task's own ready line, not its echo ([a7d0502](https://github.com/cLLeB/gear/commit/a7d05026ec04500fe6892b774a96cd6fe4ea30e7))
+* **terminal:** start a tab whose folder is gone instead of failing ([4199a71](https://github.com/cLLeB/gear/commit/4199a716e46032765c41ed73a29d841929b4fbce))
+* **testing:** find tests when the panel opens with the app ([c68ff54](https://github.com/cLLeB/gear/commit/c68ff5424ff2f722cc4950dcd79f8488dc3c5332))
+* **voice:** keep Windows dictation listening and say why it stops ([a5bbdc6](https://github.com/cLLeB/gear/commit/a5bbdc60705bb6b8aa6e9412b9771ee181985cd3))
+
+
+### Performance Improvements
+
+* **agents:** have Claude Code ready before the first message ([2fa0809](https://github.com/cLLeB/gear/commit/2fa0809f1cf0cd0eb2253e75a0c1d59de8948b0d))
+* **agents:** keep a long Claude Code chat smooth while it replies ([a2f67bf](https://github.com/cLLeB/gear/commit/a2f67bfe4018e04c6863ab3e63e9832d16666af7))
+* **agents:** reopen an earlier Claude Code chat's session ahead of time ([d8d61df](https://github.com/cLLeB/gear/commit/d8d61df3528ffc04be99246d1e92399916e2d755))
+* **agents:** start Claude Code and Codex in half the time ([5777a2a](https://github.com/cLLeB/gear/commit/5777a2a0fa2afe49015026d37468fc7c359be46a))
+* **debug:** start debugging a TypeScript file in 2 seconds, not 17 ([5b44023](https://github.com/cLLeB/gear/commit/5b440238d770b6d8600e8679143d6b5a697717ee))
+
 ## [0.1.20](https://github.com/cLLeB/gear/compare/v0.1.19...v0.1.20) (2026-12-23)
 
 
